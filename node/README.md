@@ -96,6 +96,9 @@ still never falls back implicitly.
 | `version()` | `string` | RailID crate version |
 | `backend()` | `"tpm" \| "os-only"` | Backend compiled into the loaded binary |
 
+v2 adds `generateV2`, `generateV2Buffer`, `decodeV2`, and `formatV2`; see
+[RailID v2](#railid-v2) below.
+
 Limits:
 
 - OS-only strings: 100,000 IDs
@@ -231,7 +234,8 @@ docker run --rm -v "$PWD:/src" -w /src/node rust:1.88-alpine \
 ## Benchmarks
 
 The Node addon benchmark against UUIDv4 and NanoID is in
-[`bench/`](bench/README.md). It includes the latest Windows result.
+[`bench/`](bench/README.md). It includes the latest Windows and Raspberry Pi 4
+results.
 
 ## Security notes
 

@@ -1,10 +1,15 @@
 # railid
 
-Rust implementation of **RailID v1** (specification `1.0.0-draft`) and the
-optional **v2** format generation (crate `2.0.0`): a 192-bit, timestamp-first,
-URL-safe identifier with cryptographically secure randomness. v2 adds
-configurable lengths and an optional timestamp without changing the v1 API or
-wire format. This repository is MIT-licensed.
+Rust implementation of RailID (crate `2.0.0`). This repository is MIT-licensed.
+
+- **v1** ([`docs/SPEC-v1.md`](docs/SPEC-v1.md), specification `1.0.0-draft`): a
+  192-bit, timestamp-first, URL-safe identifier with cryptographically secure
+  randomness.
+- **v2** ([`docs/SPEC-v2.md`](docs/SPEC-v2.md)): a separate format generation
+  with 16–1024-bit values and an optional timestamp. The v1 API and wire format
+  are unchanged.
+
+The v1 layout is:
 
 ```text
 42-bit timestamp (100 ms ticks, Unix Epoch)
@@ -12,7 +17,8 @@ wire format. This repository is MIT-licensed.
 = 192 bits = 24 bytes = 32 unpadded Base64URL characters
 ```
 
-The authoritative format description is in [`docs/SPEC-v1.md`](docs/SPEC-v1.md).
+The authoritative format descriptions are
+[`docs/SPEC-v1.md`](docs/SPEC-v1.md) and [`docs/SPEC-v2.md`](docs/SPEC-v2.md).
 
 ## Install
 
@@ -77,14 +83,19 @@ See [`docs/BUILD.md`](docs/BUILD.md) for details.
 | Path | Contents |
 |---|---|
 | `src/lib.rs` | Public single-ID API and profile selection |
-| `src/id.rs` | Bit layout, Base64URL, `RailId`, encoded types |
+| `src/id.rs` | v1 bit layout, Base64URL, `RailId`, encoded types |
+| `src/clock.rs` | 100 ms tick cache |
+| `src/fork.rs` | Fork-generation counter and cache invalidation |
 | `src/rand.rs` | Random sources and hybrid XOR/reduction |
 | `src/tpm.rs` | Feature gate over the optional `railid-tpm` backend |
 | `railid-tpm/src/lib.rs` | Platform TPM 2.0 backend (TSS / TBS) |
 | `src/os_random.rs` | Bounded OS buffer and exact 150-bit extraction |
 | `src/bulk.rs` | Supervisor bulk generation, streaming, encoded batches |
+| `src/v2/` | v2 formats, bit packing, generation, warnings |
 | `src/bin/railid.rs` | CLI |
+| `node/` | N-API addon and npm package |
 | `tests/conformance.rs` | Public-API conformance tests |
+| `tests/v2.rs` | v2 public-API conformance tests |
 | `tests/cli.rs` | CLI subcommand and exit-code tests |
 | `docs/` | Spec, architecture, build, testing |
 | `scripts/` | Build/check helpers |
@@ -94,8 +105,9 @@ See [`docs/BUILD.md`](docs/BUILD.md) for details.
 - Format, timestamp, encoding, decoding, ordering, and validation: implemented.
 - Default build: no TPM dependency; `generate()` returns `TpmUnavailable`.
 - TPM 2.0 hybrid profile: opt-in via the `tpm` feature.
-- TPM backend on Linux: `tss-esapi` 7.7 (`/dev/tpmrm0`, `/dev/tpm0`, or
-  `TPM2TOOLS_TCTI` / `TCTI` / `TEST_TCTI`) in the `railid-tpm` crate.
+- TPM backend on Linux: `tss-esapi` 7.7 in the `railid-tpm` crate. The backend
+  uses `/dev/tpmrm0` and `/dev/tpm0`; `TPM2TOOLS_TCTI` / `TCTI` / `TEST_TCTI`
+  are honoured only with `RAILID_TPM_ALLOW_TCTI=1`.
 - TPM backend on Windows: TPM Base Services (`Tbs.dll`, `Tbsi_Context_Create` +
   `Tbsip_Submit_Command`) with a TPM 2.0 context. No extra SDK or admin rights
   are required for normal `TPM2_GetRandom` use.
@@ -105,6 +117,8 @@ See [`docs/BUILD.md`](docs/BUILD.md) for details.
   `generate_os_only()`.
 - Bulk OS-only generation uses supervisor workers, a bounded 8 KiB OS random
   buffer per worker, and exact 150-bit extraction.
+- v2 format: presets, custom formats with warnings, Node/CLI APIs: implemented.
+  The v1 API and wire format are unchanged.
 - Single-ID OS generation uses a thread-local 8 KiB OS byte pool and a cached
   100 ms tick clock. `generateBuffer()` / `generateOsOnlyBuffer()` return the
   32 encoded bytes without a JS string.
@@ -124,7 +138,7 @@ See [`docs/BUILD.md`](docs/BUILD.md) for details.
 These are deliberate non-goals. If you need them, implement them at the
 application layer or in a separate service.
 
-## Layout
+## v1 layout
 
 | Field | Bits | Position |
 |---|---:|---|
@@ -289,8 +303,8 @@ The OS buffer is intentionally bounded: 8 KiB per worker, so twelve workers use
 about 96 KiB of transient buffer memory. It is not an ID pool and is not
 retained between calls.
 
-Benchmark figures are from the development workspace. The benchmark harness and
-raw artifacts are not part of this repository, and the numbers are
+Benchmark figures are from the development workspace. The Node harness and
+result files are in [`node/bench/`](node/bench/), and the numbers are
 machine-dependent.
 
 ## TPM requirements
@@ -313,8 +327,9 @@ within the process because a TPM is a single device.
 At runtime the crate:
 
 1. opens the platform TPM transport:
-   - Linux: honours `TPM2TOOLS_TCTI`, `TCTI`, or `TEST_TCTI` when set; otherwise
-     tries `/dev/tpmrm0` (kernel resource manager) and `/dev/tpm0`;
+   - Linux: tries `/dev/tpmrm0` (kernel resource manager) and `/dev/tpm0`;
+     honours `TPM2TOOLS_TCTI` / `TCTI` / `TEST_TCTI` only when
+     `RAILID_TPM_ALLOW_TCTI=1` is set (for software TPM transports);
    - Windows: creates a TBS context with `includeTpm20` and submits commands
      through TBS;
 2. calls `TPM2_GetRandom` and continues on partial responses until 19 bytes are

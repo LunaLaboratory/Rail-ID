@@ -1,7 +1,13 @@
 # railid
 
-RailID v1: a 192-bit, timestamp-first, URL-safe identifier with
-cryptographically secure randomness.
+RailID: a timestamp-first, URL-safe identifier with cryptographically secure
+randomness. The crate provides two format generations:
+
+- **v1**: 192 bits — a 42-bit timestamp, a 150-bit random field, and 32
+  unpadded Base64URL characters.
+- **v2**: 16–1024-bit values with an optional timestamp (see the v2 section).
+
+The v1 layout is:
 
 ```text
 42-bit timestamp (100 ms ticks, Unix Epoch)
@@ -18,14 +24,14 @@ Core (OS CSPRNG only; `generate()` returns `TpmUnavailable`):
 
 ```toml
 [dependencies]
-railid = "1.2"
+railid = "2.0"
 ```
 
 Standard TPM 2.0 profile:
 
 ```toml
 [dependencies]
-railid = { version = "1.2", features = ["tpm"] }
+railid = { version = "2.0", features = ["tpm"] }
 ```
 
 The `tpm` feature on Linux requires `pkg-config` and `libtss2-dev`; Windows uses

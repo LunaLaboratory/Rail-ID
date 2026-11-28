@@ -36,8 +36,7 @@ implementation.
   `../tests/cli.rs`. If documentation and code disagree, treat the tests and
   the public API as the current behavior and file a documentation fix.
 - **Performance:** benchmark figures in the README are historical development
-  measurements. The benchmark harness and raw artifacts are not part of this
-  repository.
+  measurements. The Node harness and results are in `../node/bench/`.
 - **History:** [../CHANGELOG.md](../CHANGELOG.md) and git history.
 
 ## Related projects

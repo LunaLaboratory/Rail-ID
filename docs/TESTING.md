@@ -4,9 +4,10 @@
 
 | Layer | Location | Checks |
 |---|---|---|
-| Unit tests | `src/rand.rs`, `src/os_random.rs`, `src/tpm.rs` (Windows TBS only), `src/lib.rs` | bit reduction, buffer refills, partial/empty responses, TBS wire format, time conversion |
-| Integration tests | `tests/conformance.rs`, `tests/cli.rs` | known vectors, encode/decode, length/alphabet, timestamp range, ordering, bulk, streaming, batch, CLI subcommands |
-| Doc tests | `src/lib.rs` | public example compiles/runs |
+| Unit tests | `src/rand.rs`, `src/os_random.rs`, `src/clock.rs`, `src/fork.rs`, `src/tpm.rs` (Windows TBS only), `src/lib.rs`, `src/v2/` | bit reduction, buffer refills, fork invalidation, partial/empty responses, TBS wire format, time conversion, v2 formats and warnings |
+| Integration tests | `tests/conformance.rs`, `tests/v2.rs`, `tests/cli.rs` | v1 and v2 vectors, encode/decode, length/alphabet/padding, timestamp range, ordering, bulk, streaming, batch, warnings, CLI subcommands |
+| Doc tests | `src/lib.rs`, `src/v2/mod.rs` | public examples compile/run |
+| Node addon | `node/test.js` | v1/v2 generation, no-tpm entry, format warnings, limits |
 | Hardware checks | `tests/conformance.rs` + manual | real TPM generation and concurrent TPM access |
 
 The integration suite uses only the public API. The TPM transport tests on
@@ -91,9 +92,9 @@ The integration tests cover:
 
 ## Benchmarks
 
-Benchmarks are not pass/fail tests and the harness is not included in this
-repository. README figures are historical development measurements; re-run them
-on your own hardware if you need current numbers.
+Benchmarks are not pass/fail tests. The Node harness and results are in
+[`../node/bench/`](../node/bench/); README figures are historical development
+measurements and should be re-run on the target hardware.
 
 ## Known gaps
 

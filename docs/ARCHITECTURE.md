@@ -4,7 +4,7 @@ This document describes the Rust implementation in this repository.
 The v1 wire format is defined in [SPEC-v1.md](SPEC-v1.md) and the v2 format in
 [SPEC-v2.md](SPEC-v2.md); this file explains how the code is organized and why.
 
-## Invariants
+## v1 invariants
 
 - Binary value: 192 bits / 24 bytes.
 - Timestamp: 42 bits at the most significant end, 100 ms Unix ticks.
@@ -22,6 +22,7 @@ invariants. `tests/conformance.rs` contains known vectors and round-trip checks.
 |---|---|
 | `lib.rs` | Public single-ID API, `Profile`, version, timestamp conversion |
 | `clock.rs` | Thread-local 100 ms `TickClock` for single-ID/bulk timestamps |
+| `fork.rs` | Fork-generation counter and cache invalidation |
 | `id.rs` | 192-bit layout, Base64URL, `RailId`, `EncodedRailId`, `EncodedBatch` |
 | `error.rs` | `RailIdError` and display/error integration |
 | `rand.rs` | `RandomSource`, thread-local OS byte pool, hybrid XOR/reduction |
@@ -42,8 +43,7 @@ invariants. `tests/conformance.rs` contains known vectors and round-trip checks.
 
 ```text
 SystemTime -> 100 ms ticks
-TPM2_GetRandom(19 bytes) ─┐
-OS CSPRNG(19 bytes) ──────┴─ XOR -> retain upper 150 bits
+TPM2_GetRandom(19 bytes) ─━EOS CSPRNG(19 bytes) ──────┴─ XOR -> retain upper 150 bits
    -> Timestamp[42] || Random[150]
    -> 24 bytes
    -> 32-char Base64URL
@@ -66,8 +66,8 @@ OS CSPRNG(19 bytes) ──────┴─ XOR -> retain upper 150 bits
 The backend is a separate crate, `railid-tpm`, so the core crate has no system
 library dependency.
 
-- Linux: `tss-esapi` 7.7, TCTI from `TPM2TOOLS_TCTI` / `TCTI` / `TEST_TCTI`,
-  otherwise `/dev/tpmrm0` then `/dev/tpm0`.
+- Linux: `tss-esapi` 7.7; `/dev/tpmrm0` then `/dev/tpm0`. The TCTI environment
+  variables are honoured only with `RAILID_TPM_ALLOW_TCTI=1`.
 - Windows: TPM Base Services (`Tbs.dll`) with `includeTpm20`.
 - The TPM is a single device. Access is serialized with a mutex on both
   platforms; concurrent TPM calls would otherwise fail or queue.
@@ -80,6 +80,15 @@ library dependency.
   slices the stream into 19-byte chunks; leftover bytes are retained.
 - Without the `tpm` feature, `railid::tpm::fill` is a stub returning
   `TpmUnavailable`.
+
+## v2 format
+
+`v2/format.rs` validates presets, tick profiles, and custom formats and produces
+reason-carrying warnings. `v2/id.rs` packs 16–1024-bit values and enforces
+canonical padding. `v2/generate.rs` performs timestamp arithmetic in 128 bits
+and uses the same `RandomSource` and `Profile` semantics as v1. The format is
+not encoded in the value; decoding requires the expected `Format`. See
+[SPEC-v2.md](SPEC-v2.md).
 
 ## Bulk generation
 

@@ -6,7 +6,7 @@ This crate is normally used through the `tpm` feature of the `railid` crate:
 
 ```toml
 [dependencies]
-railid = { version = "1.2", features = ["tpm"] }
+railid = { version = "2.0", features = ["tpm"] }
 ```
 
 It exists as a separate crate so the core `railid` build has no system
@@ -23,6 +23,11 @@ surface is `fill()` and `TpmError`.
 
 On Linux, enable the `linux` feature; on Windows, enable `windows`. The
 `railid` crate's `tpm` feature enables the appropriate one for the target.
+
+On Linux the backend uses `/dev/tpmrm0` and `/dev/tpm0`. The
+`TPM2TOOLS_TCTI` / `TCTI` / `TEST_TCTI` environment variables are ignored
+unless `RAILID_TPM_ALLOW_TCTI=1` is set (for software TPM transports such as
+swtpm or mssim).
 
 ## Behavior
 

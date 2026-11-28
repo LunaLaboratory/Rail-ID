@@ -148,7 +148,7 @@ TPM-enabled CLI with `cargo install railid --features tpm`.
 | Symptom | Check |
 |---|---|
 | `TPM 2.0 is unavailable` on Windows | TPM enabled in firmware/Windows; TBS accessible |
-| `TPM 2.0 is unavailable` on Linux | `/dev/tpmrm0`, `tss` group, TCTI variables |
+| `TPM 2.0 is unavailable` on Linux | `/dev/tpmrm0`, `tss` group; TCTI needs `RAILID_TPM_ALLOW_TCTI=1` |
 | `tss-esapi` build fails on Linux | `pkg-config` and `libtss2-dev` installed |
 | TPM calls fail under concurrency | Expected: the device is serialized; use bulk APIs |
 | TPM batch is slow | Hardware-bound; 64-byte reads are already used |

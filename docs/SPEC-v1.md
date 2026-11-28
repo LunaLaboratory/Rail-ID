@@ -586,9 +586,11 @@ by the Rust implementation in this repository.
    bytes are collected. Short responses are accepted and empty responses are
    retried; an oversized response, or 64 consecutive empty responses without
    progress, fails generation with `TpmRandomFailure`.
-3. **TPM transport.** On Linux, `tss-esapi` is used. TCTI is selected from
-   `TPM2TOOLS_TCTI` / `TCTI` / `TEST_TCTI` when set, otherwise `/dev/tpmrm0`
-   then `/dev/tpm0`. The context is cached after a successful open. On Windows,
+3. **TPM transport.** On Linux, `tss-esapi` is used. The device is
+   `/dev/tpmrm0`, then `/dev/tpm0`. `TPM2TOOLS_TCTI` / `TCTI` / `TEST_TCTI` are
+   honoured only when `RAILID_TPM_ALLOW_TCTI=1` is set (software TPM
+   transports). The context is cached after a successful open and reopened after
+   a fork. On Windows,
    a TPM 2.0 TBS context (`Tbsi_Context_Create` with `includeTpm20`) is created
    per thread, and `TPM2_GetRandom` commands are submitted with
    `Tbsip_Submit_Command`. TPM access is serialized within the process because a

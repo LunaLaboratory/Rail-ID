@@ -30,7 +30,7 @@
 - docs: add `docs/SPEC-v2.md` and ADR-012. v1/v2 wire compatibility is
   explicitly not provided; v1 remains unchanged.
 - release: unified 2.0.0 for `railid`, `railid-tpm`, and the npm package.
-  `railid-tpm` has no functional change.
+  `railid-tpm` gains the TCTI opt-in and fork-safe context handling.
 
 ## 1.2.0 - 2026-11-27
 
