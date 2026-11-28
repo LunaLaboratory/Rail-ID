@@ -258,3 +258,182 @@ fn hex(bytes: &[u8]) -> String {
     }
     output
 }
+
+fn v2_error(error: railid::v2::Error) -> napi::Error {
+    napi::Error::from_reason(error.to_string())
+}
+
+fn v2_format_from(
+    total_bits: u32,
+    mode: &str,
+    tick: Option<u32>,
+    timestamp_bits: Option<u32>,
+    force: Option<bool>,
+) -> Result<railid::v2::Format> {
+    let total_bits = u16::try_from(total_bits)
+        .map_err(|_| napi::Error::from_reason("total_bits out of range"))?;
+    let selection = match mode {
+        "default" => railid::v2::TimeSelection::Default,
+        "none" => railid::v2::TimeSelection::None,
+        "custom" => {
+            let index = tick.ok_or_else(|| {
+                napi::Error::from_reason("tick is required when time is specified")
+            })?;
+            let index = u8::try_from(index)
+                .map_err(|_| napi::Error::from_reason("tick index out of range"))?;
+            let tick = railid::v2::Tick::from_index(index)
+                .ok_or_else(|| napi::Error::from_reason("invalid tick index"))?;
+            let bits = match timestamp_bits {
+                Some(bits) => u8::try_from(bits)
+                    .map_err(|_| napi::Error::from_reason("timestamp_bits out of range"))?,
+                None => tick.conventional_bits(),
+            };
+            railid::v2::TimeSelection::Specified(railid::v2::TimeSpec::new(tick, bits))
+        }
+        _ => {
+            return Err(napi::Error::from_reason(
+                "mode must be \"default\", \"none\", or \"custom\"",
+            ))
+        }
+    };
+    railid::v2::Format::build(total_bits, selection, force.unwrap_or(false)).map_err(v2_error)
+}
+
+/// One v2 format warning.
+#[napi(object)]
+pub struct V2WarningInfo {
+    /// Stable warning code.
+    pub code: String,
+    /// Human-readable reason.
+    pub reason: String,
+}
+
+/// A normalized v2 format description.
+#[napi(object)]
+pub struct V2FormatInfo {
+    /// Total length in bits.
+    pub total_bits: u32,
+    /// Timestamp field width in bits.
+    pub timestamp_bits: u32,
+    /// Random field width in bits.
+    pub random_bits: u32,
+    /// Tick name, or `null` when the format has no timestamp.
+    pub tick: Option<String>,
+    /// Encoded length in characters.
+    pub encoded_len: u32,
+    /// Warnings attached to the format.
+    pub warnings: Vec<V2WarningInfo>,
+}
+
+/// Decoded v2 fields. Timestamps are decimal strings for full precision.
+#[napi(object)]
+pub struct V2Decoded {
+    /// Canonical encoding.
+    pub encoded: String,
+    /// Total length in bits.
+    pub bits: u32,
+    /// Timestamp width in bits.
+    pub timestamp_bits: u32,
+    /// Random field width in bits.
+    pub random_bits: u32,
+    /// Tick count as a decimal string, or `null`.
+    pub ticks: Option<String>,
+    /// Unix milliseconds as a decimal string, or `null`.
+    pub timestamp_ms: Option<String>,
+    /// Unix microseconds as a decimal string, or `null`.
+    pub timestamp_us: Option<String>,
+    /// Random field as lowercase hexadecimal.
+    pub random_hex: String,
+}
+
+/// Normalize and validate a v2 format.
+#[napi]
+pub fn v2_format(
+    total_bits: u32,
+    mode: String,
+    tick: Option<u32>,
+    timestamp_bits: Option<u32>,
+    force: Option<bool>,
+) -> Result<V2FormatInfo> {
+    let format = v2_format_from(total_bits, &mode, tick, timestamp_bits, force)?;
+    Ok(V2FormatInfo {
+        total_bits: u32::from(format.total_bits()),
+        timestamp_bits: u32::from(format.timestamp_bits()),
+        random_bits: u32::from(format.random_bits()),
+        tick: format.tick().map(|tick| tick.name().to_owned()),
+        encoded_len: format.encoded_len() as u32,
+        warnings: format
+            .warnings()
+            .iter()
+            .map(|warning| V2WarningInfo {
+                code: warning.code().as_str().to_owned(),
+                reason: warning.reason().to_owned(),
+            })
+            .collect(),
+    })
+}
+
+/// Generate one v2 value.
+#[napi]
+pub fn v2_generate(
+    total_bits: u32,
+    mode: String,
+    tick: Option<u32>,
+    timestamp_bits: Option<u32>,
+    force: Option<bool>,
+    degraded: Option<bool>,
+) -> Result<String> {
+    let format = v2_format_from(total_bits, &mode, tick, timestamp_bits, force)?;
+    let profile = if degraded.unwrap_or(false) {
+        Profile::OsOnlyDegraded
+    } else {
+        Profile::TpmHybrid
+    };
+    railid::v2::generate_with_profile(&format, profile)
+        .map(|id| id.encode())
+        .map_err(v2_error)
+}
+
+/// Generate one v2 value as 32-171 ASCII bytes.
+#[napi]
+pub fn v2_generate_buffer(
+    total_bits: u32,
+    mode: String,
+    tick: Option<u32>,
+    timestamp_bits: Option<u32>,
+    force: Option<bool>,
+    degraded: Option<bool>,
+) -> Result<Buffer> {
+    let format = v2_format_from(total_bits, &mode, tick, timestamp_bits, force)?;
+    let profile = if degraded.unwrap_or(false) {
+        Profile::OsOnlyDegraded
+    } else {
+        Profile::TpmHybrid
+    };
+    let id = railid::v2::generate_with_profile(&format, profile).map_err(v2_error)?;
+    Ok(Buffer::from(id.encode().into_bytes()))
+}
+
+/// Decode and validate a v2 value with the expected format.
+#[napi]
+pub fn v2_decode(
+    input: String,
+    total_bits: u32,
+    mode: String,
+    tick: Option<u32>,
+    timestamp_bits: Option<u32>,
+    force: Option<bool>,
+) -> Result<V2Decoded> {
+    let format = v2_format_from(total_bits, &mode, tick, timestamp_bits, force)?;
+    let id = railid::v2::decode(&format, &input).map_err(v2_error)?;
+    Ok(V2Decoded {
+        encoded: id.encode(),
+        bits: u32::from(id.bits()),
+        timestamp_bits: u32::from(id.timestamp_bits()),
+        random_bits: u32::from(id.random_bits()),
+        ticks: id.timestamp_ticks().map(|value| value.to_string()),
+        timestamp_ms: id.timestamp_ms().map(|value| value.to_string()),
+        timestamp_us: id.timestamp_us().map(|value| value.to_string()),
+        random_hex: id.random_hex(),
+    })
+}

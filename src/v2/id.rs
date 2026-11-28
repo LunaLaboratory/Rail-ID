@@ -1,0 +1,567 @@
+//! RailID v2 value type, bit packing, encoding, and decoding.
+
+use core::fmt;
+use core::ops::Deref;
+use core::str::FromStr;
+
+use crate::v2::error::Error;
+use crate::v2::format::{Format, Tick, EPOCH_UNIX_US};
+
+/// Largest supported v2 value in bits.
+pub const MAX_BITS: usize = 1024;
+/// Largest supported v2 value in bytes.
+pub const MAX_BYTES: usize = MAX_BITS / 8;
+/// Largest supported encoded v2 value in characters.
+pub const MAX_ENCODED_LEN: usize = MAX_BITS.div_ceil(6);
+
+const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+
+/// A fixed-capacity v2 Base64URL encoding.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub struct EncodedId {
+    buffer: [u8; MAX_ENCODED_LEN],
+    len: u8,
+}
+
+impl EncodedId {
+    /// Borrow the encoded value.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        // Every byte comes from ALPHABET, which is ASCII.
+        core::str::from_utf8(&self.buffer[..usize::from(self.len)]).expect("v2 encoding is ASCII")
+    }
+
+    /// Borrow the encoded bytes.
+    #[must_use]
+    pub fn as_bytes(&self) -> &[u8] {
+        &self.buffer[..usize::from(self.len)]
+    }
+}
+
+impl fmt::Display for EncodedId {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(self.as_str())
+    }
+}
+
+impl fmt::Debug for EncodedId {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "EncodedId({})", self.as_str())
+    }
+}
+
+impl AsRef<str> for EncodedId {
+    fn as_ref(&self) -> &str {
+        self.as_str()
+    }
+}
+
+impl Deref for EncodedId {
+    type Target = str;
+
+    fn deref(&self) -> &Self::Target {
+        self.as_str()
+    }
+}
+
+/// A RailID v2 value.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Id {
+    bytes: [u8; MAX_BYTES],
+    bits: u16,
+    timestamp_bits: u8,
+    tick: Option<Tick>,
+}
+
+impl Id {
+    /// Assemble a v2 value from a timestamp and an acquisition buffer.
+    ///
+    /// `random` is the big-endian acquisition buffer; its most significant
+    /// `random_bits` bits are used and the remaining low bits are discarded.
+    /// Its length must be `ceil(random_bits / 8)`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::TimestampOutOfRange`] when `ticks` does not fit the
+    /// timestamp field, and [`Error::InvalidFormat`] for a wrong buffer length
+    /// or a timestamp supplied to a format without one.
+    pub fn from_parts(format: &Format, ticks: Option<u64>, random: &[u8]) -> Result<Self, Error> {
+        let total_bits = usize::from(format.total_bits());
+        let timestamp_bits = usize::from(format.timestamp_bits());
+        let random_bits = usize::from(format.random_bits());
+        let expected = random_bits.div_ceil(8);
+        if random.len() != expected {
+            return Err(Error::InvalidFormat);
+        }
+
+        let mut bytes = [0u8; MAX_BYTES];
+
+        if timestamp_bits == 0 {
+            if ticks.is_some() {
+                return Err(Error::InvalidFormat);
+            }
+        } else {
+            let value = ticks.ok_or(Error::InvalidFormat)?;
+            if timestamp_bits < 64 && value >= (1u64 << timestamp_bits) {
+                return Err(Error::TimestampOutOfRange);
+            }
+            let shifted = if timestamp_bits == 64 {
+                value
+            } else {
+                value << (64 - timestamp_bits)
+            };
+            let byte_count = timestamp_bits.div_ceil(8);
+            blit_bits(&mut bytes, 0, &shifted.to_be_bytes()[..byte_count]);
+        }
+
+        blit_bits(&mut bytes, timestamp_bits, random);
+        clear_from(&mut bytes, total_bits);
+
+        Ok(Self {
+            bytes,
+            bits: format.total_bits(),
+            timestamp_bits: format.timestamp_bits(),
+            tick: format.tick(),
+        })
+    }
+
+    /// Total length in bits.
+    #[must_use]
+    pub const fn bits(&self) -> u16 {
+        self.bits
+    }
+
+    /// Timestamp width in bits.
+    #[must_use]
+    pub const fn timestamp_bits(&self) -> u8 {
+        self.timestamp_bits
+    }
+
+    /// Random field width in bits.
+    #[must_use]
+    pub const fn random_bits(&self) -> u16 {
+        self.bits - (self.timestamp_bits as u16)
+    }
+
+    /// Timestamp as a tick count, when present.
+    #[must_use]
+    pub fn timestamp_ticks(&self) -> Option<u64> {
+        let bits = usize::from(self.timestamp_bits());
+        if bits == 0 {
+            return None;
+        }
+        Some(read_bits(&self.bytes, 0, bits))
+    }
+
+    /// Timestamp as microseconds since the Unix epoch, when present.
+    #[must_use]
+    pub fn timestamp_us(&self) -> Option<u128> {
+        let ticks = self.timestamp_ticks()?;
+        let tick = self.tick?;
+        Some(EPOCH_UNIX_US + u128::from(ticks) * u128::from(tick.tick_us()))
+    }
+
+    /// Timestamp as milliseconds since the Unix epoch, when present.
+    #[must_use]
+    pub fn timestamp_ms(&self) -> Option<u128> {
+        self.timestamp_us().map(|value| value / 1000)
+    }
+
+    /// Random field as right-aligned big-endian bytes.
+    #[must_use]
+    pub fn random_bytes(&self) -> Vec<u8> {
+        let random_bits = usize::from(self.random_bits());
+        let timestamp_bits = usize::from(self.timestamp_bits());
+        let byte_count = random_bits.div_ceil(8);
+        let mut output = vec![0u8; byte_count];
+        for index in 0..random_bits {
+            if get_bit(&self.bytes, timestamp_bits + index) != 0 {
+                let position = byte_count * 8 - random_bits + index;
+                output[position / 8] |= 1 << (7 - position % 8);
+            }
+        }
+        output
+    }
+
+    /// Random field as lowercase hexadecimal.
+    #[must_use]
+    pub fn random_hex(&self) -> String {
+        use core::fmt::Write;
+
+        let bytes = self.random_bytes();
+        let mut output = String::with_capacity(bytes.len() * 2);
+        for byte in bytes {
+            let _ = write!(output, "{byte:02x}");
+        }
+        output
+    }
+
+    /// Borrow the significant bytes of the binary form.
+    #[must_use]
+    pub fn as_bytes(&self) -> &[u8] {
+        &self.bytes[..usize::from(self.bits).div_ceil(8)]
+    }
+
+    /// Encode as a stack-allocated canonical string.
+    #[must_use]
+    pub fn encode_array(&self) -> EncodedId {
+        let len = usize::from(self.bits).div_ceil(6);
+        let mut buffer = [0u8; MAX_ENCODED_LEN];
+        for (index, slot) in buffer.iter_mut().enumerate().take(len) {
+            let mut value = 0u8;
+            for offset in 0..6 {
+                value = (value << 1) | get_bit(&self.bytes, index * 6 + offset);
+            }
+            *slot = ALPHABET[usize::from(value)];
+        }
+        EncodedId {
+            buffer,
+            len: len as u8,
+        }
+    }
+
+    /// Encode as a canonical string.
+    #[must_use]
+    pub fn encode(&self) -> String {
+        self.encode_array().as_str().to_owned()
+    }
+
+    /// Decode a canonical v2 string using the expected format.
+    ///
+    /// # Errors
+    ///
+    /// Returns the error described in the v2 specification: [`Error::InvalidLength`],
+    /// [`Error::InvalidAlphabet`], [`Error::InvalidPadding`], or
+    /// [`Error::NonCanonical`].
+    pub fn decode(format: &Format, input: &str) -> Result<Self, Error> {
+        let total_bits = usize::from(format.total_bits());
+        let expected_len = format.encoded_len();
+        if input.len() != expected_len {
+            return Err(Error::InvalidLength);
+        }
+
+        let mut bytes = [0u8; MAX_BYTES];
+        let mut last_digit = 0u8;
+        for (index, byte) in input.bytes().enumerate() {
+            let digit = decode_char(byte)?;
+            last_digit = digit;
+            for offset in 0..6 {
+                if (digit >> (5 - offset)) & 1 == 1 {
+                    set_bit(&mut bytes, index * 6 + offset);
+                }
+            }
+        }
+
+        let char_pad = expected_len * 6 - total_bits;
+        if char_pad > 0 && last_digit & ((1u8 << char_pad) - 1) != 0 {
+            return Err(Error::InvalidPadding);
+        }
+
+        for index in total_bits..format.byte_len() * 8 {
+            if get_bit(&bytes, index) != 0 {
+                return Err(Error::InvalidPadding);
+            }
+        }
+
+        let id = Self {
+            bytes,
+            bits: format.total_bits(),
+            timestamp_bits: format.timestamp_bits(),
+            tick: format.tick(),
+        };
+
+        if id.encode() != input {
+            return Err(Error::NonCanonical);
+        }
+
+        Ok(id)
+    }
+}
+
+impl fmt::Display for Id {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(&self.encode())
+    }
+}
+
+impl fmt::Debug for Id {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "Id({})", self.encode())
+    }
+}
+
+impl FromStr for Id {
+    type Err = Error;
+
+    /// This cannot be implemented without a format; it always fails.
+    fn from_str(_input: &str) -> Result<Self, Self::Err> {
+        Err(Error::InvalidFormat)
+    }
+}
+
+/// Decode a canonical v2 string using the expected format.
+///
+/// # Errors
+///
+/// See [`Id::decode`].
+pub fn decode(format: &Format, input: &str) -> Result<Id, Error> {
+    Id::decode(format, input)
+}
+
+fn decode_char(byte: u8) -> Result<u8, Error> {
+    match byte {
+        b'A'..=b'Z' => Ok(byte - b'A'),
+        b'a'..=b'z' => Ok(byte - b'a' + 26),
+        b'0'..=b'9' => Ok(byte - b'0' + 52),
+        b'-' => Ok(62),
+        b'_' => Ok(63),
+        _ => Err(Error::InvalidAlphabet),
+    }
+}
+
+fn get_bit(bytes: &[u8; MAX_BYTES], index: usize) -> u8 {
+    if index >= MAX_BITS {
+        return 0;
+    }
+    (bytes[index / 8] >> (7 - index % 8)) & 1
+}
+
+fn set_bit(bytes: &mut [u8; MAX_BYTES], index: usize) {
+    if index >= MAX_BITS {
+        return;
+    }
+    bytes[index / 8] |= 1 << (7 - index % 8);
+}
+
+fn read_bits(bytes: &[u8; MAX_BYTES], start: usize, len: usize) -> u64 {
+    let mut value = 0u64;
+    for index in 0..len {
+        value = (value << 1) | u64::from(get_bit(bytes, start + index));
+    }
+    value
+}
+
+fn blit_bits(destination: &mut [u8; MAX_BYTES], start: usize, source: &[u8]) {
+    if source.is_empty() {
+        return;
+    }
+    let byte = start / 8;
+    let shift = start % 8;
+    if shift == 0 {
+        destination[byte..byte + source.len()].copy_from_slice(source);
+        return;
+    }
+
+    let mut carry = 0u8;
+    for (index, value) in source.iter().enumerate() {
+        destination[byte + index] |= (value >> shift) | carry;
+        carry = value << (8 - shift);
+    }
+    if byte + source.len() < MAX_BYTES {
+        destination[byte + source.len()] |= carry;
+    }
+}
+
+fn clear_from(destination: &mut [u8; MAX_BYTES], start: usize) {
+    let byte = start / 8;
+    let shift = start % 8;
+    if shift == 0 {
+        destination[byte..].fill(0);
+    } else {
+        destination[byte] &= 0xFF << (8 - shift);
+        destination[byte + 1..].fill(0);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::v2::format::{Preset, TimeSelection, TimeSpec};
+
+    fn preset(preset: Preset) -> Format {
+        Format::preset(preset)
+    }
+
+    fn force(total: u16, selection: TimeSelection) -> Format {
+        Format::force(total, selection).unwrap()
+    }
+
+    #[test]
+    fn positive_vectors() {
+        let cases = [
+            (preset(Preset::B32), 0, "AAAAAA"),
+            (preset(Preset::B64), 0, "AAAAAAAAAAA"),
+            (preset(Preset::B126), 0, "AAAAAAAAAAAAAAAAAAAAA"),
+            (preset(Preset::B192), 0, "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"),
+            (preset(Preset::B192), 1, "AAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAA"),
+            (
+                preset(Preset::B256),
+                0,
+                "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+            ),
+            (
+                preset(Preset::B256),
+                1,
+                "AAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+            ),
+        ];
+
+        for (format, ticks, expected) in cases {
+            let random = vec![0u8; usize::from(format.random_bits()).div_ceil(8)];
+            let ticks = if format.has_timestamp() {
+                Some(ticks)
+            } else {
+                None
+            };
+            let id = Id::from_parts(&format, ticks, &random).unwrap();
+            assert_eq!(id.encode(), expected);
+            assert_eq!(Id::decode(&format, expected).unwrap(), id);
+        }
+    }
+
+    #[test]
+    fn b512_and_custom_vectors() {
+        let format = preset(Preset::B512);
+        let random = vec![0u8; usize::from(format.random_bits()).div_ceil(8)];
+        let id = Id::from_parts(&format, Some(0), &random).unwrap();
+        assert_eq!(id.encode().len(), 86);
+        assert!(id.encode().bytes().all(|byte| byte == b'A'));
+
+        let format = force(1024, TimeSelection::Default);
+        let random = vec![0u8; usize::from(format.random_bits()).div_ceil(8)];
+        let id = Id::from_parts(&format, Some(0), &random).unwrap();
+        assert_eq!(id.encode().len(), 171);
+    }
+
+    #[test]
+    fn random_truncation_keeps_the_most_significant_bits() {
+        let format = preset(Preset::B192);
+
+        let mut random = vec![0u8; 19];
+        random[18] = 0x0F;
+        let id = Id::from_parts(&format, Some(0), &random).unwrap();
+        assert_eq!(id.encode(), "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA");
+
+        let mut random = vec![0u8; 19];
+        random[0] = 0xF0;
+        let id = Id::from_parts(&format, Some(0), &random).unwrap();
+        assert_eq!(id.encode(), "AAAAAAAPAAAAAAAAAAAAAAAAAAAAAAAA");
+
+        let format = preset(Preset::B126);
+        let mut random = vec![0u8; 16];
+        random[15] = 0x03;
+        let id = Id::from_parts(&format, None, &random).unwrap();
+        assert_eq!(id.encode(), "AAAAAAAAAAAAAAAAAAAAA");
+
+        let mut random = vec![0u8; 16];
+        random[0] = 0xFC;
+        let id = Id::from_parts(&format, None, &random).unwrap();
+        assert_eq!(id.encode(), "_AAAAAAAAAAAAAAAAAAAA");
+    }
+
+    #[test]
+    fn all_ones_vectors() {
+        let format = preset(Preset::B192);
+        let random = vec![0xFFu8; 19];
+        let id = Id::from_parts(&format, Some(0), &random).unwrap();
+        assert_eq!(id.encode(), "AAAAAAAP________________________");
+
+        let id = Id::from_parts(&format, Some(u64::MAX >> 20), &random).unwrap();
+        assert_eq!(id.encode(), "________________________________");
+    }
+
+    #[test]
+    fn rejects_bad_padding() {
+        let format = preset(Preset::B256);
+        let mut input = "A".repeat(42);
+        input.push('D');
+        assert_eq!(Id::decode(&format, &input), Err(Error::InvalidPadding));
+
+        let format = preset(Preset::B32);
+        let input = "AAAAAP";
+        assert_eq!(Id::decode(&format, input), Err(Error::InvalidPadding));
+
+        let format = preset(Preset::B64);
+        let input = "AAAAAAAAAAD";
+        assert_eq!(Id::decode(&format, input), Err(Error::InvalidPadding));
+
+        let format = preset(Preset::B512);
+        let mut input = "A".repeat(85);
+        input.push('P');
+        assert_eq!(Id::decode(&format, &input), Err(Error::InvalidPadding));
+    }
+
+    #[test]
+    fn rejects_bad_length_and_alphabet() {
+        let format = preset(Preset::B192);
+        assert_eq!(
+            Id::decode(&format, &"A".repeat(31)),
+            Err(Error::InvalidLength)
+        );
+        assert_eq!(
+            Id::decode(&format, &"A".repeat(33)),
+            Err(Error::InvalidLength)
+        );
+        let mut input = "A".repeat(32);
+        input.replace_range(0..1, "=");
+        assert_eq!(Id::decode(&format, &input), Err(Error::InvalidAlphabet));
+    }
+
+    #[test]
+    fn timestamps_and_random_fields() {
+        let format = preset(Preset::B192);
+        let random = vec![0u8; 19];
+        let id = Id::from_parts(&format, Some(1), &random).unwrap();
+        assert_eq!(id.timestamp_ticks(), Some(1));
+        assert_eq!(id.timestamp_us(), Some(EPOCH_UNIX_US + 100_000));
+        assert_eq!(id.timestamp_ms(), Some(1_577_836_800_100));
+        assert_eq!(id.random_hex(), "00".repeat(19));
+
+        let format = force(126, TimeSelection::Specified(TimeSpec::MILLIS_100));
+        assert_eq!(format.timestamp_bits(), 44);
+        assert_eq!(format.random_bits(), 82);
+    }
+
+    #[test]
+    fn timestamp_out_of_range() {
+        let format = preset(Preset::B192);
+        let random = vec![0u8; 19];
+        assert_eq!(
+            Id::from_parts(&format, Some(1u64 << 44), &random),
+            Err(Error::TimestampOutOfRange)
+        );
+        assert_eq!(
+            Id::from_parts(&format, None, &random),
+            Err(Error::InvalidFormat)
+        );
+    }
+
+    #[test]
+    fn round_trip_across_formats() {
+        let formats = [
+            preset(Preset::B32),
+            preset(Preset::B64),
+            preset(Preset::B126),
+            preset(Preset::B192),
+            preset(Preset::B256),
+            preset(Preset::B512),
+            force(16, TimeSelection::Default),
+            force(128, TimeSelection::Default),
+            force(200, TimeSelection::Default),
+            force(1024, TimeSelection::Default),
+        ];
+
+        for format in formats {
+            let random = vec![0x5Au8; usize::from(format.random_bits()).div_ceil(8)];
+            let ticks = if format.has_timestamp() {
+                Some(7)
+            } else {
+                None
+            };
+            let id = Id::from_parts(&format, ticks, &random).unwrap();
+            let encoded = id.encode();
+            assert_eq!(encoded.len(), format.encoded_len());
+            assert_eq!(Id::decode(&format, &encoded).unwrap(), id);
+        }
+    }
+}

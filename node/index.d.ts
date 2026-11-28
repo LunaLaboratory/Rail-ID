@@ -44,3 +44,58 @@ export declare function version(): string;
 
 /** Native backend compiled into the loaded addon. */
 export declare function backend(): Backend;
+
+export type V2Tick = "1d" | "1h" | "1s" | "100ms" | "10ms" | "1ms" | "0.1ms";
+
+/** A timestamp tick and field width. */
+export interface V2TimeSpec {
+  tick: V2Tick;
+  bits: number;
+}
+
+/** A v2 format description. `time` omitted means the default for `bits`. */
+export interface V2Format {
+  bits: number;
+  time?: V2Tick | V2TimeSpec | null;
+  force?: boolean;
+}
+
+/** A non-fatal v2 format warning. */
+export interface V2Warning {
+  code: string;
+  reason: string;
+}
+
+/** A normalized v2 format. */
+export interface V2FormatInfo {
+  totalBits: number;
+  timestampBits: number;
+  randomBits: number;
+  tick: V2Tick | null;
+  encodedLen: number;
+  warnings: V2Warning[];
+}
+
+/** Decoded v2 fields. Timestamps are decimal strings for full precision. */
+export interface V2Decoded {
+  encoded: string;
+  bits: number;
+  timestampBits: number;
+  randomBits: number;
+  ticks: string | null;
+  timestampMs: string | null;
+  timestampUs: string | null;
+  randomHex: string;
+}
+
+/** Generate one v2 value. */
+export declare function generateV2(format: V2Format): string;
+
+/** Generate one v2 value as 32-171 ASCII bytes. */
+export declare function generateV2Buffer(format: V2Format): Buffer;
+
+/** Decode a v2 value with the expected format. */
+export declare function decodeV2(input: string, format: V2Format): V2Decoded;
+
+/** Normalize and validate a v2 format. */
+export declare function formatV2(format: V2Format): V2FormatInfo;

@@ -10,6 +10,7 @@ implementation.
 |---|---|
 | Use the crate or CLI | [../README.md](../README.md) → [BUILD.md](BUILD.md) |
 | Implement the format independently | [SPEC-v1.md](SPEC-v1.md) |
+| Use the v2 format | [SPEC-v2.md](SPEC-v2.md) ↁE[../README.md](../README.md) |
 | Understand the code | [ARCHITECTURE.md](ARCHITECTURE.md) → [SPEC-v1.md](SPEC-v1.md) |
 | Operate or deploy it | [BUILD.md](BUILD.md) → [SECURITY.md](SECURITY.md) |
 | Review security assumptions | [SECURITY.md](SECURITY.md) → [DECISIONS.md](DECISIONS.md) |
@@ -20,6 +21,7 @@ implementation.
 | Document | Contents |
 |---|---|
 | [SPEC-v1.md](SPEC-v1.md) | Normative 192-bit format, encoding, validation, implementation appendix |
+| [SPEC-v2.md](SPEC-v2.md) | Normative v2 format: variable length, optional timestamp, presets, custom formats, warnings |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Module map, single-ID/bulk pipelines, TPM backends, concurrency, safety |
 | [BUILD.md](BUILD.md) | Toolchain, platform prerequisites, feature matrix, scripts, troubleshooting |
 | [TESTING.md](TESTING.md) | Test layers, hardware TPM checks, conformance coverage, known gaps |
@@ -48,8 +50,10 @@ implementation.
 ## Conventions
 
 - Paths are relative to this directory unless stated otherwise.
-- "Must"/"must not" are normative only in [SPEC-v1.md](SPEC-v1.md); other
-  documents explain implementation choices.
+- "Must"/"must not" are normative in [SPEC-v1.md](SPEC-v1.md) for v1 and in
+  [SPEC-v2.md](SPEC-v2.md) for v2; other documents explain implementation
+  choices.
 - The crate version and the specification draft version are separate. The crate
-  is `1.2.0`; the specification header may still say `1.0.0-draft`. `railid`,
-  `railid-tpm` and the npm package share the project version.
+  is `2.0.0`; the specification header may still say `1.0.0-draft` for v1. The
+  v2 specification is `docs/SPEC-v2.md`. `railid`, `railid-tpm` and the npm
+  package share the project version.

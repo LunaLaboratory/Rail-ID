@@ -108,6 +108,51 @@ Counts above the limit are rejected before allocation.
 call; for throughput use `generateManyEncoded()` or
 `generateManyEncodedAsync()`, which allocate one contiguous buffer.
 
+## RailID v2
+
+v2 is a separate format generation for variable-length values with an optional
+timestamp. The v1 functions above are unchanged.
+
+```js
+const railid = require('@neko-makura/railid');
+
+// Preset: 192 bits, 44-bit 100 ms timestamp.
+const id = railid.generateV2({ bits: 192 });
+const info = railid.decodeV2(id, { bits: 192 });
+// { encoded, bits, timestampBits, randomBits, ticks, timestampMs, timestampUs, randomHex }
+
+// No timestamp (a custom format needs force).
+const raw = railid.generateV2({ bits: 128, time: null, force: true });
+
+// Decoupled tick and width.
+const custom = railid.formatV2({
+  bits: 192,
+  time: { tick: '1ms', bits: 42 },
+  force: true,
+});
+// custom.warnings: NON_DEFAULT_TIME, DECOUPLED_TIME, SHORT_RANGE
+```
+
+| Preset | Bits | Timestamp | Random | Characters |
+|---|---:|---|---:|---:|
+| `B32` | 32 | none | 32 | 6 |
+| `B64` | 64 | none | 64 | 11 |
+| `B126` | 126 | none | 126 | 21 |
+| `B192` (default) | 192 | 100 ms / 44 bit | 148 | 32 |
+| `B256` | 256 | 10 ms / 48 bit | 208 | 43 |
+| `B512` | 512 | 1 ms / 52 bit | 460 | 86 |
+
+- `time` omitted selects the default for `bits`; `time: null` disables the
+  timestamp; a profile name such as `'1s'` selects the conventional pair.
+- `force: true` allows non-preset lengths, timestamps on short lengths, no
+  timestamp on long lengths, and decoupled tick/width pairs. Every force call
+  emits at least one warning through `process.emitWarning`.
+- The v2 epoch is `2020-01-01T00:00:00Z`. Timestamps are returned as decimal
+  strings to preserve 64-bit ticks and 128-bit microsecond values.
+- v2 is not wire-compatible with v1. See `docs/SPEC-v2.md` in the repository.
+- The `no-tpm` entry point exposes `generateV2` and `generateV2Buffer` with the
+  OS-only profile.
+
 ## Caller-provided buffer API (design, not shipped)
 
 A zero-allocation single-ID API would look like:

@@ -77,6 +77,58 @@ async function main() {
     /exceeds binding limit/
   );
 
+  // RailID v2: format validation, generation, decoding, and warnings.
+  const fmt192 = railid.formatV2({ bits: 192 });
+  assert.equal(fmt192.totalBits, 192);
+  assert.equal(fmt192.timestampBits, 44);
+  assert.equal(fmt192.randomBits, 148);
+  assert.equal(fmt192.tick, '100ms');
+  assert.equal(fmt192.encodedLen, 32);
+  assert.deepEqual(fmt192.warnings, []);
+
+  const v2id = noTpm.generateV2({ bits: 192 });
+  assert.match(v2id, /^[A-Za-z0-9_-]{32}$/);
+  const v2decoded = railid.decodeV2(v2id, { bits: 192 });
+  assert.equal(v2decoded.encoded, v2id);
+  assert.equal(v2decoded.bits, 192);
+  assert.equal(v2decoded.timestampBits, 44);
+  assert.equal(v2decoded.randomBits, 148);
+  assert.ok(v2decoded.ticks.length > 0);
+  assert.ok(BigInt(v2decoded.timestampMs) > 0n);
+  assert.equal(v2decoded.randomHex.length, 38);
+
+  assert.equal(noTpm.generateV2({ bits: 256 }).length, 43);
+  assert.equal(noTpm.generateV2({ bits: 126 }).length, 21);
+  assert.equal(noTpm.generateV2Buffer({ bits: 512 }).length, 86);
+  assert.strictEqual(
+    railid.decodeV2(noTpm.generateV2({ bits: 126 }), { bits: 126 }).timestampMs,
+    null
+  );
+  assert.strictEqual(
+    railid.formatV2({ bits: 192, time: null, force: true }).tick,
+    null
+  );
+
+  const forced = railid.formatV2({ bits: 128, force: true });
+  assert.equal(forced.totalBits, 128);
+  assert.equal(forced.timestampBits, 0);
+  assert.deepEqual(forced.warnings.map((warning) => warning.code), ['CUSTOM_LENGTH']);
+
+  const noTime = railid.formatV2({ bits: 192, time: null, force: true });
+  assert.equal(noTime.randomBits, 192);
+  assert.deepEqual(noTime.warnings.map((warning) => warning.code), ['NO_TIME_ON_LONG']);
+
+  const customTime = railid.formatV2({
+    bits: 192,
+    time: { tick: '1s', bits: 40 },
+    force: true,
+  });
+  assert.equal(customTime.timestampBits, 40);
+  assert.deepEqual(customTime.warnings.map((warning) => warning.code), ['NON_DEFAULT_TIME']);
+
+  assert.throws(() => railid.formatV2({ bits: 128 }), /invalid v2 format/);
+  assert.throws(() => railid.decodeV2(v2id, { bits: 256 }), /length/);
+
   let tpmNote = 'TPM profile not exercised';
   try {
     const tpmId = railid.generate();

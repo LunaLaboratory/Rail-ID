@@ -1,0 +1,251 @@
+//! RailID v2 generation.
+
+use std::cell::Cell;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use crate::v2::error::Error;
+use crate::v2::format::{Format, Tick, EPOCH_UNIX_US};
+use crate::v2::id::{Id, MAX_BYTES};
+use crate::{Profile, RandomSource, SystemRandomSource};
+
+thread_local! {
+    /// Last emitted tick for each tick duration: (tick_us, ticks).
+    static LAST_TICK: Cell<(u64, u64)> = const { Cell::new((0, 0)) };
+}
+
+/// Generate a v2 value with the standard TPM hybrid profile.
+///
+/// # Errors
+///
+/// Returns a timestamp error when the clock cannot be represented, and the
+/// corresponding entropy error when the TPM or OS CSPRNG fails.
+pub fn generate(format: &Format) -> Result<Id, Error> {
+    generate_with_profile(format, Profile::TpmHybrid)
+}
+
+/// Generate a v2 value with an explicit entropy profile.
+///
+/// # Errors
+///
+/// See [`generate`].
+pub fn generate_with_profile(format: &Format, profile: Profile) -> Result<Id, Error> {
+    let ticks = if format.has_timestamp() {
+        let tick = format.tick().ok_or(Error::InvalidFormat)?;
+        let now_us = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_err(|_| Error::TimestampOutOfRange)?
+            .as_micros();
+        Some(monotonic_ticks(tick, now_us, format.timestamp_bits())?)
+    } else {
+        None
+    };
+
+    let mut source = SystemRandomSource;
+    generate_with_source_and_profile(format, profile, ticks, &mut source)
+}
+
+/// Generate a v2 value using a caller-supplied time.
+///
+/// This bypasses the monotonic tick cache and is intended for tests and
+/// deterministic replay.
+///
+/// # Errors
+///
+/// Returns [`Error::TimestampOutOfRange`] when `now` is before the v2 epoch or
+/// does not fit the timestamp field.
+pub fn generate_with_time(format: &Format, profile: Profile, now: SystemTime) -> Result<Id, Error> {
+    let now_us = now
+        .duration_since(UNIX_EPOCH)
+        .map_err(|_| Error::TimestampOutOfRange)?
+        .as_micros();
+    let ticks = if format.has_timestamp() {
+        let tick = format.tick().ok_or(Error::InvalidFormat)?;
+        Some(ticks_from_us(tick, now_us, format.timestamp_bits())?)
+    } else {
+        None
+    };
+
+    let mut source = SystemRandomSource;
+    generate_with_source_and_profile(format, profile, ticks, &mut source)
+}
+
+/// Generate a v2 value with the standard profile from a custom entropy source.
+///
+/// # Errors
+///
+/// See [`generate_with_source_and_profile`].
+pub fn generate_with_source<S: RandomSource + ?Sized>(
+    format: &Format,
+    ticks: Option<u64>,
+    source: &mut S,
+) -> Result<Id, Error> {
+    generate_with_source_and_profile(format, Profile::TpmHybrid, ticks, source)
+}
+
+/// Generate a v2 value from a custom entropy source.
+///
+/// `ticks` must be `Some` exactly when the format has a timestamp.
+///
+/// # Errors
+///
+/// Returns [`Error::InvalidFormat`] for a mismatch between `ticks` and the
+/// format, and propagates entropy and timestamp failures.
+pub fn generate_with_source_and_profile<S: RandomSource + ?Sized>(
+    format: &Format,
+    profile: Profile,
+    ticks: Option<u64>,
+    source: &mut S,
+) -> Result<Id, Error> {
+    let random_bits = usize::from(format.random_bits());
+    let byte_count = random_bits.div_ceil(8);
+
+    let mut os = [0u8; MAX_BYTES];
+    source.fill_os(&mut os[..byte_count])?;
+
+    if !profile.is_degraded() {
+        let mut tpm = [0u8; MAX_BYTES];
+        source.fill_tpm(&mut tpm[..byte_count])?;
+        for index in 0..byte_count {
+            os[index] ^= tpm[index];
+        }
+    }
+
+    Id::from_parts(format, ticks, &os[..byte_count])
+}
+
+fn ticks_from_us(tick: Tick, now_us: u128, bits: u8) -> Result<u64, Error> {
+    if now_us < EPOCH_UNIX_US {
+        return Err(Error::TimestampOutOfRange);
+    }
+    let ticks = (now_us - EPOCH_UNIX_US) / u128::from(tick.tick_us());
+    if bits < 64 && ticks >= (1u128 << bits) {
+        return Err(Error::TimestampOutOfRange);
+    }
+    if ticks > u128::from(u64::MAX) {
+        return Err(Error::TimestampOutOfRange);
+    }
+    Ok(ticks as u64)
+}
+
+fn monotonic_ticks(tick: Tick, now_us: u128, bits: u8) -> Result<u64, Error> {
+    let ticks = ticks_from_us(tick, now_us, bits)?;
+    let tick_us = tick.tick_us();
+    Ok(LAST_TICK.with(|last| {
+        let (last_tick_us, last_ticks) = last.get();
+        let value = if last_tick_us == tick_us {
+            ticks.max(last_ticks)
+        } else {
+            ticks
+        };
+        last.set((tick_us, value));
+        value
+    }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::v2::format::{Preset, TimeSelection, TimeSpec};
+    use crate::RailIdError;
+
+    struct CountingSource {
+        os: u8,
+        tpm: u8,
+        tpm_calls: usize,
+    }
+
+    impl RandomSource for CountingSource {
+        fn fill_tpm(&mut self, out: &mut [u8]) -> Result<(), RailIdError> {
+            self.tpm_calls += 1;
+            out.fill(self.tpm);
+            Ok(())
+        }
+
+        fn fill_os(&mut self, out: &mut [u8]) -> Result<(), RailIdError> {
+            out.fill(self.os);
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn os_only_does_not_touch_the_tpm() {
+        let format = Format::preset(Preset::B192);
+        let mut source = CountingSource {
+            os: 0xAA,
+            tpm: 0x55,
+            tpm_calls: 0,
+        };
+        let id = generate_with_source_and_profile(
+            &format,
+            Profile::OsOnlyDegraded,
+            Some(0),
+            &mut source,
+        )
+        .unwrap();
+        assert_eq!(source.tpm_calls, 0);
+        assert_eq!(id.encode().len(), 32);
+    }
+
+    #[test]
+    fn hybrid_xors_both_sources() {
+        let format = Format::preset(Preset::B126);
+        let mut source = CountingSource {
+            os: 0xAA,
+            tpm: 0x55,
+            tpm_calls: 0,
+        };
+        let id = generate_with_source(&format, None, &mut source).unwrap();
+        assert_eq!(source.tpm_calls, 1);
+        assert_eq!(id.random_hex(), format!("{}{}", "3f", "ff".repeat(15)));
+    }
+
+    #[test]
+    fn deterministic_time_produces_the_expected_tick() {
+        let format = Format::preset(Preset::B192);
+        let now = UNIX_EPOCH + std::time::Duration::from_micros(EPOCH_UNIX_US as u64 + 250_000);
+        let id = generate_with_time(&format, Profile::OsOnlyDegraded, now).unwrap();
+        assert_eq!(id.timestamp_ticks(), Some(2));
+        assert_eq!(id.timestamp_ms(), Some(1_577_836_800_200));
+    }
+
+    #[test]
+    fn before_epoch_is_rejected() {
+        let format = Format::preset(Preset::B192);
+        let now = UNIX_EPOCH + std::time::Duration::from_secs(1_000_000);
+        assert_eq!(
+            generate_with_time(&format, Profile::TpmHybrid, now),
+            Err(Error::TimestampOutOfRange)
+        );
+    }
+
+    #[test]
+    fn no_timestamp_ignores_the_clock() {
+        let format = Format::force(200, TimeSelection::None).unwrap();
+        let mut source = CountingSource {
+            os: 0x11,
+            tpm: 0x22,
+            tpm_calls: 0,
+        };
+        let id = generate_with_source(&format, None, &mut source).unwrap();
+        assert_eq!(id.timestamp_ticks(), None);
+        assert_eq!(id.bits(), 200);
+    }
+
+    #[test]
+    fn decoupled_timestamp_width_is_honored() {
+        let format = Format::force(
+            192,
+            TimeSelection::Specified(TimeSpec::new(Tick::Millis1, 42)),
+        )
+        .unwrap();
+        let mut source = CountingSource {
+            os: 0x00,
+            tpm: 0x00,
+            tpm_calls: 0,
+        };
+        let id = generate_with_source(&format, Some(1), &mut source).unwrap();
+        assert_eq!(id.timestamp_bits(), 42);
+        assert_eq!(id.random_bits(), 150);
+        assert_eq!(id.timestamp_ticks(), Some(1));
+    }
+}

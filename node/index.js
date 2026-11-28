@@ -70,4 +70,5 @@ module.exports = {
   // `backend` is the backend compiled into the loaded binary. A TPM build can
   // still return TpmUnavailable at runtime when no TPM device is present.
   backend: () => backend,
+  ...require('./v2.js')(binding),
 };

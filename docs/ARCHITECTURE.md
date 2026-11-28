@@ -1,8 +1,8 @@
 # RailID Rust architecture
 
 This document describes the Rust implementation in this repository.
-The wire format is defined in [SPEC-v1.md](SPEC-v1.md); this file explains how
-the code is organized and why.
+The v1 wire format is defined in [SPEC-v1.md](SPEC-v1.md) and the v2 format in
+[SPEC-v2.md](SPEC-v2.md); this file explains how the code is organized and why.
 
 ## Invariants
 
@@ -29,8 +29,13 @@ invariants. `tests/conformance.rs` contains known vectors and round-trip checks.
 | `railid-tpm/src/lib.rs` | Platform `TPM2_GetRandom` backend (TSS ESAPI / TBS) |
 | `os_random.rs` | Bounded OS randomness buffer + exact 150-bit extraction |
 | `bulk.rs` | Bulk generation, supervisor workers, TPM batching, streaming/batch output |
-| `bin/railid.rs` | CLI (`generate`, `generate-many`, `decode`, `inspect`) |
+| `v2/format.rs` | v2 presets, tick profiles, time selection, validation, warnings |
+| `v2/id.rs` | v2 bit packing (16–1024 bits), Base64URL, canonical decoding |
+| `v2/generate.rs` | v2 clock (128-bit), monotonic ticks, variable-length entropy |
+| `v2/error.rs` | `v2::Error` and mapping from `RailIdError` |
+| `bin/railid.rs` | CLI (`generate`, `generate-many`, `decode`, `inspect`, v2 flags) |
 | `tests/conformance.rs` | Public-API conformance and behavior tests |
+| `tests/v2.rs` | v2 public-API conformance tests |
 | `tests/cli.rs` | CLI subcommand and exit-code tests |
 
 ## Single-ID pipeline

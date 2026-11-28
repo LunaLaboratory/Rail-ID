@@ -1,8 +1,10 @@
 # railid
 
-Rust implementation of **RailID v1** (specification `1.0.0-draft`, crate
-`1.2.0`): a 192-bit, timestamp-first, URL-safe identifier with cryptographically
-secure randomness. This repository is MIT-licensed.
+Rust implementation of **RailID v1** (specification `1.0.0-draft`) and the
+optional **v2** format generation (crate `2.0.0`): a 192-bit, timestamp-first,
+URL-safe identifier with cryptographically secure randomness. v2 adds
+configurable lengths and an optional timestamp without changing the v1 API or
+wire format. This repository is MIT-licensed.
 
 ```text
 42-bit timestamp (100 ms ticks, Unix Epoch)
@@ -26,6 +28,7 @@ cargo add railid --features tpm  # standard TPM 2.0 profile
 | Document | Contents |
 |---|---|
 | [`docs/SPEC-v1.md`](docs/SPEC-v1.md) | Normative format and implementation appendix |
+| [`docs/SPEC-v2.md`](docs/SPEC-v2.md) | v2 format: variable length and optional timestamp |
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Module map, pipelines, concurrency, safety |
 | [`docs/BUILD.md`](docs/BUILD.md) | Platform prerequisites, feature matrix, scripts |
 | [`docs/TESTING.md`](docs/TESTING.md) | Test layers, hardware checks, conformance coverage |
@@ -197,6 +200,40 @@ Binary comparison (`Ord` on `RailId` or `to_bytes()`) is chronological at
 100 ms granularity. **Do not sort the encoded strings and assume chronological
 order**; standard Base64URL is not order-preserving.
 
+## RailID v2
+
+`railid::v2` is a separate format generation for variable-length IDs with an
+optional timestamp. The v1 types above are unchanged.
+
+| Preset | Bits | Timestamp | Random | Characters |
+|---|---:|---|---:|---:|
+| `B32` | 32 | none | 32 | 6 |
+| `B64` | 64 | none | 64 | 11 |
+| `B126` | 126 | none | 126 | 21 |
+| `B192` (default) | 192 | 100 ms / 44 bit | 148 | 32 |
+| `B256` | 256 | 10 ms / 48 bit | 208 | 43 |
+| `B512` | 512 | 1 ms / 52 bit | 460 | 86 |
+
+The v2 epoch is `2020-01-01T00:00:00Z`. Tick profiles are `1d/24`, `1h/32`,
+`1s/40`, `100ms/44`, `10ms/48`, `1ms/52`, and `0.1ms/64`. Custom lengths from
+16 to 1024 bits are available through `Format::force`, which always returns
+non-fatal warnings (custom length, timestamp without a default, decoupled
+tick/width, short random field, short range, and so on).
+
+```rust
+use railid::v2::{decode, generate, Format, Preset};
+
+let format = Format::preset(Preset::B192);
+let id = generate(&format)?;              // 32 characters
+let parsed = decode(&format, &id.to_string())?;
+assert_eq!(parsed.timestamp_ticks(), id.timestamp_ticks());
+```
+
+v2 is not wire-compatible with v1. A `B192` v2 value has the same length as a
+v1 value but uses the 2020 epoch and a 44-bit timestamp. See
+[`docs/SPEC-v2.md`](docs/SPEC-v2.md). Generation uses the same `tpm` feature and
+`Profile` semantics as v1.
+
 ## Bulk generation
 
 `generate_many(count, profile)` avoids an ID pool and creates workers only for
@@ -292,9 +329,9 @@ performed.
 ## CLI
 
 ```text
-railid generate [--degraded]
+railid generate [--degraded] [--bits N [--time PROFILE] [--time-bits N] [--no-time] [--force]]
 railid generate-many <count> [--degraded]
-railid decode <id>
+railid decode <id> [--bits N ...]
 railid inspect <id>
 ```
 
@@ -304,12 +341,21 @@ railid inspect <id>
 `--degraded`) returns `TpmUnavailable`; build with `--features tpm` or install
 with `cargo install railid --features tpm` for the standard profile.
 
+`--bits` selects the v2 format. `--time` accepts `1d`, `1h`, `1s`, `100ms`,
+`10ms`, `1ms`, or `0.1ms`; `--time-bits` overrides the conventional width;
+`--no-time` removes the timestamp; `--force` allows a custom format and prints
+its warnings to stderr. Without `--bits`, the CLI keeps the v1 behavior.
+
 ## Node.js
 
 Native N-API bindings live in [`node/`](node/README.md). The npm package is
 `@neko-makura/railid`; it exposes sync single/batch APIs and async batch APIs.
 TPM-less hosts can import `@neko-makura/railid/no-tpm`, where `generate()` uses
 the explicit OS-only profile; the default entry remains fail-closed.
+
+v2 is available through `generateV2({ bits, time, force })`,
+`generateV2Buffer`, `decodeV2(input, format)`, and `formatV2`. The same
+functions exist on the `no-tpm` entry point.
 
 ```bash
 cd node

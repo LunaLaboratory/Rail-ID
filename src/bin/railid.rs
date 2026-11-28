@@ -3,21 +3,30 @@
 use std::env;
 use std::process::ExitCode;
 
-use railid::{decode, generate, generate_many_strings, generate_os_only, RailId};
+use railid::v2::{Format, Tick, TimeSelection, TimeSpec};
+use railid::{decode, generate, generate_many_strings, generate_os_only, Profile, RailId};
 
 const USAGE: &str = "\
-railid - RailID v1 generator and decoder
+railid - RailID generator and decoder
 
 Usage:
-  railid generate [--degraded]   Generate an ID (TPM hybrid by default)
+  railid generate [options]       Generate an ID
   railid generate-many <count> [--degraded]
                                  Generate a batch (OS-only uses a supervisor)
-  railid decode <id>             Validate and print a canonical ID
-  railid inspect <id>            Show timestamp and random fields
-  railid --version               Show the RailID version
-  railid --help                  Show this help
+  railid decode <id> [options]    Validate and print a canonical ID
+  railid inspect <id>             Show timestamp and random fields (v1)
+  railid --version                Show the RailID version
+  railid --help                   Show this help
 
---degraded uses OS randomness only and is NOT the conforming TPM profile.
+v1 options:
+  --degraded, --os-only           OS randomness only (NOT the TPM profile)
+
+v2 options (require --bits):
+  --bits N                        Total length in bits, 16..1024
+  --time PROFILE                  1d, 1h, 1s, 100ms, 10ms, 1ms, 0.1ms
+  --time-bits N                   Timestamp width in bits (with --time)
+  --no-time                       No timestamp
+  --force                         Allow a custom format; warnings go to stderr
 ";
 
 fn main() -> ExitCode {
@@ -32,18 +41,38 @@ fn main() -> ExitCode {
     }
 }
 
+struct V2Options {
+    bits: u16,
+    selection: TimeSelection,
+    force: bool,
+}
+
+struct GenerateOptions {
+    degraded: bool,
+    v2: Option<V2Options>,
+}
+
 fn run(args: &[String]) -> Result<(), String> {
     match args.first().map(String::as_str) {
         Some("generate" | "gen") => {
-            let mut degraded = false;
-            for argument in &args[1..] {
-                match argument.as_str() {
-                    "--degraded" | "--os-only" => degraded = true,
-                    other => return Err(format!("unknown option: {other}")),
-                }
+            let options = parse_generate(&args[1..])?;
+            if let Some(v2) = options.v2 {
+                let format = Format::build(v2.bits, v2.selection, v2.force)
+                    .map_err(|error| format!("invalid v2 format: {error}"))?;
+                print_warnings(&format);
+                let profile = if options.degraded {
+                    eprintln!("warning: degraded profile: OS CSPRNG only, TPM not used");
+                    Profile::OsOnlyDegraded
+                } else {
+                    Profile::TpmHybrid
+                };
+                let id = railid::v2::generate_with_profile(&format, profile)
+                    .map_err(|error| format!("generation failed: {error}"))?;
+                println!("{id}");
+                return Ok(());
             }
 
-            let id = if degraded {
+            let id = if options.degraded {
                 eprintln!("warning: degraded profile: OS CSPRNG only, TPM not used");
                 generate_os_only()
             } else {
@@ -73,9 +102,9 @@ fn run(args: &[String]) -> Result<(), String> {
                 eprintln!("warning: degraded profile: OS CSPRNG only, TPM not used");
             }
             let profile = if degraded {
-                railid::Profile::OsOnlyDegraded
+                Profile::OsOnlyDegraded
             } else {
-                railid::Profile::TpmHybrid
+                Profile::TpmHybrid
             };
             let ids = generate_many_strings(count, profile)
                 .map_err(|error| format!("generation failed: {error}"))?;
@@ -85,7 +114,19 @@ fn run(args: &[String]) -> Result<(), String> {
             Ok(())
         }
         Some("decode") => {
-            let input = args.get(1).ok_or("usage: railid decode <id>")?;
+            let input = args
+                .get(1)
+                .ok_or("usage: railid decode <id> [--bits N ...]")?;
+            if let Some(v2) = parse_v2(&args[2..])? {
+                let format = Format::build(v2.bits, v2.selection, v2.force)
+                    .map_err(|error| format!("invalid v2 format: {error}"))?;
+                print_warnings(&format);
+                let id = railid::v2::decode(&format, input)
+                    .map_err(|error| format!("decode failed: {error}"))?;
+                println!("{id}");
+                return Ok(());
+            }
+
             let id = decode(input).map_err(|error| format!("decode failed: {error}"))?;
             println!("{id}");
             Ok(())
@@ -105,6 +146,134 @@ fn run(args: &[String]) -> Result<(), String> {
             Ok(())
         }
         Some(other) => Err(format!("unknown command: {other}\n\n{USAGE}")),
+    }
+}
+
+fn parse_generate(arguments: &[String]) -> Result<GenerateOptions, String> {
+    let mut degraded = false;
+    let mut v2_arguments = Vec::new();
+    let mut index = 0;
+    while index < arguments.len() {
+        match arguments[index].as_str() {
+            "--degraded" | "--os-only" => {
+                degraded = true;
+                index += 1;
+            }
+            flag if flag.starts_with("--") && is_v2_flag(flag) => {
+                v2_arguments.push(arguments[index].clone());
+                if flag_takes_value(flag) {
+                    let value = arguments
+                        .get(index + 1)
+                        .ok_or_else(|| format!("{flag} requires a value"))?;
+                    v2_arguments.push(value.clone());
+                    index += 2;
+                } else {
+                    index += 1;
+                }
+            }
+            other => return Err(format!("unknown option: {other}")),
+        }
+    }
+
+    let v2 = parse_v2(&v2_arguments)?;
+    Ok(GenerateOptions { degraded, v2 })
+}
+
+fn is_v2_flag(flag: &str) -> bool {
+    matches!(
+        flag,
+        "--bits" | "--time" | "--time-bits" | "--no-time" | "--force"
+    )
+}
+
+fn flag_takes_value(flag: &str) -> bool {
+    matches!(flag, "--bits" | "--time" | "--time-bits")
+}
+
+fn parse_v2(arguments: &[String]) -> Result<Option<V2Options>, String> {
+    let mut bits = None;
+    let mut time = None;
+    let mut time_bits = None;
+    let mut no_time = false;
+    let mut force = false;
+
+    let mut index = 0;
+    while index < arguments.len() {
+        match arguments[index].as_str() {
+            "--bits" => {
+                let value = arguments.get(index + 1).ok_or("--bits requires a value")?;
+                bits = Some(
+                    value
+                        .parse::<u16>()
+                        .map_err(|_| format!("invalid --bits value: {value}"))?,
+                );
+                index += 2;
+            }
+            "--time" => {
+                let value = arguments.get(index + 1).ok_or("--time requires a value")?;
+                time = Some(value.clone());
+                index += 2;
+            }
+            "--time-bits" => {
+                let value = arguments
+                    .get(index + 1)
+                    .ok_or("--time-bits requires a value")?;
+                time_bits = Some(
+                    value
+                        .parse::<u8>()
+                        .map_err(|_| format!("invalid --time-bits value: {value}"))?,
+                );
+                index += 2;
+            }
+            "--no-time" => {
+                no_time = true;
+                index += 1;
+            }
+            "--force" => {
+                force = true;
+                index += 1;
+            }
+            other => return Err(format!("unknown option: {other}")),
+        }
+    }
+
+    let bits = match bits {
+        Some(value) => value,
+        None => {
+            if time.is_some() || time_bits.is_some() || no_time || force {
+                return Err("--bits is required with v2 options".to_owned());
+            }
+            return Ok(None);
+        }
+    };
+
+    if no_time && (time.is_some() || time_bits.is_some()) {
+        return Err("--no-time cannot be combined with --time or --time-bits".to_owned());
+    }
+    if time.is_none() && time_bits.is_some() {
+        return Err("--time-bits requires --time".to_owned());
+    }
+
+    let selection = if no_time {
+        TimeSelection::None
+    } else if let Some(name) = time {
+        let tick = Tick::from_name(&name).ok_or_else(|| format!("unknown time profile: {name}"))?;
+        let width = time_bits.unwrap_or_else(|| tick.conventional_bits());
+        TimeSelection::Specified(TimeSpec::new(tick, width))
+    } else {
+        TimeSelection::Default
+    };
+
+    Ok(Some(V2Options {
+        bits,
+        selection,
+        force,
+    }))
+}
+
+fn print_warnings(format: &Format) {
+    for warning in format.warnings() {
+        eprintln!("warning: {}: {}", warning.code().as_str(), warning.reason());
     }
 }
 

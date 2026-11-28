@@ -18,6 +18,9 @@ module.exports = {
   generateManyEncoded: (count) => core.generateManyEncoded(count, true),
   generateManyAsync: (count) => core.generateManyAsync(count, true),
   generateManyEncodedAsync: (count) => core.generateManyEncodedAsync(count, true),
+  // v2 generation uses the OS-only profile; decoding is profile-independent.
+  generateV2: (format) => core.generateV2(format, 'os-only'),
+  generateV2Buffer: (format) => core.generateV2Buffer(format, 'os-only'),
   // The loaded binary may still contain the TPM backend, but this module never
   // calls it.
   backend: () => 'os-only',

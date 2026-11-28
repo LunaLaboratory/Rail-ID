@@ -204,3 +204,23 @@ degraded profile stays visible in code, configuration and logs.
 The default entry never silently uses OS randomness, and the TPM hybrid output
 format is unchanged. The npm tarball gains two small wrapper files; no native
 binary changes.
+
+## ADR-012: RailID v2 is a separate format generation
+
+**Status:** Accepted (2026-11-28)
+
+**Context:** RailID v1 is fixed at 192 bits with a 42-bit timestamp. Some
+deployments want shorter or longer values and an optional timestamp, but the v1
+wire format and the v1 API must remain stable.
+
+**Decision:** Add `railid::v2` as a separate type and format. v1 is unchanged.
+v2 uses the 2020-01-01 epoch, optional 24–64-bit timestamps, and six fixed
+presets (32/64/126/192/256/512). Custom lengths from 16 to 1024 bits are
+available only through an explicit force path that always returns warnings.
+The format is not encoded in the value; decoding requires the expected format.
+Timestamp arithmetic is 128-bit. v1/v2 wire compatibility is not provided.
+
+**Consequences:** A `B192` v2 string has the same length as a v1 token but a
+different epoch and field layout; a v2 decoder accepts a v1 token structurally.
+Applications that store both must tag the format externally. Custom formats are
+explicit and auditable through warnings. The v1 API and tokens are unaffected.

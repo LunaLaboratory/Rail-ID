@@ -81,6 +81,25 @@ OS-only bulk generation uses scoped supervisor workers and a bounded 8 KiB OS
 randomness buffer per worker. TPM bulk generation reads 64 bytes per
 `TPM2_GetRandom` and slices them into 19-byte chunks.
 
+## RailID v2
+
+`railid::v2` adds a separate format generation with variable length and an
+optional timestamp. v1 is unchanged and v2 is not wire-compatible with v1.
+
+```rust
+use railid::v2::{generate, Format, Preset};
+
+let format = Format::preset(Preset::B192); // 192 bits, 100 ms / 44-bit timestamp
+let id = generate(&format)?;
+```
+
+Presets: `B32`, `B64`, `B126`, `B192` (default), `B256`, `B512`. Custom
+formats from 16 to 1024 bits use `Format::force` with a `TimeSelection`
+(`Default`, `None`, or `Specified(tick, bits)`). The tick profiles are `1d/24`,
+`1h/32`, `1s/40`, `100ms/44`, `10ms/48`, `1ms/52`, and `0.1ms/64`. Every custom
+format returns warnings describing the deviation. The v2 epoch is
+2020-01-01T00:00:00Z.
+
 ## Security notes
 
 - A RailID discloses its creation time at 100 ms precision.

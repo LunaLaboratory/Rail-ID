@@ -35,3 +35,19 @@ export declare function version(): string;
 
 /** Always `"os-only"` for this entry point. */
 export declare function backend(): Backend;
+
+import type { V2Decoded, V2Format, V2FormatInfo } from "./index";
+
+export type { V2Decoded, V2Format, V2FormatInfo };
+
+/** Generate one OS-only v2 value. */
+export declare function generateV2(format: V2Format): string;
+
+/** Generate one OS-only v2 value as 32-171 ASCII bytes. */
+export declare function generateV2Buffer(format: V2Format): Buffer;
+
+/** Decode a v2 value with the expected format. */
+export declare function decodeV2(input: string, format: V2Format): V2Decoded;
+
+/** Normalize and validate a v2 format. */
+export declare function formatV2(format: V2Format): V2FormatInfo;

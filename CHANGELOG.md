@@ -1,5 +1,25 @@
 # Changelog
 
+## 2.0.0 - 2026-11-28
+
+- feat(v2): add the variable-length RailID v2 format under `railid::v2`.
+  Presets are 32, 64, 126, 192 (default), 256, and 512 bits with optional
+  timestamps; custom lengths 16–1024 are available through an explicit force
+  path. v2 uses the 2020-01-01 epoch and seven fixed tick profiles.
+- feat(v2): every custom format returns non-fatal, reason-carrying warnings
+  (`CUSTOM_LENGTH`, `TIME_WITHOUT_DEFAULT`, `NO_TIME_ON_LONG`,
+  `NON_DEFAULT_TIME`, `DECOUPLED_TIME`, `SHORT_RANDOM_FIELD`, `SHORT_RANGE`,
+  `UNNECESSARY_FORCE`).
+- feat(v2): 128-bit timestamp arithmetic and exact microsecond decoding.
+- feat(node): `generateV2`, `generateV2Buffer`, `decodeV2`, and `formatV2` on
+  both the default and `no-tpm` entry points.
+- feat(cli): `--bits`, `--time`, `--time-bits`, `--no-time`, and `--force` for
+  `generate` and `decode`.
+- docs: add `docs/SPEC-v2.md` and ADR-012. v1/v2 wire compatibility is
+  explicitly not provided; v1 remains unchanged.
+- release: unified 2.0.0 for `railid`, `railid-tpm`, and the npm package.
+  `railid-tpm` has no functional change.
+
 ## 1.2.0 - 2026-11-27
 
 - feat(node): add the `@neko-makura/railid/no-tpm` entry point for hosts without

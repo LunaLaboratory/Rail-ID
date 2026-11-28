@@ -5,6 +5,9 @@
 //! cryptographically secure randomness. It is encoded as 32 characters of
 //! unpadded Base64URL.
 //!
+//! The optional [`v2`] module adds variable-length formats with an optional
+//! timestamp. The v1 API and wire format are unchanged.
+//!
 //! The default [`generate`] profile is a hybrid of the TPM 2.0 hardware RNG
 //! (TSS ESAPI on Linux, TBS on Windows) and the operating system CSPRNG. The
 //! two 19-byte inputs are XORed and reduced to 150 bits. If either source
@@ -44,6 +47,8 @@ mod id;
 mod os_random;
 mod rand;
 mod tpm;
+
+pub mod v2;
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
