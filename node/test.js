@@ -100,6 +100,17 @@ async function main() {
   assert.equal(noTpm.generateV2({ bits: 256 }).length, 43);
   assert.equal(noTpm.generateV2({ bits: 126 }).length, 21);
   assert.equal(noTpm.generateV2Buffer({ bits: 512 }).length, 86);
+
+  // Every preset goes through the zero-argument OS-only fast path.
+  for (const bits of [32, 64, 126, 192, 256, 512]) {
+    const encodedLen = Math.ceil(bits / 6);
+    const id = noTpm.generateV2({ bits });
+    assert.equal(id.length, encodedLen);
+    const decoded = railid.decodeV2(id, { bits });
+    assert.equal(decoded.bits, bits);
+    assert.equal(decoded.encoded, id);
+    assert.equal(noTpm.generateV2Buffer({ bits }).length, encodedLen);
+  }
   assert.strictEqual(
     railid.decodeV2(noTpm.generateV2({ bits: 126 }), { bits: 126 }).timestampMs,
     null

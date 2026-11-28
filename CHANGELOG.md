@@ -14,9 +14,10 @@
 - feat(node): `generateV2`, `generateV2Buffer`, `decodeV2`, and `formatV2` on
   both the default and `no-tpm` entry points.
 - perf(v2): OS-only presets use zero-argument N-API entry points, the random
-  field is filled directly into the value buffer, and the Node addon is built
-  with full LTO. B32 single-ID throughput is now at parity with, or slightly
-  above, v1 on the Windows reference host.
+  field is filled directly into the value buffer, presets encode through a
+  const-sized path without constructing `Id`/`EncodedId`, and the Node addon is
+  built with full LTO. B32 single-ID throughput is now about 1.4x v1 on the
+  Windows reference host.
 - feat(cli): `--bits`, `--time`, `--time-bits`, `--no-time`, and `--force` for
   `generate` and `decode`.
 - security: a `pthread_atfork` child handler invalidates the buffered OS

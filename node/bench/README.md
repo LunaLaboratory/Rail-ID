@@ -76,25 +76,25 @@ built once and cached.
 | B512 | 512 | 1 ms / 52 | 86 | 460 |
 | B1024 (force) | 1024 | 0.1 ms / 64 | 171 | 960 |
 
-Windows x64 (Ryzen 5 8500G, Node.js 24.19.0, 2026-11-29 after the Tier 1
+Windows x64 (Ryzen 5 8500G, Node.js 24.19.0, 2026-11-29 after the Tier 2
 optimization):
 
 | Workload | Median/ID | Throughput |
 |---|---:|---:|
-| v1 OS-only | 122.16 ns | 8.19 Mops/s |
-| B32 | 120.70 ns | 8.28 Mops/s |
-| B64 | 131.19 ns | 7.62 Mops/s |
-| B126 | 139.92 ns | 7.15 Mops/s |
-| B192 | 199.69 ns | 5.01 Mops/s |
-| B256 | 200.06 ns | 5.00 Mops/s |
-| B512 | 283.45 ns | 3.53 Mops/s |
+| v1 OS-only | 110.70 ns | 9.03 Mops/s |
+| B32 | 74.21 ns | 13.47 Mops/s |
+| B64 | 86.80 ns | 11.52 Mops/s |
+| B126 | 96.16 ns | 10.40 Mops/s |
+| B192 | 139.14 ns | 7.19 Mops/s |
+| B256 | 153.42 ns | 6.52 Mops/s |
+| B512 | 189.37 ns | 5.28 Mops/s |
 
-An interleaved A/B run on the same host put v2 B32 at 1.01x v1 throughput
-(parity to slightly faster). Before the change, B32 was about 22% slower than
-v1. The forced/custom rows are unchanged in structure and remain dominated by
-per-call format validation and warning dispatch.
+An interleaved A/B run put v2 B32 at 1.49x v1 throughput. Tier 1 (zero-argument
+entry points and in-place entropy) put B32 at 120.70 ns / 8.28 Mops/s; Tier 2
+removes the `Id` and `EncodedId` construction for presets and encodes into a
+const-sized stack buffer.
 
-Raspberry Pi 4 (Cortex-A72, Node.js 22.22.1, 2026-11-28 before Tier 1):
+Raspberry Pi 4 (Cortex-A72, Node.js 22.22.1, 2026-11-28 before Tier 1/2):
 
 | Workload | Median/ID | Throughput |
 |---|---:|---:|
@@ -110,10 +110,10 @@ Raspberry Pi 4 (Cortex-A72, Node.js 22.22.1, 2026-11-28 before Tier 1):
 | B192, 1 s / 40 (force) | 5.32 us | 187.80 kops/s |
 | B1024, 0.1 ms / 64 (force) | 6.82 us | 146.54 kops/s |
 
-OS-only presets take a zero-argument N-API entry point, which avoids argument
-marshalling on every ID. Forced formats still validate the format and dispatch
-warnings on every call, which is why their rows are much slower than a preset
-of the same length.
+OS-only presets take a zero-argument N-API entry point and a const-sized
+encoding path, so no per-ID format object, `Id`, or `EncodedId` is built.
+Forced formats still validate the format and dispatch warnings on every call,
+which is why their rows are much slower than a preset of the same length.
 
 ## Multi-thread benchmark
 
@@ -144,6 +144,7 @@ Node.js 22.22.1, `ondemand` governor, 48-68 °C during the run.
 
 Latest local results (v2, Windows x64):
 
+- [`results/20261129-windows-amd64-v2-presets-t2.md`](results/20261129-windows-amd64-v2-presets-t2.md) — after Tier 2
 - [`results/20261129-windows-amd64-v2-presets-t1.md`](results/20261129-windows-amd64-v2-presets-t1.md) — after Tier 1
 - [`results/20261128-windows-amd64-v2-presets.md`](results/20261128-windows-amd64-v2-presets.md)
 - [`results/20261128-windows-amd64-multithread-scaling-v2.md`](results/20261128-windows-amd64-multithread-scaling-v2.md)

@@ -410,6 +410,37 @@ impl ToNapiValue for Latin1V2Id {
     }
 }
 
+/// A fixed-length encoded preset as a Latin-1 N-API string.
+pub struct Latin1Fixed<const N: usize>([u8; N]);
+
+impl<const N: usize> TypeName for Latin1Fixed<N> {
+    fn type_name() -> &'static str {
+        "String"
+    }
+
+    fn value_type() -> ValueType {
+        ValueType::String
+    }
+}
+
+impl<const N: usize> ToNapiValue for Latin1Fixed<N> {
+    unsafe fn to_napi_value(env: sys::napi_env, value: Self) -> Result<sys::napi_value> {
+        let mut result = ptr::null_mut();
+        napi::check_status!(
+            unsafe {
+                sys::napi_create_string_latin1(
+                    env,
+                    value.0.as_ptr().cast(),
+                    N as isize,
+                    &mut result,
+                )
+            },
+            "Failed to create a fixed Latin-1 v2 RailID string"
+        )?;
+        Ok(result)
+    }
+}
+
 /// Generate one v2 value.
 #[napi]
 pub fn v2_generate(
@@ -457,38 +488,68 @@ fn generate_preset_impl(preset: u32, degraded: bool) -> Result<Latin1V2Id> {
 
 /// Generate the B32 preset with the OS-only profile and no N-API arguments.
 #[napi]
-pub fn v2_internal_preset_b32_os() -> Result<Latin1V2Id> {
-    generate_preset_impl(0, true)
+pub fn v2_internal_preset_b32_os() -> Result<Latin1Fixed<6>> {
+    let encoded = railid::v2::generate_encoded_preset::<4, 6>(
+        railid::v2::Preset::B32,
+        Profile::OsOnlyDegraded,
+    )
+    .map_err(v2_error)?;
+    Ok(Latin1Fixed(encoded))
 }
 
 /// Generate the B64 preset with the OS-only profile and no N-API arguments.
 #[napi]
-pub fn v2_internal_preset_b64_os() -> Result<Latin1V2Id> {
-    generate_preset_impl(1, true)
+pub fn v2_internal_preset_b64_os() -> Result<Latin1Fixed<11>> {
+    let encoded = railid::v2::generate_encoded_preset::<8, 11>(
+        railid::v2::Preset::B64,
+        Profile::OsOnlyDegraded,
+    )
+    .map_err(v2_error)?;
+    Ok(Latin1Fixed(encoded))
 }
 
 /// Generate the B126 preset with the OS-only profile and no N-API arguments.
 #[napi]
-pub fn v2_internal_preset_b126_os() -> Result<Latin1V2Id> {
-    generate_preset_impl(2, true)
+pub fn v2_internal_preset_b126_os() -> Result<Latin1Fixed<21>> {
+    let encoded = railid::v2::generate_encoded_preset::<16, 21>(
+        railid::v2::Preset::B126,
+        Profile::OsOnlyDegraded,
+    )
+    .map_err(v2_error)?;
+    Ok(Latin1Fixed(encoded))
 }
 
 /// Generate the B192 preset with the OS-only profile and no N-API arguments.
 #[napi]
-pub fn v2_internal_preset_b192_os() -> Result<Latin1V2Id> {
-    generate_preset_impl(3, true)
+pub fn v2_internal_preset_b192_os() -> Result<Latin1Fixed<32>> {
+    let encoded = railid::v2::generate_encoded_preset::<24, 32>(
+        railid::v2::Preset::B192,
+        Profile::OsOnlyDegraded,
+    )
+    .map_err(v2_error)?;
+    Ok(Latin1Fixed(encoded))
 }
 
 /// Generate the B256 preset with the OS-only profile and no N-API arguments.
 #[napi]
-pub fn v2_internal_preset_b256_os() -> Result<Latin1V2Id> {
-    generate_preset_impl(4, true)
+pub fn v2_internal_preset_b256_os() -> Result<Latin1Fixed<43>> {
+    let encoded = railid::v2::generate_encoded_preset::<32, 43>(
+        railid::v2::Preset::B256,
+        Profile::OsOnlyDegraded,
+    )
+    .map_err(v2_error)?;
+    Ok(Latin1Fixed(encoded))
 }
 
 /// Generate the B512 preset with the OS-only profile and no N-API arguments.
 #[napi]
-pub fn v2_internal_preset_b512_os() -> Result<Latin1V2Id> {
-    generate_preset_impl(5, true)
+pub fn v2_internal_preset_b512_os() -> Result<Latin1Fixed<86>> {
+    let encoded = railid::v2::generate_encoded_preset::<64, 86>(
+        railid::v2::Preset::B512,
+        Profile::OsOnlyDegraded,
+    )
+    .map_err(v2_error)?;
+    Ok(Latin1Fixed(encoded))
 }
 
 /// Generate one v2 preset value as 3-171 ASCII bytes.
