@@ -89,40 +89,80 @@ impl Id {
         let total_bits = usize::from(format.total_bits());
         let timestamp_bits = usize::from(format.timestamp_bits());
         let random_bits = usize::from(format.random_bits());
-        let expected = random_bits.div_ceil(8);
-        if random.len() != expected {
+        if random.len() != random_bits.div_ceil(8) {
             return Err(Error::InvalidFormat);
         }
 
         let mut bytes = [0u8; MAX_BYTES];
-
-        if timestamp_bits == 0 {
-            if ticks.is_some() {
-                return Err(Error::InvalidFormat);
-            }
-        } else {
-            let value = ticks.ok_or(Error::InvalidFormat)?;
-            if timestamp_bits < 64 && value >= (1u64 << timestamp_bits) {
-                return Err(Error::TimestampOutOfRange);
-            }
-            let shifted = if timestamp_bits == 64 {
-                value
-            } else {
-                value << (64 - timestamp_bits)
-            };
-            let byte_count = timestamp_bits.div_ceil(8);
-            blit_bits(&mut bytes, 0, &shifted.to_be_bytes()[..byte_count]);
-        }
-
+        write_timestamp(&mut bytes, ticks, timestamp_bits)?;
         blit_bits(&mut bytes, timestamp_bits, random);
         clear_from(&mut bytes, total_bits);
 
-        Ok(Self {
+        Ok(Self::from_array(bytes, format))
+    }
+
+    /// Assemble a v2 value by reading entropy directly into the value buffer.
+    ///
+    /// This avoids the intermediate acquisition buffer used by
+    /// [`Id::from_parts`]. The caller has already validated `format` and
+    /// `ticks`; this only rechecks the timestamp range and entropy failures.
+    pub(crate) fn from_source<S: crate::RandomSource + ?Sized>(
+        format: &Format,
+        ticks: Option<u64>,
+        profile: crate::Profile,
+        source: &mut S,
+    ) -> Result<Self, Error> {
+        let total_bits = usize::from(format.total_bits());
+        let timestamp_bits = usize::from(format.timestamp_bits());
+        let random_bits = usize::from(format.random_bits());
+        let byte_count = random_bits.div_ceil(8);
+        let start_byte = timestamp_bits / 8;
+        let shift = timestamp_bits % 8;
+
+        let mut bytes = [0u8; MAX_BYTES];
+        write_timestamp(&mut bytes, ticks, timestamp_bits)?;
+
+        let head = if shift == 0 {
+            0
+        } else {
+            bytes[start_byte] & (0xFF << (8 - shift))
+        };
+
+        let random = &mut bytes[start_byte..start_byte + byte_count];
+        source.fill_os(random)?;
+        if !profile.is_degraded() {
+            let mut tpm = [0u8; MAX_BYTES];
+            source.fill_tpm(&mut tpm[..byte_count])?;
+            for (value, mask) in random.iter_mut().zip(&tpm[..byte_count]) {
+                *value ^= *mask;
+            }
+        }
+
+        if shift != 0 {
+            // The timestamp occupies `shift` leading bits of `start_byte`.
+            // Keep them while shifting the random field into place.
+            let carry = bytes[start_byte + byte_count - 1] << (8 - shift);
+            for index in (1..byte_count).rev() {
+                bytes[start_byte + index] = (bytes[start_byte + index - 1] << (8 - shift))
+                    | (bytes[start_byte + index] >> shift);
+            }
+            bytes[start_byte] = head | (bytes[start_byte] >> shift);
+            if start_byte + byte_count < MAX_BYTES {
+                bytes[start_byte + byte_count] |= carry;
+            }
+        }
+
+        clear_from(&mut bytes, total_bits);
+        Ok(Self::from_array(bytes, format))
+    }
+
+    fn from_array(bytes: [u8; MAX_BYTES], format: &Format) -> Self {
+        Self {
             bytes,
             bits: format.total_bits(),
             timestamp_bits: format.timestamp_bits(),
             tick: format.tick(),
-        })
+        }
     }
 
     /// Total length in bits.
@@ -416,14 +456,50 @@ fn blit_bits(destination: &mut [u8; MAX_BYTES], start: usize, source: &[u8]) {
     }
 }
 
+fn write_timestamp(
+    destination: &mut [u8; MAX_BYTES],
+    ticks: Option<u64>,
+    timestamp_bits: usize,
+) -> Result<(), Error> {
+    if timestamp_bits == 0 {
+        return if ticks.is_some() {
+            Err(Error::InvalidFormat)
+        } else {
+            Ok(())
+        };
+    }
+
+    let value = ticks.ok_or(Error::InvalidFormat)?;
+    if timestamp_bits < 64 && value >= (1u64 << timestamp_bits) {
+        return Err(Error::TimestampOutOfRange);
+    }
+    let shifted = if timestamp_bits == 64 {
+        value
+    } else {
+        value << (64 - timestamp_bits)
+    };
+    let byte_count = timestamp_bits.div_ceil(8);
+    blit_bits(destination, 0, &shifted.to_be_bytes()[..byte_count]);
+    Ok(())
+}
+
 fn clear_from(destination: &mut [u8; MAX_BYTES], start: usize) {
     let byte = start / 8;
     let shift = start % 8;
+
+    // The value buffer starts zeroed and a field write touches at most one
+    // byte beyond its last significant byte (the bit-shift carry). Clear only
+    // the trailing partial byte and that possible carry byte.
     if shift == 0 {
-        destination[byte..].fill(0);
-    } else {
-        destination[byte] &= 0xFF << (8 - shift);
-        destination[byte + 1..].fill(0);
+        if byte < MAX_BYTES {
+            destination[byte] = 0;
+        }
+        return;
+    }
+
+    destination[byte] &= 0xFF << (8 - shift);
+    if byte + 1 < MAX_BYTES {
+        destination[byte + 1] = 0;
     }
 }
 

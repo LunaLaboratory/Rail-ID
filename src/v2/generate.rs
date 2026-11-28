@@ -5,7 +5,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::v2::error::Error;
 use crate::v2::format::{Format, Tick, EPOCH_UNIX_US};
-use crate::v2::id::{Id, MAX_BYTES};
+use crate::v2::id::Id;
 use crate::{Profile, RandomSource, SystemRandomSource};
 
 thread_local! {
@@ -97,21 +97,7 @@ pub fn generate_with_source_and_profile<S: RandomSource + ?Sized>(
     ticks: Option<u64>,
     source: &mut S,
 ) -> Result<Id, Error> {
-    let random_bits = usize::from(format.random_bits());
-    let byte_count = random_bits.div_ceil(8);
-
-    let mut os = [0u8; MAX_BYTES];
-    source.fill_os(&mut os[..byte_count])?;
-
-    if !profile.is_degraded() {
-        let mut tpm = [0u8; MAX_BYTES];
-        source.fill_tpm(&mut tpm[..byte_count])?;
-        for index in 0..byte_count {
-            os[index] ^= tpm[index];
-        }
-    }
-
-    Id::from_parts(format, ticks, &os[..byte_count])
+    Id::from_source(format, ticks, profile, source)
 }
 
 fn ticks_from_us(tick: Tick, now_us: u128, bits: u8) -> Result<u64, Error> {
@@ -201,6 +187,43 @@ mod tests {
         let id = generate_with_source(&format, None, &mut source).unwrap();
         assert_eq!(source.tpm_calls, 1);
         assert_eq!(id.random_hex(), format!("{}{}", "3f", "ff".repeat(15)));
+    }
+
+    #[test]
+    fn direct_source_matches_from_parts_across_formats() {
+        let formats = [
+            Format::preset(Preset::B32),
+            Format::preset(Preset::B64),
+            Format::preset(Preset::B126),
+            Format::preset(Preset::B192),
+            Format::preset(Preset::B256),
+            Format::preset(Preset::B512),
+            Format::force(200, TimeSelection::Default).unwrap(),
+            Format::force(1024, TimeSelection::Default).unwrap(),
+        ];
+
+        for format in formats {
+            let ticks = format.has_timestamp().then_some(7);
+            let random = vec![0xFFu8; usize::from(format.random_bits()).div_ceil(8)];
+            let expected = Id::from_parts(&format, ticks, &random).unwrap();
+
+            let mut source = CountingSource {
+                os: 0xA5,
+                tpm: 0x5A,
+                tpm_calls: 0,
+            };
+            let actual =
+                generate_with_source_and_profile(&format, Profile::TpmHybrid, ticks, &mut source)
+                    .unwrap();
+
+            assert_eq!(
+                actual.as_bytes(),
+                expected.as_bytes(),
+                "direct fill differs for {} bits",
+                format.total_bits()
+            );
+            assert_eq!(source.tpm_calls, 1);
+        }
     }
 
     #[test]
