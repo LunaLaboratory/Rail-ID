@@ -94,26 +94,44 @@ entry points and in-place entropy) put B32 at 120.70 ns / 8.28 Mops/s; Tier 2
 removes the `Id` and `EncodedId` construction for presets and encodes into a
 const-sized stack buffer.
 
-Raspberry Pi 4 (Cortex-A72, Node.js 22.22.1, 2026-11-28 before Tier 1/2):
+Force/custom path (Windows x64, 2026-11-29):
+
+| Workload | Before | After |
+|---|---:|---:|
+| B192, no timestamp | 485.37 ns | 204.83 ns |
+| B128, no timestamp | 472.94 ns | 200.01 ns |
+| B192, 1 s / 40 | 561.00 ns | 254.25 ns |
+| B1024, 0.1 ms / 64 | 649.70 ns | 391.31 ns |
+
+The custom path now packs the whole descriptor into one N-API integer, uses a
+numeric cache key instead of `args.join('|')`, and avoids spreading the
+arguments array into the native call. Forced formats still validate the format
+and emit their warnings on every call.
+
+Raspberry Pi 4 (Cortex-A72, Node.js 22.22.1, 2026-11-29 after Tier 2 and the
+force path, `ondemand` governor, 34.1-39.9 °C):
 
 | Workload | Median/ID | Throughput |
 |---|---:|---:|
-| v1 OS-only | 824.08 ns | 1.21 Mops/s |
-| B32 | 1.28 us | 782.84 kops/s |
-| B64 | 1.51 us | 663.13 kops/s |
-| B126 | 1.64 us | 610.76 kops/s |
-| B192 | 2.08 us | 480.00 kops/s |
-| B256 | 2.18 us | 459.25 kops/s |
-| B512 | 2.98 us | 335.89 kops/s |
-| B192, no timestamp (force) | 4.66 us | 214.37 kops/s |
-| B128, no timestamp (force) | 4.33 us | 230.87 kops/s |
-| B192, 1 s / 40 (force) | 5.32 us | 187.80 kops/s |
-| B1024, 0.1 ms / 64 (force) | 6.82 us | 146.54 kops/s |
+| v1 OS-only | 967.22 ns | 1.03 Mops/s |
+| B32 | 783.19 ns | 1.28 Mops/s |
+| B64 | 820.01 ns | 1.22 Mops/s |
+| B126 | 977.13 ns | 1.02 Mops/s |
+| B192 | 1.28 us | 782.19 kops/s |
+| B256 | 1.40 us | 712.86 kops/s |
+| B512 | 2.06 us | 485.99 kops/s |
+| B192, no timestamp (force) | 1.97 us | 508.09 kops/s |
+| B128, no timestamp (force) | 1.80 us | 556.50 kops/s |
+| B192, 1 s / 40 (force) | 2.22 us | 450.93 kops/s |
+| B1024, 0.1 ms / 64 (force) | 4.16 us | 240.30 kops/s |
+
+B32 is 1.24x v1 in the same run. The pre-Tier-2 Raspberry Pi force rows were
+4.66, 4.33, 5.32, and 6.82 us; the v1 baseline was also 17% faster in that
+earlier run, so the 2.2x force improvement is well beyond run-to-run drift.
 
 OS-only presets take a zero-argument N-API entry point and a const-sized
 encoding path, so no per-ID format object, `Id`, or `EncodedId` is built.
-Forced formats still validate the format and dispatch warnings on every call,
-which is why their rows are much slower than a preset of the same length.
+Forced formats still validate the format and dispatch warnings on every call.
 
 ## Multi-thread benchmark
 
@@ -131,6 +149,9 @@ understated the multi-thread RailID rows.
 
 Raspberry Pi 4 (arm64):
 
+- 2026-11-29, Tier 2 + force:
+  - [`results/20261129-rpi4-arm64-v2-presets-t2-force.md`](results/20261129-rpi4-arm64-v2-presets-t2-force.md)
+  - [`results/20261129-rpi4-arm64-native-vs-uuid-nanoid-t2-force.md`](results/20261129-rpi4-arm64-native-vs-uuid-nanoid-t2-force.md)
 - 2026-11-28, v2:
   - [`results/20261128-rpi4-arm64-v2-presets.md`](results/20261128-rpi4-arm64-v2-presets.md)
   - [`results/20261128-rpi4-arm64-multithread-scaling-v2.md`](results/20261128-rpi4-arm64-multithread-scaling-v2.md)
@@ -140,10 +161,11 @@ Raspberry Pi 4 (arm64):
   - [`results/20261127-rpi4-arm64-multithread-scaling.md`](results/20261127-rpi4-arm64-multithread-scaling.md)
 
 Raspberry Pi 4 Model B Rev 1.5 (4 GB), Ubuntu 26.04.1, Cortex-A72 at 1.8 GHz,
-Node.js 22.22.1, `ondemand` governor, 48-68 °C during the run.
+Node.js 22.22.1, `ondemand` governor, 34-40 °C during the 2026-11-29 run.
 
 Latest local results (v2, Windows x64):
 
+- [`results/20261129-windows-amd64-v2-presets-force.md`](results/20261129-windows-amd64-v2-presets-force.md) — force path
 - [`results/20261129-windows-amd64-v2-presets-t2.md`](results/20261129-windows-amd64-v2-presets-t2.md) — after Tier 2
 - [`results/20261129-windows-amd64-v2-presets-t1.md`](results/20261129-windows-amd64-v2-presets-t1.md) — after Tier 1
 - [`results/20261128-windows-amd64-v2-presets.md`](results/20261128-windows-amd64-v2-presets.md)
