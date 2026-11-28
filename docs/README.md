@@ -10,7 +10,7 @@ implementation.
 |---|---|
 | Use the crate or CLI | [../README.md](../README.md) → [BUILD.md](BUILD.md) |
 | Implement the format independently | [SPEC-v1.md](SPEC-v1.md) |
-| Use the v2 format | [SPEC-v2.md](SPEC-v2.md) ↁE[../README.md](../README.md) |
+| Use the v2 format | [SPEC-v2.md](SPEC-v2.md) → [../README.md](../README.md) |
 | Understand the code | [ARCHITECTURE.md](ARCHITECTURE.md) → [SPEC-v1.md](SPEC-v1.md) |
 | Operate or deploy it | [BUILD.md](BUILD.md) → [SECURITY.md](SECURITY.md) |
 | Review security assumptions | [SECURITY.md](SECURITY.md) → [DECISIONS.md](DECISIONS.md) |

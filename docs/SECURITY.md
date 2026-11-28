@@ -149,9 +149,10 @@ Linux TPM context also records the owning process and reopens after a fork.
 On Linux the default `getrandom` backend calls libc's `getrandom`, which is
 interposable with `LD_PRELOAD`. The repository builds with
 `--cfg getrandom_backend="linux_raw"`, which performs the `getrandom(2)` syscall
-directly and does not fall back to `/dev/urandom`. Distributors must keep this
-cfg when they override `RUSTFLAGS`. Process-level code injection remains outside
-the threat model.
+directly and does not fall back to `/dev/urandom`. The cfg is not inherited by
+downstream `cargo add` builds; source consumers must pass it in `RUSTFLAGS`.
+Distributors must keep this cfg when they override `RUSTFLAGS`. Process-level
+code injection remains outside the threat model.
 
 ### TPM transport selection
 
@@ -159,7 +160,9 @@ the threat model.
 `RAILID_TPM_ALLOW_TCTI=1` to opt in (for example for swtpm or mssim). The TPM
 half is XORed with the OS CSPRNG, so a compromised TPM alone cannot predict the
 output; it removes the independent hardware source. A forked child drops the
-inherited TSS context and reopens it.
+inherited TSS context and reopens it. If the parent was inside a TPM call when
+it forked, the child fails closed for the TPM profile instead of blocking on the
+inherited lock.
 
 ### Windows DLL search order
 

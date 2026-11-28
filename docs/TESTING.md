@@ -20,6 +20,7 @@ tests are opt-in.
 cargo test                                      # core, no TPM dependency
 cargo test --features tpm                       # core + TPM backend
 cargo test --manifest-path railid-tpm/Cargo.toml # backend unit tests (stub by default)
+cargo test --test fork -- --ignored             # manual fork regression test
 ```
 
 On Linux, `--features tpm` requires `pkg-config` and `libtss2-dev`. The core

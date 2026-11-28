@@ -439,8 +439,11 @@ non-goals. Key points:
 - The single-ID OS path buffers randomness and caches the 100 ms tick. Unix
   children invalidate both automatically after `fork`; call
   `railid::reset_after_fork()` if you manage process state yourself.
-- Linux builds use the raw `getrandom(2)` syscall so `LD_PRELOAD` cannot
-  replace libc's `getrandom`. TPM TCTI environment variables are ignored unless
+- Linux builds from this repository and the prebuilt addons use the raw
+  `getrandom(2)` syscall so `LD_PRELOAD` cannot replace libc's `getrandom`.
+  Downstream `cargo add` builds must set
+  `RUSTFLAGS='--cfg getrandom_backend="linux_raw"'` for the same hardening.
+  TPM TCTI environment variables are ignored unless
   `RAILID_TPM_ALLOW_TCTI=1` is set.
 - A RailID is not a bearer token. If it grants access or credit, enforce single
   use in the application.

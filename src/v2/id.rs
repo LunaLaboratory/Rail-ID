@@ -168,6 +168,10 @@ impl Id {
     }
 
     /// Random field as right-aligned big-endian bytes.
+    ///
+    /// The buffer has `ceil(random_bits / 8)` bytes and the excess high bits of
+    /// the first byte are zero. This mirrors the v1 `RailId::random` accessor.
+    /// For a buffer that [`Id::from_parts`] accepts, use [`Id::random_field`].
     #[must_use]
     pub fn random_bytes(&self) -> Vec<u8> {
         let random_bits = usize::from(self.random_bits());
@@ -178,6 +182,25 @@ impl Id {
             if get_bit(&self.bytes, timestamp_bits + index) != 0 {
                 let position = byte_count * 8 - random_bits + index;
                 output[position / 8] |= 1 << (7 - position % 8);
+            }
+        }
+        output
+    }
+
+    /// Random field as left-aligned field bytes accepted by [`Id::from_parts`].
+    ///
+    /// The buffer has `ceil(random_bits / 8)` bytes, the value starts at the
+    /// most significant bit, and the unused low bits are zero. Round-tripping
+    /// `from_parts(format, ticks, &id.random_field())` reproduces `id`.
+    #[must_use]
+    pub fn random_field(&self) -> Vec<u8> {
+        let random_bits = usize::from(self.random_bits());
+        let timestamp_bits = usize::from(self.timestamp_bits());
+        let byte_count = random_bits.div_ceil(8);
+        let mut output = vec![0u8; byte_count];
+        for index in 0..random_bits {
+            if get_bit(&self.bytes, timestamp_bits + index) != 0 {
+                output[index / 8] |= 1 << (7 - index % 8);
             }
         }
         output
@@ -562,6 +585,35 @@ mod tests {
             let encoded = id.encode();
             assert_eq!(encoded.len(), format.encoded_len());
             assert_eq!(Id::decode(&format, &encoded).unwrap(), id);
+        }
+    }
+
+    #[test]
+    fn random_field_round_trips_through_from_parts() {
+        let formats = [
+            preset(Preset::B126),
+            preset(Preset::B192),
+            preset(Preset::B256),
+            preset(Preset::B512),
+            force(200, TimeSelection::Default),
+            force(126, TimeSelection::Specified(TimeSpec::MILLIS_100)),
+        ];
+
+        for format in formats {
+            let random = vec![0x5Au8; usize::from(format.random_bits()).div_ceil(8)];
+            let ticks = if format.has_timestamp() {
+                Some(7)
+            } else {
+                None
+            };
+            let id = Id::from_parts(&format, ticks, &random).unwrap();
+            let field = id.random_field();
+            assert_eq!(
+                Id::from_parts(&format, ticks, &field).unwrap(),
+                id,
+                "round trip for {} bits",
+                format.total_bits()
+            );
         }
     }
 }

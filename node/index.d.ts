@@ -91,7 +91,7 @@ export interface V2Decoded {
 /** Generate one v2 value. */
 export declare function generateV2(format: V2Format): string;
 
-/** Generate one v2 value as 32-171 ASCII bytes. */
+/** Generate one v2 value as 3-171 ASCII bytes. */
 export declare function generateV2Buffer(format: V2Format): Buffer;
 
 /** Decode a v2 value with the expected format. */

@@ -146,10 +146,12 @@ const custom = railid.formatV2({
 | `B512` | 512 | 1 ms / 52 bit | 460 | 86 |
 
 - `time` omitted selects the default for `bits`; `time: null` disables the
-  timestamp; a profile name such as `'1s'` selects the conventional pair.
+  timestamp; a profile name such as `'1s'` selects the conventional pair. An
+  object `time` requires both `tick` and `bits`.
 - `force: true` allows non-preset lengths, timestamps on short lengths, no
-  timestamp on long lengths, and decoupled tick/width pairs. Every force call
-  emits at least one warning through `process.emitWarning`.
+  timestamp on long lengths, and decoupled tick/width pairs.
+  `generateV2`/`generateV2Buffer` emit the warnings on every call through
+  `process.emitWarning`; `formatV2` returns them in `warnings`.
 - The v2 epoch is `2020-01-01T00:00:00Z`. Timestamps are returned as decimal
   strings to preserve 64-bit ticks and 128-bit microsecond values.
 - v2 is not wire-compatible with v1. See `docs/SPEC-v2.md` in the repository.

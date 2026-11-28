@@ -214,7 +214,8 @@ deployments want shorter or longer values and an optional timestamp, but the v1
 wire format and the v1 API must remain stable.
 
 **Decision:** Add `railid::v2` as a separate type and format. v1 is unchanged.
-v2 uses the 2020-01-01 epoch, optional 24–64-bit timestamps, and six fixed
+v2 uses the 2020-01-01 epoch, optional 0–64-bit timestamps (multiples of 4 or
+6), and six fixed
 presets (32/64/126/192/256/512). Custom lengths from 16 to 1024 bits are
 available only through an explicit force path that always returns warnings.
 The format is not encoded in the value; decoding requires the expected format.

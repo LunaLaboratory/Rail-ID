@@ -394,7 +394,7 @@ pub fn v2_generate(
         .map_err(v2_error)
 }
 
-/// Generate one v2 value as 32-171 ASCII bytes.
+/// Generate one v2 value as 3-171 ASCII bytes.
 #[napi]
 pub fn v2_generate_buffer(
     total_bits: u32,

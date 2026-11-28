@@ -19,7 +19,8 @@
   randomness and tick caches after `fork`, preventing duplicate IDs in forked
   processes. Add `railid::reset_after_fork()` for explicit resets. The Linux TPM
   context reopens after a fork.
-- security: Linux builds use getrandom's raw `getrandom(2)` syscall backend
+- security: repository and prebuilt Linux builds use getrandom's raw
+  `getrandom(2)` syscall backend
   (`--cfg getrandom_backend="linux_raw"`) so libc symbol interposition such as
   `LD_PRELOAD` cannot replace the OS CSPRNG.
 - security: `TPM2TOOLS_TCTI` / `TCTI` / `TEST_TCTI` are ignored unless

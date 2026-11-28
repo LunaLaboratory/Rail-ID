@@ -43,7 +43,7 @@ invariants. `tests/conformance.rs` contains known vectors and round-trip checks.
 
 ```text
 SystemTime -> 100 ms ticks
-TPM2_GetRandom(19 bytes) ─━EOS CSPRNG(19 bytes) ──────┴─ XOR -> retain upper 150 bits
+TPM2_GetRandom(19 bytes) + OS CSPRNG(19 bytes) -> XOR -> retain upper 150 bits
    -> Timestamp[42] || Random[150]
    -> 24 bytes
    -> 32-char Base64URL
@@ -132,8 +132,9 @@ workspace, not in this repository.
 
 ## Concurrency and safety
 
-- `#![deny(unsafe_code)]` applies crate-wide except the Windows FFI module,
-  which is explicitly allowed and documents its safety contracts.
+- `#![deny(unsafe_code)]` applies crate-wide except the Windows FFI module and
+  the `pthread_atfork` registration in `src/fork.rs`; both are explicitly
+  allowed and document their safety contracts.
 - TPM handles are guarded; OS buffers are per worker.
 - No global ID pool is used automatically.
 - `generate_many` returns either a complete result or an error; partial batches

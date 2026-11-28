@@ -253,8 +253,9 @@ Warning { code: WarningCode, reason: String }
 - The warning list is ordered by code and contains at most one entry per code.
 - The library exposes the list to the caller. Adapters MUST surface it:
   the CLI writes `warning: CODE: reason` to stderr and still exits 0 on a
-  successful operation; the Node.js API makes the list available and emits each
-  warning through `process.emitWarning`.
+  successful operation; Node.js `formatV2` returns the list, and
+  `generateV2`/`generateV2Buffer` emit every warning through
+  `process.emitWarning` on each call.
 
 ## 8. Generation
 
@@ -289,9 +290,9 @@ Each source MUST supply exactly `ceil(random_bits / 8)` bytes:
 
 - A short OS read is retried until the requested length is available. A
   persistent failure is `OsRandomFailure`.
-- A short TPM `GetRandom` response is retried, up to 64 consecutive empty or
-  short responses. An empty response, a transport error, or an oversized
-  response is `TpmRandomFailure`.
+- A short TPM `GetRandom` response is retried. Up to 64 consecutive empty
+  responses are tolerated; an empty response after that, a transport error, or
+  an oversized response is `TpmRandomFailure`.
 - The two sources are read independently before the XOR. If either fails,
   generation fails with the corresponding error.
 
@@ -376,12 +377,16 @@ Error mapping:
 | non-zero char or byte padding | `InvalidPadding` |
 | re-encoding mismatch | `NonCanonical` |
 | timestamp before the epoch or above the field range | `TimestampOutOfRange` |
-| clock failure | `ClockError` |
+| clock failure | `ClockError` (reserved) |
 | TPM unavailable | `TpmUnavailable` |
 | TPM read failure | `TpmRandomFailure` |
 | OS CSPRNG failure | `OsRandomFailure` |
-| batch size overflow | `CapacityOverflow` |
-| time arithmetic outside the supported width | `Overflow` |
+| batch size overflow | `CapacityOverflow` (reserved for batch APIs) |
+| time arithmetic outside the supported width | `Overflow` (reserved) |
+
+`ClockError`, `CapacityOverflow`, and `Overflow` are reserved variants in the
+public error enum. The current single-ID implementation does not return them; a
+clock before the epoch is reported as `TimestampOutOfRange`.
 
 ## 11. Ordering and comparison
 
@@ -539,7 +544,8 @@ The reference implementation exposes:
   `decodeV2(input, format)`, and `formatV2(format)`.
   `time` omitted selects the default; `time: null` disables the timestamp;
   `time: "1s"` selects the conventional pair; `time: { tick, bits }` selects an
-  explicit pair; `force: true` allows a custom format and emits warnings.
+  explicit pair; `force: true` allows a custom format. `formatV2` returns the
+  warnings and `generateV2`/`generateV2Buffer` emit them.
 - CLI: `railid generate --bits N [--time PROFILE] [--time-bits N]
   [--no-time] [--force]` and the same format flags on `railid decode`.
 

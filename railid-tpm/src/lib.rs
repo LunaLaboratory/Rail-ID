@@ -88,6 +88,7 @@ where
 #[cfg(all(feature = "linux", target_os = "linux"))]
 mod imp {
     use std::str::FromStr;
+    use std::sync::atomic::{AtomicU32, Ordering};
     use std::sync::Mutex;
 
     use tss_esapi::tcti_ldr::{DeviceConfig, TctiNameConf};
@@ -103,6 +104,10 @@ mod imp {
     /// an open device handle with the parent.
     static CONTEXT: Mutex<Option<(u32, Context)>> = Mutex::new(None);
 
+    /// Process id of the first TPM user. A child that differs must not block on
+    /// the inherited mutex.
+    static OWNER_PID: AtomicU32 = AtomicU32::new(0);
+
     /// Common Linux TPM device nodes. The kernel resource manager
     /// (`/dev/tpmrm0`) is preferred because it multiplexes access between
     /// processes.
@@ -114,9 +119,24 @@ mod imp {
         }
 
         let pid = std::process::id();
-        let mut guard = CONTEXT
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let _ = OWNER_PID.compare_exchange(0, pid, Ordering::Relaxed, Ordering::Relaxed);
+        let owner = OWNER_PID.load(Ordering::Relaxed);
+
+        let mut guard = if owner != pid {
+            // Forked child. The parent may have been inside `fill` when it
+            // forked, so the inherited mutex may stay locked forever. Try once
+            // and fail closed instead of deadlocking.
+            match CONTEXT.try_lock() {
+                Ok(guard) => guard,
+                Err(std::sync::TryLockError::WouldBlock) => return Err(TpmError::Unavailable),
+                Err(std::sync::TryLockError::Poisoned(error)) => error.into_inner(),
+            }
+        } else {
+            CONTEXT
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+        };
+
         if guard
             .as_ref()
             .is_some_and(|(cached_pid, _)| *cached_pid != pid)
@@ -128,6 +148,7 @@ mod imp {
         if guard.is_none() {
             *guard = Some((pid, open_context()?));
         }
+        OWNER_PID.store(pid, Ordering::Relaxed);
         let (_, context) = guard.as_mut().ok_or(TpmError::Unavailable)?;
 
         let result = fill_from(out, |buffer| {
@@ -194,11 +215,48 @@ mod imp {
         Err(TpmError::Unavailable)
     }
 
-    /// `RAILID_TPM_ALLOW_TCTI=1` opts in to the TCTI environment variables.
+    /// `RAILID_TPM_ALLOW_TCTI=1` (or `true`) opts in to the TCTI environment
+    /// variables. Empty, `0`, and any other value keep them disabled.
     fn allow_tcti_environment() -> bool {
         std::env::var_os("RAILID_TPM_ALLOW_TCTI")
-            .map(|value| value.to_string_lossy() != "0")
+            .map(|value| {
+                let value = value.to_string_lossy();
+                value == "1" || value == "true"
+            })
             .unwrap_or(false)
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+        use std::sync::atomic::Ordering;
+
+        extern "C" {
+            fn fork() -> i32;
+            fn waitpid(pid: i32, status: *mut i32, options: i32) -> i32;
+            fn _exit(status: i32) -> !;
+        }
+
+        #[test]
+        fn forked_child_fails_closed_instead_of_blocking() {
+            OWNER_PID.store(std::process::id(), Ordering::Relaxed);
+            let _guard = CONTEXT
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+
+            let pid = unsafe { fork() };
+            if pid == 0 {
+                let mut output = [0u8; 1];
+                let failed = fill(&mut output).is_err();
+                unsafe { _exit(if failed { 0 } else { 1 }) };
+            }
+
+            let mut status = 0;
+            unsafe {
+                waitpid(pid, &mut status, 0);
+            }
+            assert_eq!(status, 0, "the child blocked or unexpectedly succeeded");
+        }
     }
 }
 

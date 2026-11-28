@@ -116,8 +116,10 @@ format returns warnings describing the deviation. The v2 epoch is
 - The single-ID OS path buffers randomness and caches the 100 ms tick. Unix
   children invalidate both after `fork`; `railid::reset_after_fork()` is
   available for explicit resets.
-- Linux builds use the raw `getrandom(2)` syscall, and TPM TCTI environment
-  variables require `RAILID_TPM_ALLOW_TCTI=1`.
+- Linux builds from this repository and the prebuilt npm addons use the raw
+  `getrandom(2)` syscall. Downstream source builds must set
+  `RUSTFLAGS='--cfg getrandom_backend="linux_raw"'` for the same hardening.
+  TPM TCTI environment variables require `RAILID_TPM_ALLOW_TCTI=1`.
 
 Full documentation: <https://docs.rs/railid>.
 

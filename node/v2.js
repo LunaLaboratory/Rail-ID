@@ -36,7 +36,12 @@ function toNativeArguments(format) {
     if (time.tick === undefined) {
       throw new TypeError('format.time.tick is required');
     }
-    if (time.bits !== undefined && !Number.isInteger(time.bits)) {
+    if (time.bits === undefined) {
+      throw new TypeError(
+        'format.time.bits is required for an object time; use a tick string for the conventional width'
+      );
+    }
+    if (!Number.isInteger(time.bits)) {
       throw new TypeError('format.time.bits must be an integer');
     }
     return [bits, 'custom', tickIndex(time.tick), time.bits, force];
@@ -44,15 +49,8 @@ function toNativeArguments(format) {
   throw new TypeError('format.time must be a tick name, an object, null, or undefined');
 }
 
-const emittedWarnings = new Set();
-
 function emitWarnings(warnings) {
   for (const warning of warnings) {
-    const key = `${warning.code}:${warning.reason}`;
-    if (emittedWarnings.has(key)) {
-      continue;
-    }
-    emittedWarnings.add(key);
     process.emitWarning(warning.reason, { code: `RAILID_V2_${warning.code}` });
   }
 }

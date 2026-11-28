@@ -46,7 +46,12 @@ case "$TARGET" in
 esac
 
 case "${RUSTFLAGS:-}" in
-  *getrandom_backend*) ;;
+  *linux_raw*) ;;
+  *getrandom_backend*)
+    echo "RUSTFLAGS selects a getrandom backend other than linux_raw" >&2
+    echo "refusing to build without the interposition hardening" >&2
+    exit 1
+    ;;
   *) export RUSTFLAGS="${RUSTFLAGS:-} $RAW_BACKEND" ;;
 esac
 

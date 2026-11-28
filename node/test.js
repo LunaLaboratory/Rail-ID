@@ -128,6 +128,26 @@ async function main() {
 
   assert.throws(() => railid.formatV2({ bits: 128 }), /invalid v2 format/);
   assert.throws(() => railid.decodeV2(v2id, { bits: 256 }), /length/);
+  assert.throws(
+    () => railid.formatV2({ bits: 192, time: { tick: '1s' }, force: true }),
+    /bits is required/
+  );
+
+  // `formatV2` returns warnings; `generateV2` emits them on every call.
+  const originalEmitWarning = process.emitWarning;
+  let warningCount = 0;
+  process.emitWarning = () => {
+    warningCount += 1;
+  };
+  try {
+    railid.formatV2({ bits: 192, time: '1s', force: true });
+    assert.equal(warningCount, 0);
+    noTpm.generateV2({ bits: 192, time: '1s', force: true });
+    noTpm.generateV2({ bits: 192, time: '1s', force: true });
+    assert.equal(warningCount, 2);
+  } finally {
+    process.emitWarning = originalEmitWarning;
+  }
 
   let tpmNote = 'TPM profile not exercised';
   try {

@@ -420,7 +420,11 @@ jobs:
   npm-publish:
     name: npm publish (provenance)
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [node-package]
+    needs:
+      - test
+      - security
+      - node-node-versions
+      - node-package
     runs-on: ubuntu-22.04
     permissions:
       contents: read

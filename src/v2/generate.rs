@@ -9,8 +9,9 @@ use crate::v2::id::{Id, MAX_BYTES};
 use crate::{Profile, RandomSource, SystemRandomSource};
 
 thread_local! {
-    /// Last emitted tick for each tick duration: (fork generation, tick_us, ticks).
-    static LAST_TICK: Cell<(u64, u64, u64)> = const { Cell::new((0, 0, 0)) };
+    /// Per-tick monotonic floor: `(fork generation, ticks)` for each
+    /// [`Tick::ALL`](crate::v2::Tick::ALL) index.
+    static LAST_TICKS: Cell<[(u64, u64); 7]> = const { Cell::new([(0, 0); 7]) };
 }
 
 /// Generate a v2 value with the standard TPM hybrid profile.
@@ -129,16 +130,18 @@ fn ticks_from_us(tick: Tick, now_us: u128, bits: u8) -> Result<u64, Error> {
 
 fn monotonic_ticks(tick: Tick, now_us: u128, bits: u8) -> Result<u64, Error> {
     let ticks = ticks_from_us(tick, now_us, bits)?;
-    let tick_us = tick.tick_us();
     let generation = crate::fork::generation();
-    Ok(LAST_TICK.with(|last| {
-        let (last_generation, last_tick_us, last_ticks) = last.get();
-        let value = if last_generation == generation && last_tick_us == tick_us {
+    let index = usize::from(tick.index());
+    Ok(LAST_TICKS.with(|slots| {
+        let mut values = slots.get();
+        let (last_generation, last_ticks) = values[index];
+        let value = if last_generation == generation {
             ticks.max(last_ticks)
         } else {
             ticks
         };
-        last.set((generation, tick_us, value));
+        values[index] = (generation, value);
+        slots.set(values);
         value
     }))
 }
@@ -248,5 +251,18 @@ mod tests {
         assert_eq!(id.timestamp_bits(), 42);
         assert_eq!(id.random_bits(), 150);
         assert_eq!(id.timestamp_ticks(), Some(1));
+    }
+
+    #[test]
+    fn monotonic_floor_is_per_tick() {
+        let epoch = EPOCH_UNIX_US;
+        let first = monotonic_ticks(Tick::Millis100, epoch + 1_000_000_000, 44).unwrap();
+        assert_eq!(first, 10_000);
+
+        // A different tick keeps its own floor and does not disturb 100 ms.
+        let _ = monotonic_ticks(Tick::Millis1, epoch + 1_000, 52).unwrap();
+
+        let second = monotonic_ticks(Tick::Millis100, epoch + 500_000_000, 44).unwrap();
+        assert_eq!(second, first);
     }
 }
