@@ -265,17 +265,18 @@ fn v2_error(error: railid::v2::Error) -> napi::Error {
 
 fn v2_format_from(
     total_bits: u32,
-    mode: &str,
+    mode: u32,
     tick: Option<u32>,
     timestamp_bits: Option<u32>,
     force: Option<bool>,
+    quiet: bool,
 ) -> Result<railid::v2::Format> {
     let total_bits = u16::try_from(total_bits)
         .map_err(|_| napi::Error::from_reason("total_bits out of range"))?;
     let selection = match mode {
-        "default" => railid::v2::TimeSelection::Default,
-        "none" => railid::v2::TimeSelection::None,
-        "custom" => {
+        0 => railid::v2::TimeSelection::Default,
+        1 => railid::v2::TimeSelection::None,
+        2 => {
             let index = tick.ok_or_else(|| {
                 napi::Error::from_reason("tick is required when time is specified")
             })?;
@@ -292,11 +293,16 @@ fn v2_format_from(
         }
         _ => {
             return Err(napi::Error::from_reason(
-                "mode must be \"default\", \"none\", or \"custom\"",
+                "mode must be 0 (default), 1 (none), or 2 (custom)",
             ))
         }
     };
-    railid::v2::Format::build(total_bits, selection, force.unwrap_or(false)).map_err(v2_error)
+    let allow_custom = force.unwrap_or(false);
+    if quiet {
+        railid::v2::Format::build_quiet(total_bits, selection, allow_custom).map_err(v2_error)
+    } else {
+        railid::v2::Format::build(total_bits, selection, allow_custom).map_err(v2_error)
+    }
 }
 
 /// One v2 format warning.
@@ -350,12 +356,12 @@ pub struct V2Decoded {
 #[napi]
 pub fn v2_format(
     total_bits: u32,
-    mode: String,
+    mode: u32,
     tick: Option<u32>,
     timestamp_bits: Option<u32>,
     force: Option<bool>,
 ) -> Result<V2FormatInfo> {
-    let format = v2_format_from(total_bits, &mode, tick, timestamp_bits, force)?;
+    let format = v2_format_from(total_bits, mode, tick, timestamp_bits, force, false)?;
     Ok(V2FormatInfo {
         total_bits: u32::from(format.total_bits()),
         timestamp_bits: u32::from(format.timestamp_bits()),
@@ -373,45 +379,109 @@ pub fn v2_format(
     })
 }
 
+/// A v2 encoded value as a Latin-1 N-API string.
+pub struct Latin1V2Id(railid::v2::EncodedId);
+
+impl TypeName for Latin1V2Id {
+    fn type_name() -> &'static str {
+        "String"
+    }
+
+    fn value_type() -> ValueType {
+        ValueType::String
+    }
+}
+
+impl ToNapiValue for Latin1V2Id {
+    unsafe fn to_napi_value(env: sys::napi_env, value: Self) -> Result<sys::napi_value> {
+        let mut result = ptr::null_mut();
+        napi::check_status!(
+            unsafe {
+                sys::napi_create_string_latin1(
+                    env,
+                    value.0.as_bytes().as_ptr().cast(),
+                    value.0.as_bytes().len() as isize,
+                    &mut result,
+                )
+            },
+            "Failed to create a Latin-1 v2 RailID string"
+        )?;
+        Ok(result)
+    }
+}
+
 /// Generate one v2 value.
 #[napi]
 pub fn v2_generate(
     total_bits: u32,
-    mode: String,
+    mode: u32,
     tick: Option<u32>,
     timestamp_bits: Option<u32>,
     force: Option<bool>,
     degraded: Option<bool>,
-) -> Result<String> {
-    let format = v2_format_from(total_bits, &mode, tick, timestamp_bits, force)?;
-    let profile = if degraded.unwrap_or(false) {
-        Profile::OsOnlyDegraded
-    } else {
-        Profile::TpmHybrid
-    };
-    railid::v2::generate_with_profile(&format, profile)
-        .map(|id| id.encode())
-        .map_err(v2_error)
-}
-
-/// Generate one v2 value as 3-171 ASCII bytes.
-#[napi]
-pub fn v2_generate_buffer(
-    total_bits: u32,
-    mode: String,
-    tick: Option<u32>,
-    timestamp_bits: Option<u32>,
-    force: Option<bool>,
-    degraded: Option<bool>,
-) -> Result<Buffer> {
-    let format = v2_format_from(total_bits, &mode, tick, timestamp_bits, force)?;
+) -> Result<Latin1V2Id> {
+    let format = v2_format_from(total_bits, mode, tick, timestamp_bits, force, true)?;
     let profile = if degraded.unwrap_or(false) {
         Profile::OsOnlyDegraded
     } else {
         Profile::TpmHybrid
     };
     let id = railid::v2::generate_with_profile(&format, profile).map_err(v2_error)?;
-    Ok(Buffer::from(id.encode().into_bytes()))
+    Ok(Latin1V2Id(id.encode_array()))
+}
+
+/// Generate one v2 preset value without revalidating the format.
+#[napi]
+pub fn v2_generate_preset(preset: u32, degraded: Option<bool>) -> Result<Latin1V2Id> {
+    let preset = railid::v2::Preset::ALL
+        .get(preset as usize)
+        .copied()
+        .ok_or_else(|| napi::Error::from_reason("invalid preset index"))?;
+    let format = railid::v2::Format::preset(preset);
+    let profile = if degraded.unwrap_or(false) {
+        Profile::OsOnlyDegraded
+    } else {
+        Profile::TpmHybrid
+    };
+    let id = railid::v2::generate_with_profile(&format, profile).map_err(v2_error)?;
+    Ok(Latin1V2Id(id.encode_array()))
+}
+
+/// Generate one v2 preset value as 3-171 ASCII bytes.
+#[napi]
+pub fn v2_generate_preset_buffer(preset: u32, degraded: Option<bool>) -> Result<Buffer> {
+    let preset = railid::v2::Preset::ALL
+        .get(preset as usize)
+        .copied()
+        .ok_or_else(|| napi::Error::from_reason("invalid preset index"))?;
+    let format = railid::v2::Format::preset(preset);
+    let profile = if degraded.unwrap_or(false) {
+        Profile::OsOnlyDegraded
+    } else {
+        Profile::TpmHybrid
+    };
+    let id = railid::v2::generate_with_profile(&format, profile).map_err(v2_error)?;
+    Ok(Buffer::from(id.encode_array().as_bytes().to_vec()))
+}
+
+/// Generate one v2 value as 3-171 ASCII bytes.
+#[napi]
+pub fn v2_generate_buffer(
+    total_bits: u32,
+    mode: u32,
+    tick: Option<u32>,
+    timestamp_bits: Option<u32>,
+    force: Option<bool>,
+    degraded: Option<bool>,
+) -> Result<Buffer> {
+    let format = v2_format_from(total_bits, mode, tick, timestamp_bits, force, true)?;
+    let profile = if degraded.unwrap_or(false) {
+        Profile::OsOnlyDegraded
+    } else {
+        Profile::TpmHybrid
+    };
+    let id = railid::v2::generate_with_profile(&format, profile).map_err(v2_error)?;
+    Ok(Buffer::from(id.encode_array().as_bytes().to_vec()))
 }
 
 /// Decode and validate a v2 value with the expected format.
@@ -419,12 +489,12 @@ pub fn v2_generate_buffer(
 pub fn v2_decode(
     input: String,
     total_bits: u32,
-    mode: String,
+    mode: u32,
     tick: Option<u32>,
     timestamp_bits: Option<u32>,
     force: Option<bool>,
 ) -> Result<V2Decoded> {
-    let format = v2_format_from(total_bits, &mode, tick, timestamp_bits, force)?;
+    let format = v2_format_from(total_bits, mode, tick, timestamp_bits, force, true)?;
     let id = railid::v2::decode(&format, &input).map_err(v2_error)?;
     Ok(V2Decoded {
         encoded: id.encode(),

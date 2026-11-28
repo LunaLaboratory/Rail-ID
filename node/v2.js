@@ -24,13 +24,13 @@ function toNativeArguments(format) {
   const time = format.time;
 
   if (time === undefined) {
-    return [bits, 'default', undefined, undefined, force];
+    return [bits, 0, undefined, undefined, force];
   }
   if (time === null) {
-    return [bits, 'none', undefined, undefined, force];
+    return [bits, 1, undefined, undefined, force];
   }
   if (typeof time === 'string') {
-    return [bits, 'custom', tickIndex(time), undefined, force];
+    return [bits, 2, tickIndex(time), undefined, force];
   }
   if (typeof time === 'object') {
     if (time.tick === undefined) {
@@ -44,7 +44,7 @@ function toNativeArguments(format) {
     if (!Number.isInteger(time.bits)) {
       throw new TypeError('format.time.bits must be an integer');
     }
-    return [bits, 'custom', tickIndex(time.tick), time.bits, force];
+    return [bits, 2, tickIndex(time.tick), time.bits, force];
   }
   throw new TypeError('format.time must be a tick name, an object, null, or undefined');
 }
@@ -56,6 +56,30 @@ function emitWarnings(warnings) {
 }
 
 module.exports = function createV2(binding) {
+  const infoCache = new Map();
+  const MAX_CACHE_ENTRIES = 256;
+  const PRESET_INDEX = new Map([
+    [32, 0],
+    [64, 1],
+    [126, 2],
+    [192, 3],
+    [256, 4],
+    [512, 5],
+  ]);
+
+  function presetIndex(format) {
+    if (
+      format === null ||
+      typeof format !== 'object' ||
+      format.force ||
+      format.time !== undefined
+    ) {
+      return -1;
+    }
+    const index = PRESET_INDEX.get(format.bits);
+    return index === undefined ? -1 : index;
+  }
+
   function normalizeInfo(info) {
     return {
       ...info,
@@ -73,19 +97,44 @@ module.exports = function createV2(binding) {
     };
   }
 
+  // Format construction is deterministic for a given argument tuple. Cache the
+  // normalized descriptor so `generateV2` does not rebuild it (and allocate a
+  // N-API object) for every ID.
+  function cachedInfo(args) {
+    const key = args.join('|');
+    let info = infoCache.get(key);
+    if (info === undefined) {
+      if (infoCache.size >= MAX_CACHE_ENTRIES) {
+        infoCache.clear();
+      }
+      info = normalizeInfo(binding.v2Format(...args));
+      infoCache.set(key, info);
+    }
+    return info;
+  }
+
   function formatV2(format) {
-    return normalizeInfo(binding.v2Format(...toNativeArguments(format)));
+    const info = cachedInfo(toNativeArguments(format));
+    return { ...info, warnings: info.warnings.map((warning) => ({ ...warning })) };
   }
 
   function generateV2(format, profile) {
+    const preset = presetIndex(format);
+    if (preset >= 0) {
+      return binding.v2GeneratePreset(preset, profile === 'os-only');
+    }
     const args = toNativeArguments(format);
-    emitWarnings(binding.v2Format(...args).warnings);
+    emitWarnings(cachedInfo(args).warnings);
     return binding.v2Generate(...args, profile === 'os-only');
   }
 
   function generateV2Buffer(format, profile) {
+    const preset = presetIndex(format);
+    if (preset >= 0) {
+      return binding.v2GeneratePresetBuffer(preset, profile === 'os-only');
+    }
     const args = toNativeArguments(format);
-    emitWarnings(binding.v2Format(...args).warnings);
+    emitWarnings(cachedInfo(args).warnings);
     return binding.v2GenerateBuffer(...args, profile === 'os-only');
   }
 

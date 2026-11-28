@@ -402,6 +402,28 @@ impl Format {
     /// Returns [`Error::InvalidFormat`] when the length or timestamp violates
     /// the specification.
     pub fn force(total_bits: u16, selection: TimeSelection) -> Result<Self, Error> {
+        Self::force_impl(total_bits, selection, true)
+    }
+
+    /// Build a custom format without computing warnings.
+    ///
+    /// Warnings are advisory. An adapter that has already surfaced them (for
+    /// example the Node binding) can skip the allocation on the generation
+    /// path.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::InvalidFormat`] when the length or timestamp violates
+    /// the specification.
+    pub fn force_quiet(total_bits: u16, selection: TimeSelection) -> Result<Self, Error> {
+        Self::force_impl(total_bits, selection, false)
+    }
+
+    fn force_impl(
+        total_bits: u16,
+        selection: TimeSelection,
+        compute_warnings: bool,
+    ) -> Result<Self, Error> {
         if !(MIN_TOTAL_BITS..=MAX_TOTAL_BITS).contains(&total_bits) {
             return Err(Error::InvalidFormat);
         }
@@ -418,7 +440,9 @@ impl Format {
             tick: time.map(|spec| spec.tick),
             warnings: Vec::new(),
         };
-        format.warnings = format.compute_warnings();
+        if compute_warnings {
+            format.warnings = format.compute_warnings();
+        }
         Ok(format)
     }
 
@@ -445,6 +469,25 @@ impl Format {
             return Err(Error::InvalidFormat);
         }
         Ok(Self::preset(preset))
+    }
+
+    /// Build a format without computing warnings.
+    ///
+    /// With `allow_custom = false` this behaves like [`Format::build`]; with
+    /// `allow_custom = true` it skips the advisory warning computation.
+    ///
+    /// # Errors
+    ///
+    /// See [`Format::build`] and [`Format::force`].
+    pub fn build_quiet(
+        total_bits: u16,
+        selection: TimeSelection,
+        allow_custom: bool,
+    ) -> Result<Self, Error> {
+        if allow_custom {
+            return Self::force_quiet(total_bits, selection);
+        }
+        Self::build(total_bits, selection, false)
     }
 
     fn resolve(selection: TimeSelection, total_bits: u16) -> Result<Option<TimeSpec>, Error> {
@@ -679,6 +722,16 @@ mod tests {
         assert!(Format::build(192, TimeSelection::None, false).is_err());
         assert!(Format::build(128, TimeSelection::Default, false).is_err());
         assert!(Format::build(64, TimeSelection::Default, false).is_ok());
+    }
+
+    #[test]
+    fn quiet_build_skips_warnings() {
+        let quiet = Format::build_quiet(192, TimeSelection::None, true).unwrap();
+        assert!(quiet.warnings().is_empty());
+        assert_eq!(quiet.random_bits(), 192);
+
+        let noisy = Format::build(192, TimeSelection::None, true).unwrap();
+        assert!(!noisy.warnings().is_empty());
     }
 
     fn codes(format: &Format) -> Vec<&'static str> {

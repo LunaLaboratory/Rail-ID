@@ -228,18 +228,49 @@ impl Id {
     /// Encode as a stack-allocated canonical string.
     #[must_use]
     pub fn encode_array(&self) -> EncodedId {
-        let len = usize::from(self.bits).div_ceil(6);
+        let total_bits = usize::from(self.bits);
+        let full_bytes = total_bits / 8;
+        let remainder = total_bits % 8;
+
         let mut buffer = [0u8; MAX_ENCODED_LEN];
-        for (index, slot) in buffer.iter_mut().enumerate().take(len) {
-            let mut value = 0u8;
-            for offset in 0..6 {
-                value = (value << 1) | get_bit(&self.bytes, index * 6 + offset);
+        let mut accumulator: u32 = 0;
+        let mut pending: u32 = 0;
+        let mut index = 0usize;
+
+        for byte in &self.bytes[..full_bytes] {
+            accumulator = (accumulator << 8) | u32::from(*byte);
+            pending += 8;
+            while pending >= 6 {
+                pending -= 6;
+                buffer[index] = ALPHABET[usize::from(((accumulator >> pending) & 0x3f) as u8)];
+                index += 1;
             }
-            *slot = ALPHABET[usize::from(value)];
+            accumulator &= if pending == 0 {
+                0
+            } else {
+                (1u32 << pending) - 1
+            };
         }
+
+        if remainder > 0 {
+            let last = u32::from(self.bytes[full_bytes]) >> (8 - remainder);
+            accumulator = (accumulator << remainder) | last;
+            pending += remainder as u32;
+            while pending >= 6 {
+                pending -= 6;
+                buffer[index] = ALPHABET[usize::from(((accumulator >> pending) & 0x3f) as u8)];
+                index += 1;
+            }
+        }
+
+        if pending > 0 {
+            buffer[index] = ALPHABET[usize::from(((accumulator << (6 - pending)) & 0x3f) as u8)];
+            index += 1;
+        }
+
         EncodedId {
             buffer,
-            len: len as u8,
+            len: index as u8,
         }
     }
 
@@ -585,6 +616,34 @@ mod tests {
             let encoded = id.encode();
             assert_eq!(encoded.len(), format.encoded_len());
             assert_eq!(Id::decode(&format, &encoded).unwrap(), id);
+        }
+    }
+
+    #[test]
+    fn encode_array_matches_bitwise_reference() {
+        for total_bits in 16..=1024u16 {
+            let format = force(total_bits, TimeSelection::Default);
+            let random = vec![0xA5u8; usize::from(format.random_bits()).div_ceil(8)];
+            let ticks = format.has_timestamp().then_some(0);
+            let id = Id::from_parts(&format, ticks, &random).unwrap();
+
+            let encoded = id.encode_array();
+            let expected_len = usize::from(total_bits).div_ceil(6);
+            assert_eq!(encoded.as_bytes().len(), expected_len, "bits={total_bits}");
+
+            let mut reference = Vec::with_capacity(expected_len);
+            for index in 0..expected_len {
+                let mut value = 0u8;
+                for offset in 0..6 {
+                    value = (value << 1) | get_bit(&id.bytes, index * 6 + offset);
+                }
+                reference.push(ALPHABET[usize::from(value)]);
+            }
+            assert_eq!(
+                encoded.as_bytes(),
+                reference.as_slice(),
+                "bits={total_bits}"
+            );
         }
     }
 
