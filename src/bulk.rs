@@ -221,9 +221,8 @@ pub fn generate_many_encoded_batch(
             let mut source = SystemRandomSource;
             let mut index = 0usize;
             for_each_tpm(count, &mut source, |id| {
-                let encoded = id.encode_array();
                 let start = index * ENCODED_LEN;
-                data[start..start + ENCODED_LEN].copy_from_slice(encoded.as_bytes());
+                id.encode_into(&mut data[start..start + ENCODED_LEN]);
                 index += 1;
                 Ok(())
             })?;
@@ -403,9 +402,9 @@ fn fill_os_encoded_segment(segment: &mut [u8]) -> Result<(), RailIdError> {
     let count = segment.len() / ENCODED_LEN;
     if count < 64 {
         for index in 0..count {
-            let encoded = generate_os_only()?.encode_array();
+            let id = generate_os_only()?;
             let start = index * ENCODED_LEN;
-            segment[start..start + ENCODED_LEN].copy_from_slice(encoded.as_bytes());
+            id.encode_into(&mut segment[start..start + ENCODED_LEN]);
         }
         return Ok(());
     }
@@ -417,9 +416,8 @@ fn fill_os_encoded_segment(segment: &mut [u8]) -> Result<(), RailIdError> {
         refresh_ticks(&mut clock, &mut ticks, index)?;
         let random = reader.next_150()?;
         let id = RailId::from_parts(ticks, random)?;
-        let encoded = id.encode_array();
         let start = index * ENCODED_LEN;
-        segment[start..start + ENCODED_LEN].copy_from_slice(encoded.as_bytes());
+        id.encode_into(&mut segment[start..start + ENCODED_LEN]);
     }
     Ok(())
 }

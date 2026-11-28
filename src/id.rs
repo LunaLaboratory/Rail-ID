@@ -242,6 +242,13 @@ impl RailId {
     #[must_use]
     pub fn encode_array(&self) -> EncodedRailId {
         let mut output = [0u8; ENCODED_LEN];
+        self.encode_into(&mut output);
+        EncodedRailId(output)
+    }
+
+    /// Encode directly into a destination of at least [`ENCODED_LEN`] bytes.
+    pub(crate) fn encode_into(&self, output: &mut [u8]) {
+        debug_assert!(output.len() >= ENCODED_LEN);
         for group in 0..(BINARY_LEN / 3) {
             let source = group * 3;
             let target = group * 4;
@@ -256,7 +263,6 @@ impl RailId {
                 BASE64URL_ALPHABET[usize::from(((second & 0x0f) << 2) | (third >> 6))];
             output[target + 3] = BASE64URL_ALPHABET[usize::from(third & 0x3f)];
         }
-        EncodedRailId(output)
     }
 
     /// Encode as 32-character unpadded Base64URL.
