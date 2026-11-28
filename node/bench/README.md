@@ -366,12 +366,12 @@ Interpretation:
   per-ID JS API.
 - NanoID 32 (192 bits) is slower than NanoID 21 (126 bits), as expected.
 
-Batch encoding (unreleased, 2026-11-29): the v1 batch path now writes each
+Batch encoding (2.1.0, 2026-11-29): the v1 batch path now writes each
 32-character ID directly into the destination buffer instead of copying a
 stack `EncodedRailId`. A native A/B with 1,000,000 OS-only IDs measured
 11.63 -> 10.44 ns/ID on Windows x64 (about 1.13x).
 
-v2 batch (unreleased, 2026-11-29): `generateV2ManyEncoded` returns one
+v2 batch (2.1.0, 2026-11-29): `generateV2ManyEncoded` returns one
 contiguous Buffer with a `count * encodedLen` stride. A 1,000,000-ID OS-only
 run on the same host measured:
 

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.1.0 - 2026-11-29
 
 - feat(v2): add `generate_many_encoded` and `generate_many_strings`, plus the
   Node `generateV2Many` and `generateV2ManyEncoded` APIs. OS-only batches use
@@ -17,6 +17,7 @@
 - perf(bulk): encode OS-only and TPM batches directly into the destination
   buffer, removing a 32-byte copy per ID. A 1M-ID OS-only batch measured
   11.63 -> 10.44 ns/ID on Windows x64 (~1.13x).
+- release: 2.1.0 for `railid`, `railid-tpm`, and the npm package.
 
 ## 2.0.2 - 2026-11-29
 
