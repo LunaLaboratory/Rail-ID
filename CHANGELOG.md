@@ -13,6 +13,10 @@
 - feat(v2): 128-bit timestamp arithmetic and exact microsecond decoding.
 - feat(node): `generateV2`, `generateV2Buffer`, `decodeV2`, and `formatV2` on
   both the default and `no-tpm` entry points.
+- perf(v2): OS-only presets use zero-argument N-API entry points, the random
+  field is filled directly into the value buffer, and the Node addon is built
+  with full LTO. B32 single-ID throughput is now at parity with, or slightly
+  above, v1 on the Windows reference host.
 - feat(cli): `--bits`, `--time`, `--time-bits`, `--no-time`, and `--force` for
   `generate` and `decode`.
 - security: a `pthread_atfork` child handler invalidates the buffered OS

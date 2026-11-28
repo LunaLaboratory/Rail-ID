@@ -65,10 +65,26 @@ if (!binding) {
   throw error;
 }
 
+const v2 = require('./v2.js')(binding);
+const publicBinding = { ...binding };
+
+// The OS-only preset entry points are selected by the v2 wrapper, and the
+// packed preset helpers are binding implementation details. Neither is part of
+// the public surface.
+for (const key of Object.keys(publicBinding)) {
+  if (
+    key.startsWith('v2InternalPreset') ||
+    key === 'v2GeneratePreset' ||
+    key === 'v2GeneratePresetBuffer'
+  ) {
+    delete publicBinding[key];
+  }
+}
+
 module.exports = {
-  ...binding,
+  ...publicBinding,
   // `backend` is the backend compiled into the loaded binary. A TPM build can
   // still return TpmUnavailable at runtime when no TPM device is present.
   backend: () => backend,
-  ...require('./v2.js')(binding),
+  ...v2,
 };

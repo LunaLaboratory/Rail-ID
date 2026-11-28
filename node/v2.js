@@ -58,14 +58,6 @@ function emitWarnings(warnings) {
 module.exports = function createV2(binding) {
   const infoCache = new Map();
   const MAX_CACHE_ENTRIES = 256;
-  const PRESET_INDEX = new Map([
-    [32, 0],
-    [64, 1],
-    [126, 2],
-    [192, 3],
-    [256, 4],
-    [512, 5],
-  ]);
 
   function presetIndex(format) {
     if (
@@ -76,8 +68,22 @@ module.exports = function createV2(binding) {
     ) {
       return -1;
     }
-    const index = PRESET_INDEX.get(format.bits);
-    return index === undefined ? -1 : index;
+    switch (format.bits) {
+      case 32:
+        return 0;
+      case 64:
+        return 1;
+      case 126:
+        return 2;
+      case 192:
+        return 3;
+      case 256:
+        return 4;
+      case 512:
+        return 5;
+      default:
+        return -1;
+    }
   }
 
   function normalizeInfo(info) {
@@ -118,10 +124,29 @@ module.exports = function createV2(binding) {
     return { ...info, warnings: info.warnings.map((warning) => ({ ...warning })) };
   }
 
+  // The OS-only profile is the throughput-critical path. Each preset has a
+  // dedicated zero-argument N-API entry point so V8 does not pay the argument
+  // marshalling cost on every ID.
+  const OS_PRESETS = [
+    binding.v2InternalPresetB32Os,
+    binding.v2InternalPresetB64Os,
+    binding.v2InternalPresetB126Os,
+    binding.v2InternalPresetB192Os,
+    binding.v2InternalPresetB256Os,
+    binding.v2InternalPresetB512Os,
+  ];
+
+  function presetArgument(preset, profile) {
+    return preset | (profile === 'os-only' ? 0x100 : 0);
+  }
+
   function generateV2(format, profile) {
     const preset = presetIndex(format);
     if (preset >= 0) {
-      return binding.v2GeneratePreset(preset, profile === 'os-only');
+      if (profile === 'os-only') {
+        return OS_PRESETS[preset]();
+      }
+      return binding.v2GeneratePreset(presetArgument(preset, profile));
     }
     const args = toNativeArguments(format);
     emitWarnings(cachedInfo(args).warnings);
@@ -131,7 +156,7 @@ module.exports = function createV2(binding) {
   function generateV2Buffer(format, profile) {
     const preset = presetIndex(format);
     if (preset >= 0) {
-      return binding.v2GeneratePresetBuffer(preset, profile === 'os-only');
+      return binding.v2GeneratePresetBuffer(presetArgument(preset, profile));
     }
     const args = toNativeArguments(format);
     emitWarnings(cachedInfo(args).warnings);

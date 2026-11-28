@@ -431,14 +431,22 @@ pub fn v2_generate(
 }
 
 /// Generate one v2 preset value without revalidating the format.
+///
+/// `packed` holds the preset index in the low byte and the OS-only profile in
+/// bit 8. Packing both into one integer keeps the single-ID N-API boundary
+/// cheap; argument marshalling was a measurable part of the B32 hot path.
 #[napi]
-pub fn v2_generate_preset(preset: u32, degraded: Option<bool>) -> Result<Latin1V2Id> {
+pub fn v2_generate_preset(packed: u32) -> Result<Latin1V2Id> {
+    generate_preset_impl(packed & 0xFF, packed & 0x100 != 0)
+}
+
+fn generate_preset_impl(preset: u32, degraded: bool) -> Result<Latin1V2Id> {
     let preset = railid::v2::Preset::ALL
         .get(preset as usize)
         .copied()
         .ok_or_else(|| napi::Error::from_reason("invalid preset index"))?;
     let format = railid::v2::Format::preset(preset);
-    let profile = if degraded.unwrap_or(false) {
+    let profile = if degraded {
         Profile::OsOnlyDegraded
     } else {
         Profile::TpmHybrid
@@ -447,15 +455,51 @@ pub fn v2_generate_preset(preset: u32, degraded: Option<bool>) -> Result<Latin1V
     Ok(Latin1V2Id(id.encode_array()))
 }
 
+/// Generate the B32 preset with the OS-only profile and no N-API arguments.
+#[napi]
+pub fn v2_internal_preset_b32_os() -> Result<Latin1V2Id> {
+    generate_preset_impl(0, true)
+}
+
+/// Generate the B64 preset with the OS-only profile and no N-API arguments.
+#[napi]
+pub fn v2_internal_preset_b64_os() -> Result<Latin1V2Id> {
+    generate_preset_impl(1, true)
+}
+
+/// Generate the B126 preset with the OS-only profile and no N-API arguments.
+#[napi]
+pub fn v2_internal_preset_b126_os() -> Result<Latin1V2Id> {
+    generate_preset_impl(2, true)
+}
+
+/// Generate the B192 preset with the OS-only profile and no N-API arguments.
+#[napi]
+pub fn v2_internal_preset_b192_os() -> Result<Latin1V2Id> {
+    generate_preset_impl(3, true)
+}
+
+/// Generate the B256 preset with the OS-only profile and no N-API arguments.
+#[napi]
+pub fn v2_internal_preset_b256_os() -> Result<Latin1V2Id> {
+    generate_preset_impl(4, true)
+}
+
+/// Generate the B512 preset with the OS-only profile and no N-API arguments.
+#[napi]
+pub fn v2_internal_preset_b512_os() -> Result<Latin1V2Id> {
+    generate_preset_impl(5, true)
+}
+
 /// Generate one v2 preset value as 3-171 ASCII bytes.
 #[napi]
-pub fn v2_generate_preset_buffer(preset: u32, degraded: Option<bool>) -> Result<Buffer> {
+pub fn v2_generate_preset_buffer(packed: u32) -> Result<Buffer> {
     let preset = railid::v2::Preset::ALL
-        .get(preset as usize)
+        .get((packed & 0xFF) as usize)
         .copied()
         .ok_or_else(|| napi::Error::from_reason("invalid preset index"))?;
     let format = railid::v2::Format::preset(preset);
-    let profile = if degraded.unwrap_or(false) {
+    let profile = if packed & 0x100 != 0 {
         Profile::OsOnlyDegraded
     } else {
         Profile::TpmHybrid

@@ -23,3 +23,10 @@ railid = { path = "..", default-features = false }
 
 [build-dependencies]
 napi-build = "=2.7.0"
+
+# The single-ID path moves a few large stack values through the N-API
+# boundary. Full LTO lets the compiler inline the railid packing/encoding
+# code and elide those copies.
+[profile.release]
+lto = "fat"
+codegen-units = 1
