@@ -377,11 +377,14 @@ run on the same host measured:
 
 | Format | ns/ID |
 |---|---:|
-| v1 batch (reference) | 9.65 |
-| B32 | 7.00 |
-| B192 | 13.56 |
-| B256 | 28.73 |
-| B512 | 71.41 |
+| v1 batch (reference) | 8.47 |
+| B32 | 3.85 |
+| B192 | 13.29 |
+| B256 | 14.82 |
+| B512 | 36.28 |
+
+Preset formats use the const-sized generator and encoder directly, without
+constructing `Id` or `EncodedId`; custom formats keep the generic path.
 
 ## Caveats
 

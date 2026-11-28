@@ -5,7 +5,10 @@
 - feat(v2): add `generate_many_encoded` and `generate_many_strings`, plus the
   Node `generateV2Many` and `generateV2ManyEncoded` APIs. OS-only batches use
   scoped parallel segments; TPM batches stay serialized. Timestamps are sampled
-  once per group, within one tick at the supported per-ID costs.
+  once per group, within one tick at the supported per-ID costs. Presets use the
+  const-sized generator and encoder directly.
+- perf(v2): preset batches skip `Id`/`EncodedId`. 1M OS-only IDs on Windows x64:
+  B32 3.85 ns/ID, B192 13.29 ns/ID, B256 14.82 ns/ID, B512 36.28 ns/ID.
 - perf(bulk): encode OS-only and TPM batches directly into the destination
   buffer, removing a 32-byte copy per ID. A 1M-ID OS-only batch measured
   11.63 -> 10.44 ns/ID on Windows x64 (~1.13x).

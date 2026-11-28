@@ -3,8 +3,9 @@
 use std::str;
 
 use super::error::Error;
-use super::format::Format;
+use super::format::{Format, Preset};
 use super::generate::{current_ticks, generate_with_source_and_profile};
+use super::id::{assemble_from_source, encode_fixed};
 use crate::{Profile, SystemRandomSource, BULK_MIN_IDS_PER_WORKER};
 
 /// A contiguous batch of encoded v2 values.
@@ -146,10 +147,42 @@ fn worker_count(count: usize) -> usize {
 }
 
 fn fill_parallel(format: &Format, encoded_len: u8, data: &mut [u8]) -> Result<(), Error> {
+    if let Some(preset) = preset_of(format) {
+        return match preset {
+            Preset::B32 => fill_parallel_with(data, encoded_len, &|segment| {
+                fill_preset_segment::<4, 6>(format, segment, Profile::OsOnlyDegraded)
+            }),
+            Preset::B64 => fill_parallel_with(data, encoded_len, &|segment| {
+                fill_preset_segment::<8, 11>(format, segment, Profile::OsOnlyDegraded)
+            }),
+            Preset::B126 => fill_parallel_with(data, encoded_len, &|segment| {
+                fill_preset_segment::<16, 21>(format, segment, Profile::OsOnlyDegraded)
+            }),
+            Preset::B192 => fill_parallel_with(data, encoded_len, &|segment| {
+                fill_preset_segment::<24, 32>(format, segment, Profile::OsOnlyDegraded)
+            }),
+            Preset::B256 => fill_parallel_with(data, encoded_len, &|segment| {
+                fill_preset_segment::<32, 43>(format, segment, Profile::OsOnlyDegraded)
+            }),
+            Preset::B512 => fill_parallel_with(data, encoded_len, &|segment| {
+                fill_preset_segment::<64, 86>(format, segment, Profile::OsOnlyDegraded)
+            }),
+        };
+    }
+
+    fill_parallel_with(data, encoded_len, &|segment| {
+        fill_segment(format, encoded_len, segment, Profile::OsOnlyDegraded)
+    })
+}
+
+fn fill_parallel_with<F>(data: &mut [u8], encoded_len: u8, fill: &F) -> Result<(), Error>
+where
+    F: Fn(&mut [u8]) -> Result<(), Error> + Sync,
+{
     let count = data.len() / usize::from(encoded_len);
     let workers = worker_count(count);
     if workers <= 1 {
-        return fill_segment(format, encoded_len, data, Profile::OsOnlyDegraded);
+        return fill(data);
     }
 
     let chunk_ids = count.div_ceil(workers);
@@ -159,9 +192,7 @@ fn fill_parallel(format: &Format, encoded_len: u8, data: &mut [u8]) -> Result<()
     std::thread::scope(|scope| {
         let mut handles = Vec::with_capacity(workers);
         for segment in data.chunks_mut(chunk_bytes) {
-            handles.push(scope.spawn(move || {
-                fill_segment(format, encoded_len, segment, Profile::OsOnlyDegraded)
-            }));
+            handles.push(scope.spawn(move || fill(segment)));
         }
         for handle in handles {
             match handle.join() {
@@ -170,6 +201,25 @@ fn fill_parallel(format: &Format, encoded_len: u8, data: &mut [u8]) -> Result<()
             }
         }
         Ok(())
+    })
+}
+
+fn preset_of(format: &Format) -> Option<Preset> {
+    let preset = Preset::from_bits(format.total_bits())?;
+    let default = preset.default_time();
+    let bits = default.map_or(0, |time| time.bits);
+    let tick = default.map(|time| time.tick);
+    (format.timestamp_bits() == bits && format.tick() == tick).then_some(preset)
+}
+
+fn timestamp_interval(format: &Format, profile: Profile) -> Option<usize> {
+    format.tick().map(|tick| {
+        if profile.is_degraded() {
+            usize::try_from((tick.tick_us() / 10).max(1)).unwrap_or(usize::MAX)
+        } else {
+            // TPM calls are milliseconds long; sample the clock per ID.
+            1
+        }
     })
 }
 
@@ -183,14 +233,7 @@ fn fill_segment(
     // less than 10 us; it keeps the sample within one tick on the supported
     // platforms while avoiding a realtime clock read per ID.
     let tick = format.tick();
-    let interval = tick.map(|tick| {
-        if profile.is_degraded() {
-            usize::try_from((tick.tick_us() / 10).max(1)).unwrap_or(usize::MAX)
-        } else {
-            // TPM calls are milliseconds long; sample the clock per ID.
-            1
-        }
-    });
+    let interval = timestamp_interval(format, profile);
     let mut ticks = None;
     let mut remaining = 0usize;
     let mut source = SystemRandomSource;
@@ -206,6 +249,39 @@ fn fill_segment(
 
         let id = generate_with_source_and_profile(format, profile, ticks, &mut source)?;
         id.encode_into(value);
+    }
+    Ok(())
+}
+
+fn fill_preset_segment<const BYTES: usize, const CHARS: usize>(
+    format: &Format,
+    segment: &mut [u8],
+    profile: Profile,
+) -> Result<(), Error> {
+    let total_bits = usize::from(format.total_bits());
+    debug_assert_eq!(total_bits.div_ceil(8), BYTES);
+    debug_assert_eq!(total_bits.div_ceil(6), CHARS);
+    debug_assert_eq!(segment.len() % CHARS, 0);
+
+    let tick = format.tick();
+    let interval = timestamp_interval(format, profile);
+    let mut ticks = None;
+    let mut remaining = 0usize;
+    let mut source = SystemRandomSource;
+
+    for value in segment.chunks_exact_mut(CHARS) {
+        if let (Some(tick), Some(interval)) = (tick, interval) {
+            if remaining == 0 {
+                ticks = Some(current_ticks(tick, format.timestamp_bits())?);
+                remaining = interval;
+            }
+            remaining -= 1;
+        }
+
+        let mut bytes = [0u8; BYTES];
+        assemble_from_source(&mut bytes, format, ticks, profile, &mut source)?;
+        let encoded = encode_fixed::<CHARS>(&bytes, total_bits);
+        value.copy_from_slice(&encoded);
     }
     Ok(())
 }
