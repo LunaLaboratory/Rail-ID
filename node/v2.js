@@ -182,6 +182,29 @@ module.exports = function createV2(binding) {
     return binding.v2GenerateBufferPacked(entry.key | (profile === 'os-only' ? 1 << 24 : 0));
   }
 
+  function batchCount(count) {
+    if (!Number.isInteger(count) || count < 0 || count > 0xFFFFFFFF) {
+      throw new TypeError('count must be an integer between 0 and 4294967295');
+    }
+    return count;
+  }
+
+  function generateV2Many(format, count, profile) {
+    batchCount(count);
+    const args = toNativeArguments(format);
+    const entry = cachedInfo(args);
+    emitWarnings(entry.commands);
+    return binding.v2GenerateMany(...args, count, profile === 'os-only');
+  }
+
+  function generateV2ManyEncoded(format, count, profile) {
+    batchCount(count);
+    const args = toNativeArguments(format);
+    const entry = cachedInfo(args);
+    emitWarnings(entry.commands);
+    return binding.v2GenerateManyEncoded(...args, count, profile === 'os-only');
+  }
+
   function decodeV2(input, format) {
     if (typeof input !== 'string') {
       throw new TypeError('input must be a string');
@@ -189,5 +212,12 @@ module.exports = function createV2(binding) {
     return normalizeDecoded(binding.v2Decode(input, ...toNativeArguments(format)));
   }
 
-  return { generateV2, generateV2Buffer, decodeV2, formatV2 };
+  return {
+    generateV2,
+    generateV2Buffer,
+    generateV2Many,
+    generateV2ManyEncoded,
+    decodeV2,
+    formatV2,
+  };
 };

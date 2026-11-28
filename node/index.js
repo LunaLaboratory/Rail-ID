@@ -77,7 +77,9 @@ for (const key of Object.keys(publicBinding)) {
     key === 'v2GeneratePreset' ||
     key === 'v2GeneratePresetBuffer' ||
     key === 'v2GeneratePacked' ||
-    key === 'v2GenerateBufferPacked'
+    key === 'v2GenerateBufferPacked' ||
+    key === 'v2GenerateMany' ||
+    key === 'v2GenerateManyEncoded'
   ) {
     delete publicBinding[key];
   }

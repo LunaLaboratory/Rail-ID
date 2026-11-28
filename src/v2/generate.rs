@@ -31,12 +31,10 @@ pub fn generate(format: &Format) -> Result<Id, Error> {
 /// See [`generate`].
 pub fn generate_with_profile(format: &Format, profile: Profile) -> Result<Id, Error> {
     let ticks = if format.has_timestamp() {
-        let tick = format.tick().ok_or(Error::InvalidFormat)?;
-        let now_us = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_err(|_| Error::TimestampOutOfRange)?
-            .as_micros();
-        Some(monotonic_ticks(tick, now_us, format.timestamp_bits())?)
+        Some(current_ticks(
+            format.tick().ok_or(Error::InvalidFormat)?,
+            format.timestamp_bits(),
+        )?)
     } else {
         None
     };
@@ -69,12 +67,10 @@ pub fn generate_encoded_preset<const BYTES: usize, const CHARS: usize>(
     debug_assert_eq!(total_bits.div_ceil(6), CHARS);
 
     let ticks = if format.has_timestamp() {
-        let tick = format.tick().ok_or(Error::InvalidFormat)?;
-        let now_us = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_err(|_| Error::TimestampOutOfRange)?
-            .as_micros();
-        Some(monotonic_ticks(tick, now_us, format.timestamp_bits())?)
+        Some(current_ticks(
+            format.tick().ok_or(Error::InvalidFormat)?,
+            format.timestamp_bits(),
+        )?)
     } else {
         None
     };
@@ -138,6 +134,14 @@ pub fn generate_with_source_and_profile<S: RandomSource + ?Sized>(
     source: &mut S,
 ) -> Result<Id, Error> {
     Id::from_source(format, ticks, profile, source)
+}
+
+pub(crate) fn current_ticks(tick: Tick, bits: u8) -> Result<u64, Error> {
+    let now_us = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(|_| Error::TimestampOutOfRange)?
+        .as_micros();
+    monotonic_ticks(tick, now_us, bits)
 }
 
 fn ticks_from_us(tick: Tick, now_us: u128, bits: u8) -> Result<u64, Error> {

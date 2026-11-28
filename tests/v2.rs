@@ -1,6 +1,10 @@
 //! Public-API conformance tests for RailID v2.
 
-use railid::v2::{decode, Format, Id, Preset, Tick, TimeSelection, TimeSpec, WarningCode};
+use railid::v2::{
+    decode, generate_many_encoded, generate_many_strings, Format, Id, Preset, Tick, TimeSelection,
+    TimeSpec, WarningCode,
+};
+use railid::Profile;
 
 fn random_for(format: &Format, fill: u8) -> Vec<u8> {
     vec![fill; usize::from(format.random_bits()).div_ceil(8)]
@@ -107,4 +111,22 @@ fn canonicality_is_enforced() {
     let format = Format::preset(Preset::B192);
     assert!(decode(&format, &"A".repeat(31)).is_err());
     assert!(decode(&format, &format!("{}=", "A".repeat(31))).is_err());
+}
+
+#[test]
+fn batches_share_one_stride_and_round_trip() {
+    let format = Format::preset(Preset::B192);
+    let batch = generate_many_encoded(&format, 64, Profile::OsOnlyDegraded).unwrap();
+    assert_eq!(batch.len(), 64);
+    assert_eq!(batch.encoded_len(), 32);
+    assert_eq!(batch.as_bytes().len(), 64 * 32);
+
+    for index in [0, 1, 31, 63] {
+        let value = batch.get(index).unwrap();
+        assert!(decode(&format, value).unwrap().timestamp_ticks().is_some());
+    }
+
+    let strings = generate_many_strings(&format, 8, Profile::OsOnlyDegraded).unwrap();
+    assert_eq!(strings.len(), 8);
+    assert!(strings.iter().all(|value| value.len() == 32));
 }

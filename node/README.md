@@ -96,7 +96,8 @@ still never falls back implicitly.
 | `version()` | `string` | RailID crate version |
 | `backend()` | `"tpm" \| "os-only"` | Backend compiled into the loaded binary |
 
-v2 adds `generateV2`, `generateV2Buffer`, `decodeV2`, and `formatV2`; see
+v2 adds `generateV2`, `generateV2Buffer`, `generateV2Many`,
+`generateV2ManyEncoded`, `decodeV2`, and `formatV2`; see
 [RailID v2](#railid-v2) below.
 
 Limits:
@@ -134,6 +135,10 @@ const custom = railid.formatV2({
   force: true,
 });
 // custom.warnings: NON_DEFAULT_TIME, DECOUPLED_TIME, SHORT_RANGE
+
+// Batches use one format. The buffer has count * encodedLen bytes.
+const ids = railid.generateV2Many({ bits: 192 }, 1000); // string[]
+const buffer = railid.generateV2ManyEncoded({ bits: 192 }, 1000); // 32,000 bytes
 ```
 
 | Preset | Bits | Timestamp | Random | Characters |
@@ -151,12 +156,14 @@ const custom = railid.formatV2({
 - `force: true` allows non-preset lengths, timestamps on short lengths, no
   timestamp on long lengths, and decoupled tick/width pairs.
   `generateV2`/`generateV2Buffer` emit the warnings on every call through
-  `process.emitWarning`; `formatV2` returns them in `warnings`.
+  `process.emitWarning`; `formatV2` returns them in `warnings`. Batch calls
+  emit the format warnings once per call.
 - The v2 epoch is `2020-01-01T00:00:00Z`. Timestamps are returned as decimal
   strings to preserve 64-bit ticks and 128-bit microsecond values.
 - v2 is not wire-compatible with v1. See `docs/SPEC-v2.md` in the repository.
-- The `no-tpm` entry point exposes `generateV2` and `generateV2Buffer` with the
-  OS-only profile.
+- The `no-tpm` entry point exposes `generateV2`, `generateV2Buffer`,
+  `generateV2Many`, and `generateV2ManyEncoded` with the OS-only profile.
+  Batch encoded buffers use `count * formatV2(format).encodedLen` bytes.
 
 ## Caller-provided buffer API (design, not shipped)
 

@@ -237,6 +237,11 @@ impl Id {
         }
     }
 
+    /// Encode directly into a destination of at least [`MAX_ENCODED_LEN`] bytes.
+    pub(crate) fn encode_into(&self, output: &mut [u8]) -> usize {
+        encode_into(&self.bytes, usize::from(self.bits), output)
+    }
+
     /// Encode as a canonical string.
     #[must_use]
     pub fn encode(&self) -> String {

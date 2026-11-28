@@ -248,6 +248,22 @@ v1 value but uses the 2020 epoch and a 44-bit timestamp. See
 [`docs/SPEC-v2.md`](docs/SPEC-v2.md). Generation uses the same `tpm` feature and
 `Profile` semantics as v1.
 
+Batches use one format for every value:
+
+```rust
+use railid::v2::{generate_many_encoded, Format, Preset};
+use railid::Profile;
+
+let format = Format::preset(Preset::B192);
+let batch = generate_many_encoded(&format, 1024, Profile::OsOnlyDegraded)?;
+assert_eq!(batch.as_bytes().len(), 1024 * 32);
+let first = batch.get(0).unwrap();
+```
+
+`generate_many_strings` returns one string per value. The OS-only profile
+parallelizes encoded batches across scoped workers; TPM generation remains
+serialized.
+
 ## Bulk generation
 
 `generate_many(count, profile)` avoids an ID pool and creates workers only for
@@ -369,8 +385,9 @@ TPM-less hosts can import `@neko-makura/railid/no-tpm`, where `generate()` uses
 the explicit OS-only profile; the default entry remains fail-closed.
 
 v2 is available through `generateV2({ bits, time, force })`,
-`generateV2Buffer`, `decodeV2(input, format)`, and `formatV2`. The same
-functions exist on the `no-tpm` entry point.
+`generateV2Buffer`, `generateV2Many(format, count)`,
+`generateV2ManyEncoded(format, count)`, `decodeV2(input, format)`, and
+`formatV2`. The same functions exist on the `no-tpm` entry point.
 
 ```bash
 cd node

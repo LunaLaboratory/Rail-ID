@@ -371,6 +371,18 @@ Batch encoding (unreleased, 2026-11-29): the v1 batch path now writes each
 stack `EncodedRailId`. A native A/B with 1,000,000 OS-only IDs measured
 11.63 -> 10.44 ns/ID on Windows x64 (about 1.13x).
 
+v2 batch (unreleased, 2026-11-29): `generateV2ManyEncoded` returns one
+contiguous Buffer with a `count * encodedLen` stride. A 1,000,000-ID OS-only
+run on the same host measured:
+
+| Format | ns/ID |
+|---|---:|
+| v1 batch (reference) | 9.65 |
+| B32 | 7.00 |
+| B192 | 13.56 |
+| B256 | 28.73 |
+| B512 | 71.41 |
+
 ## Caveats
 
 - UUIDv4 (36 chars, 122 random bits), NanoID 21 (about 126 bits), and RailID

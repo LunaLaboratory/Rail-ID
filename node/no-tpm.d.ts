@@ -46,6 +46,12 @@ export declare function generateV2(format: V2Format): string;
 /** Generate one OS-only v2 value as 32-171 ASCII bytes. */
 export declare function generateV2Buffer(format: V2Format): Buffer;
 
+/** Generate `count` OS-only v2 values as a string array. */
+export declare function generateV2Many(format: V2Format, count: number): string[];
+
+/** Generate `count` OS-only v2 values as one contiguous `count * encodedLen` Buffer. */
+export declare function generateV2ManyEncoded(format: V2Format, count: number): Buffer;
+
 /** Decode a v2 value with the expected format. */
 export declare function decodeV2(input: string, format: V2Format): V2Decoded;
 

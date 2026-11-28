@@ -461,6 +461,48 @@ pub fn v2_generate(
     Ok(Latin1V2Id(id.encode_array()))
 }
 
+/// Generate `count` v2 values as a string array.
+#[napi]
+pub fn v2_generate_many(
+    total_bits: u32,
+    mode: u32,
+    tick: Option<u32>,
+    timestamp_bits: Option<u32>,
+    force: Option<bool>,
+    count: u32,
+    degraded: Option<bool>,
+) -> Result<Vec<String>> {
+    let format = v2_format_from(total_bits, mode, tick, timestamp_bits, force, true)?;
+    let profile = if degraded.unwrap_or(false) {
+        Profile::OsOnlyDegraded
+    } else {
+        Profile::TpmHybrid
+    };
+    railid::v2::generate_many_strings(&format, count as usize, profile).map_err(v2_error)
+}
+
+/// Generate `count` v2 values as one contiguous Buffer (`count * encoded_len`).
+#[napi]
+pub fn v2_generate_many_encoded(
+    total_bits: u32,
+    mode: u32,
+    tick: Option<u32>,
+    timestamp_bits: Option<u32>,
+    force: Option<bool>,
+    count: u32,
+    degraded: Option<bool>,
+) -> Result<Buffer> {
+    let format = v2_format_from(total_bits, mode, tick, timestamp_bits, force, true)?;
+    let profile = if degraded.unwrap_or(false) {
+        Profile::OsOnlyDegraded
+    } else {
+        Profile::TpmHybrid
+    };
+    railid::v2::generate_many_encoded(&format, count as usize, profile)
+        .map(|batch| Buffer::from(batch.into_bytes()))
+        .map_err(v2_error)
+}
+
 /// Unpack the single-integer format descriptor used by the custom path.
 ///
 /// Layout: bits 0..10, mode 11..12, tick 13..15 (7 = absent), timestamp bits

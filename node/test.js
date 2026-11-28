@@ -120,6 +120,24 @@ async function main() {
   assert.equal(noTpm.generateV2(mutable).length, 22);
   mutable.bits = 128.5;
   assert.throws(() => noTpm.generateV2(mutable), /bits/);
+
+  // v2 batches: string arrays and one contiguous Buffer with a shared stride.
+  const v2Strings = noTpm.generateV2Many({ bits: 192 }, 128);
+  assert.equal(v2Strings.length, 128);
+  assert.equal(v2Strings[0].length, 32);
+  assert.equal(railid.decodeV2(v2Strings[0], { bits: 192 }).bits, 192);
+  assert.equal(railid.decodeV2(v2Strings[127], { bits: 192 }).bits, 192);
+
+  const v2Buffer = noTpm.generateV2ManyEncoded({ bits: 32 }, 1024);
+  assert.equal(v2Buffer.length, 1024 * 6);
+  for (const index of [0, 1, 511, 1023]) {
+    const start = index * 6;
+    const value = v2Buffer.subarray(start, start + 6).toString('latin1');
+    assert.equal(railid.decodeV2(value, { bits: 32 }).bits, 32);
+  }
+  assert.equal(noTpm.generateV2ManyEncoded({ bits: 512 }, 0).length, 0);
+  assert.throws(() => noTpm.generateV2Many({ bits: 192 }, -1), /count/);
+  assert.throws(() => noTpm.generateV2Many({ bits: 192 }, 1.5), /count/);
   assert.strictEqual(
     railid.decodeV2(noTpm.generateV2({ bits: 126 }), { bits: 126 }).timestampMs,
     null
