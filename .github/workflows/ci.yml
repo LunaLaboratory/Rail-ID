@@ -440,5 +440,8 @@ jobs:
           node-version: "24"
           registry-url: "https://registry.npmjs.org"
 
+      - name: Inspect package
+        run: ls -l pkg
+
       - name: Publish with provenance
-        run: npm publish pkg/*.tgz --access public --provenance
+        run: npm publish ./pkg/*.tgz --access public --provenance
