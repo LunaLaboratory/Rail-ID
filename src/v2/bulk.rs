@@ -97,13 +97,42 @@ pub fn generate_many_encoded(
         .checked_mul(usize::from(encoded_len))
         .ok_or(Error::CapacityOverflow)?;
     let mut data = zeroed_vec(total_bytes)?;
-
-    match profile {
-        Profile::OsOnlyDegraded => fill_parallel(format, encoded_len, &mut data)?,
-        Profile::TpmHybrid => fill_segment(format, encoded_len, &mut data, profile)?,
-    }
+    generate_many_encoded_into(format, count, profile, &mut data)?;
 
     Ok(EncodedBatch::new(data, encoded_len))
+}
+
+/// Generate `count` encoded v2 values into a caller-provided buffer.
+///
+/// `data` must be exactly `count * format.encoded_len()` bytes. This is the
+/// allocation-free counterpart of [`generate_many_encoded`]; every byte is
+/// overwritten.
+///
+/// # Errors
+///
+/// Returns [`Error::CapacityOverflow`] for a length or multiplication mismatch,
+/// and propagates timestamp or entropy failures.
+pub fn generate_many_encoded_into(
+    format: &Format,
+    count: usize,
+    profile: Profile,
+    data: &mut [u8],
+) -> Result<(), Error> {
+    let encoded_len = u8::try_from(format.encoded_len()).map_err(|_| Error::InvalidFormat)?;
+    let expected = count
+        .checked_mul(usize::from(encoded_len))
+        .ok_or(Error::CapacityOverflow)?;
+    if data.len() != expected {
+        return Err(Error::CapacityOverflow);
+    }
+    if count == 0 {
+        return Ok(());
+    }
+
+    match profile {
+        Profile::OsOnlyDegraded => fill_parallel(format, encoded_len, data),
+        Profile::TpmHybrid => fill_segment(format, encoded_len, data, profile),
+    }
 }
 
 /// Generate `count` encoded v2 values as owned strings.

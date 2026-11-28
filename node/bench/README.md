@@ -377,14 +377,17 @@ run on the same host measured:
 
 | Format | ns/ID |
 |---|---:|
-| v1 batch (reference) | 8.47 |
-| B32 | 3.85 |
-| B192 | 13.29 |
-| B256 | 14.82 |
-| B512 | 36.28 |
+| v1 batch (reference) | 7.58 |
+| B32 | 4.22 |
+| B192 | 10.47 |
+| B256 | 10.37 |
+| B512 | 25.91 |
 
-Preset formats use the const-sized generator and encoder directly, without
-constructing `Id` or `EncodedId`; custom formats keep the generic path.
+The B192 string array (`generateV2Many`) measured about 104 ns/ID at 200,000
+IDs. Preset formats use the const-sized generator and encoder directly,
+without constructing `Id` or `EncodedId`; custom formats keep the generic path.
+Encoded batches are allocated with `Buffer.allocUnsafe` and fully filled by the
+native into path, so no zero pass is needed.
 
 ## Caveats
 

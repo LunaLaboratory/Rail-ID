@@ -9,6 +9,11 @@
   const-sized generator and encoder directly.
 - perf(v2): preset batches skip `Id`/`EncodedId`. 1M OS-only IDs on Windows x64:
   B32 3.85 ns/ID, B192 13.29 ns/ID, B256 14.82 ns/ID, B512 36.28 ns/ID.
+- perf(v2): build batch string arrays directly as Latin-1 N-API strings. B192
+  at 200k IDs improved from about 306 to 104 ns/ID.
+- perf(batch): encoded batches use `Buffer.allocUnsafe` plus native
+  `*_encoded_into` functions, so the output is filled without a zero pass.
+  v1 1M IDs: 8.47 -> 7.58 ns/ID; v2 B512: 36.28 -> 25.91 ns/ID.
 - perf(bulk): encode OS-only and TPM batches directly into the destination
   buffer, removing a 32-byte copy per ID. A 1M-ID OS-only batch measured
   11.63 -> 10.44 ns/ID on Windows x64 (~1.13x).

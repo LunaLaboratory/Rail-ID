@@ -22,7 +22,9 @@ mod format;
 mod generate;
 mod id;
 
-pub use bulk::{generate_many_encoded, generate_many_strings, EncodedBatch};
+pub use bulk::{
+    generate_many_encoded, generate_many_encoded_into, generate_many_strings, EncodedBatch,
+};
 pub use error::Error;
 pub use format::{
     default_time_for, Format, Preset, Tick, TimeSelection, TimeSpec, Warning, WarningCode,

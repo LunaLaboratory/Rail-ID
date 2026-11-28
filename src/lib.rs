@@ -55,7 +55,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 pub use bulk::{
     bulk_worker_count, for_each_many_encoded, for_each_many_strings, generate_many,
-    generate_many_encoded_batch, generate_many_strings, generate_many_with_source,
+    generate_many_encoded_batch, generate_many_encoded_into, generate_many_strings,
+    generate_many_with_source,
 };
 pub use error::RailIdError;
 pub use fork::reset_after_fork;

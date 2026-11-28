@@ -202,7 +202,14 @@ module.exports = function createV2(binding) {
     const args = toNativeArguments(format);
     const entry = cachedInfo(args);
     emitWarnings(entry.commands);
-    return binding.v2GenerateManyEncoded(...args, count, profile === 'os-only');
+    const buffer = Buffer.allocUnsafe(count * entry.info.encodedLen);
+    binding.v2GenerateManyEncodedInto(
+      ...args,
+      count,
+      profile === 'os-only',
+      buffer
+    );
+    return buffer;
   }
 
   function decodeV2(input, format) {

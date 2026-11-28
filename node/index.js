@@ -79,14 +79,34 @@ for (const key of Object.keys(publicBinding)) {
     key === 'v2GeneratePacked' ||
     key === 'v2GenerateBufferPacked' ||
     key === 'v2GenerateMany' ||
-    key === 'v2GenerateManyEncoded'
+    key === 'v2GenerateManyEncoded' ||
+    key === 'v2GenerateManyEncodedInto' ||
+    key === 'generateManyEncodedInto'
   ) {
     delete publicBinding[key];
   }
 }
 
+const V1_ENCODED_LEN = 32;
+const V1_OS_LIMIT = 1_000_000;
+const V1_TPM_LIMIT = 1_024;
+
+function generateManyEncoded(count, osOnly) {
+  if (!Number.isInteger(count) || count < 0 || count > 0xffffffff) {
+    throw new TypeError('count must be an integer between 0 and 4294967295');
+  }
+  const limit = osOnly ? V1_OS_LIMIT : V1_TPM_LIMIT;
+  if (count > limit) {
+    throw new Error(`count ${count} exceeds binding limit ${limit}`);
+  }
+  const buffer = Buffer.allocUnsafe(count * V1_ENCODED_LEN);
+  binding.generateManyEncodedInto(buffer, Boolean(osOnly));
+  return buffer;
+}
+
 module.exports = {
   ...publicBinding,
+  generateManyEncoded,
   // `backend` is the backend compiled into the loaded binary. A TPM build can
   // still return TpmUnavailable at runtime when no TPM device is present.
   backend: () => backend,

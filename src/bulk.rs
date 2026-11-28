@@ -214,9 +214,36 @@ pub fn generate_many_encoded_batch(
         .checked_mul(ENCODED_LEN)
         .ok_or(RailIdError::CapacityOverflow)?;
     let mut data = zeroed_vec(total_bytes)?;
+    generate_many_encoded_into(count, profile, &mut data)?;
+    Ok(EncodedBatch::from_data(data))
+}
+
+/// Generate `count` IDs into a caller-provided contiguous buffer.
+///
+/// `data` must be exactly `count * 32` bytes. This is the allocation-free
+/// counterpart of [`generate_many_encoded_batch`]; every byte is overwritten.
+///
+/// # Errors
+///
+/// Returns [`RailIdError::CapacityOverflow`] for a length or multiplication
+/// mismatch, and propagates generation failures.
+pub fn generate_many_encoded_into(
+    count: usize,
+    profile: Profile,
+    data: &mut [u8],
+) -> Result<(), RailIdError> {
+    let expected = count
+        .checked_mul(ENCODED_LEN)
+        .ok_or(RailIdError::CapacityOverflow)?;
+    if data.len() != expected {
+        return Err(RailIdError::CapacityOverflow);
+    }
+    if count == 0 {
+        return Ok(());
+    }
 
     match profile {
-        Profile::OsOnlyDegraded => fill_os_encoded_batch(count, &mut data)?,
+        Profile::OsOnlyDegraded => fill_os_encoded_batch(count, data),
         Profile::TpmHybrid => {
             let mut source = SystemRandomSource;
             let mut index = 0usize;
@@ -225,11 +252,9 @@ pub fn generate_many_encoded_batch(
                 id.encode_into(&mut data[start..start + ENCODED_LEN]);
                 index += 1;
                 Ok(())
-            })?;
+            })
         }
     }
-
-    Ok(EncodedBatch::from_data(data))
 }
 
 /// Generate `count` RailIDs with a caller-supplied entropy source.

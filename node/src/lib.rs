@@ -145,6 +145,21 @@ pub fn generate_many_encoded(count: u32, os_only: Option<bool>) -> Result<Buffer
         .map_err(to_napi_error)
 }
 
+/// Generate `count` IDs into a caller-provided Buffer (`count * 32` bytes).
+#[napi]
+pub fn generate_many_encoded_into(mut buffer: Buffer, os_only: Option<bool>) -> Result<()> {
+    if !buffer.len().is_multiple_of(ENCODED_LEN) {
+        return Err(napi::Error::from_reason(
+            "buffer length must be a multiple of 32",
+        ));
+    }
+    let count = u32::try_from(buffer.len() / ENCODED_LEN)
+        .map_err(|_| napi::Error::from_reason("buffer is too large"))?;
+    check_count(count, batch_limit(os_only, MAX_ENCODED_BATCH_IDS))?;
+    railid::generate_many_encoded_into(count as usize, profile(os_only), &mut buffer)
+        .map_err(to_napi_error)
+}
+
 /// Generate `count` IDs asynchronously as a JavaScript string array.
 #[napi]
 pub fn generate_many_async(
@@ -441,6 +456,52 @@ impl<const N: usize> ToNapiValue for Latin1Fixed<N> {
     }
 }
 
+/// A batch of encoded v2 values as a Latin-1 N-API string array.
+pub struct Latin1V2Batch(railid::v2::EncodedBatch);
+
+impl TypeName for Latin1V2Batch {
+    fn type_name() -> &'static str {
+        "Array"
+    }
+
+    fn value_type() -> ValueType {
+        ValueType::Object
+    }
+}
+
+impl ToNapiValue for Latin1V2Batch {
+    unsafe fn to_napi_value(env: sys::napi_env, value: Self) -> Result<sys::napi_value> {
+        let len = value.0.len();
+        let stride = value.0.encoded_len();
+        let bytes = value.0.as_bytes();
+        let mut array = ptr::null_mut();
+        napi::check_status!(
+            unsafe { sys::napi_create_array_with_length(env, len, &mut array) },
+            "Failed to create a v2 batch array"
+        )?;
+
+        for (index, chunk) in bytes.chunks_exact(stride).enumerate() {
+            let mut string = ptr::null_mut();
+            napi::check_status!(
+                unsafe {
+                    sys::napi_create_string_latin1(
+                        env,
+                        chunk.as_ptr().cast(),
+                        stride as isize,
+                        &mut string,
+                    )
+                },
+                "Failed to create a v2 batch string"
+            )?;
+            napi::check_status!(
+                unsafe { sys::napi_set_element(env, array, index as u32, string) },
+                "Failed to set a v2 batch element"
+            )?;
+        }
+        Ok(array)
+    }
+}
+
 /// Generate one v2 value.
 #[napi]
 pub fn v2_generate(
@@ -471,14 +532,16 @@ pub fn v2_generate_many(
     force: Option<bool>,
     count: u32,
     degraded: Option<bool>,
-) -> Result<Vec<String>> {
+) -> Result<Latin1V2Batch> {
     let format = v2_format_from(total_bits, mode, tick, timestamp_bits, force, true)?;
     let profile = if degraded.unwrap_or(false) {
         Profile::OsOnlyDegraded
     } else {
         Profile::TpmHybrid
     };
-    railid::v2::generate_many_strings(&format, count as usize, profile).map_err(v2_error)
+    railid::v2::generate_many_encoded(&format, count as usize, profile)
+        .map(Latin1V2Batch)
+        .map_err(v2_error)
 }
 
 /// Generate `count` v2 values as one contiguous Buffer (`count * encoded_len`).
@@ -500,6 +563,37 @@ pub fn v2_generate_many_encoded(
     };
     railid::v2::generate_many_encoded(&format, count as usize, profile)
         .map(|batch| Buffer::from(batch.into_bytes()))
+        .map_err(v2_error)
+}
+
+/// Generate `count` v2 values into a caller-provided Buffer.
+#[allow(clippy::too_many_arguments)]
+#[napi]
+pub fn v2_generate_many_encoded_into(
+    total_bits: u32,
+    mode: u32,
+    tick: Option<u32>,
+    timestamp_bits: Option<u32>,
+    force: Option<bool>,
+    count: u32,
+    degraded: Option<bool>,
+    mut buffer: Buffer,
+) -> Result<()> {
+    let format = v2_format_from(total_bits, mode, tick, timestamp_bits, force, true)?;
+    let expected = (count as usize)
+        .checked_mul(format.encoded_len())
+        .ok_or_else(|| napi::Error::from_reason("buffer is too large"))?;
+    if buffer.len() != expected {
+        return Err(napi::Error::from_reason(
+            "buffer length must be count * encodedLen",
+        ));
+    }
+    let profile = if degraded.unwrap_or(false) {
+        Profile::OsOnlyDegraded
+    } else {
+        Profile::TpmHybrid
+    };
+    railid::v2::generate_many_encoded_into(&format, count as usize, profile, &mut buffer)
         .map_err(v2_error)
 }
 
