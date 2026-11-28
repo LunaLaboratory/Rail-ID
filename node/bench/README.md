@@ -76,23 +76,25 @@ built once and cached.
 | B512 | 512 | 1 ms / 52 | 86 | 460 |
 | B1024 (force) | 1024 | 0.1 ms / 64 | 171 | 960 |
 
-Windows x64 (Ryzen 5 8500G, Node.js 24.19.0):
+Windows x64 (Ryzen 5 8500G, Node.js 24.19.0, 2026-11-29 after the Tier 1
+optimization):
 
 | Workload | Median/ID | Throughput |
 |---|---:|---:|
-| v1 OS-only | 125.87 ns | 7.94 Mops/s |
-| B32 | 164.12 ns | 6.09 Mops/s |
-| B64 | 184.78 ns | 5.41 Mops/s |
-| B126 | 186.39 ns | 5.37 Mops/s |
-| B192 | 251.33 ns | 3.98 Mops/s |
-| B256 | 255.61 ns | 3.91 Mops/s |
-| B512 | 327.24 ns | 3.06 Mops/s |
-| B192, no timestamp (force) | 521.68 ns | 1.92 Mops/s |
-| B128, no timestamp (force) | 532.21 ns | 1.88 Mops/s |
-| B192, 1 s / 40 (force) | 601.88 ns | 1.66 Mops/s |
-| B1024, 0.1 ms / 64 (force) | 702.62 ns | 1.42 Mops/s |
+| v1 OS-only | 122.16 ns | 8.19 Mops/s |
+| B32 | 120.70 ns | 8.28 Mops/s |
+| B64 | 131.19 ns | 7.62 Mops/s |
+| B126 | 139.92 ns | 7.15 Mops/s |
+| B192 | 199.69 ns | 5.01 Mops/s |
+| B256 | 200.06 ns | 5.00 Mops/s |
+| B512 | 283.45 ns | 3.53 Mops/s |
 
-Raspberry Pi 4 (Cortex-A72, Node.js 22.22.1):
+An interleaved A/B run on the same host put v2 B32 at 1.01x v1 throughput
+(parity to slightly faster). Before the change, B32 was about 22% slower than
+v1. The forced/custom rows are unchanged in structure and remain dominated by
+per-call format validation and warning dispatch.
+
+Raspberry Pi 4 (Cortex-A72, Node.js 22.22.1, 2026-11-28 before Tier 1):
 
 | Workload | Median/ID | Throughput |
 |---|---:|---:|
@@ -108,10 +110,10 @@ Raspberry Pi 4 (Cortex-A72, Node.js 22.22.1):
 | B192, 1 s / 40 (force) | 5.32 us | 187.80 kops/s |
 | B1024, 0.1 ms / 64 (force) | 6.82 us | 146.54 kops/s |
 
-Preset calls take the `v2GeneratePreset` fast path, which skips format
-normalization and warning computation. Forced formats still validate the
-format and build the warning list on every call, which is why their rows are
-about 2x slower than a preset of the same length.
+OS-only presets take a zero-argument N-API entry point, which avoids argument
+marshalling on every ID. Forced formats still validate the format and dispatch
+warnings on every call, which is why their rows are much slower than a preset
+of the same length.
 
 ## Multi-thread benchmark
 
@@ -142,6 +144,7 @@ Node.js 22.22.1, `ondemand` governor, 48-68 °C during the run.
 
 Latest local results (v2, Windows x64):
 
+- [`results/20261129-windows-amd64-v2-presets-t1.md`](results/20261129-windows-amd64-v2-presets-t1.md) — after Tier 1
 - [`results/20261128-windows-amd64-v2-presets.md`](results/20261128-windows-amd64-v2-presets.md)
 - [`results/20261128-windows-amd64-multithread-scaling-v2.md`](results/20261128-windows-amd64-multithread-scaling-v2.md)
 - [`results/20261128-windows-amd64-native-vs-uuid-nanoid-after-hardening.md`](results/20261128-windows-amd64-native-vs-uuid-nanoid-after-hardening.md)
