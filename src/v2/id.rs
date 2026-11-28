@@ -328,12 +328,32 @@ pub fn decode(format: &Format, input: &str) -> Result<Id, Error> {
 fn encode_into(bytes: &[u8], total_bits: usize, output: &mut [u8]) -> usize {
     let full_bytes = total_bits / 8;
     let remainder = total_bits % 8;
-    let mut accumulator: u32 = 0;
-    let mut pending: u32 = 0;
+    // Small formats are already cheap with the accumulator; the triple loop
+    // only pays off once there are several groups.
+    let triple_bytes = if full_bytes >= 9 {
+        (full_bytes / 3) * 3
+    } else {
+        0
+    };
     let mut index = 0usize;
     debug_assert!(output.len() >= total_bits.div_ceil(6));
 
-    for byte in &bytes[..full_bytes] {
+    // Three bytes map to exactly four characters. Handling them as a group
+    // avoids the per-byte accumulator shift for most preset lengths.
+    for chunk in bytes[..triple_bytes].chunks_exact(3) {
+        let first = chunk[0];
+        let second = chunk[1];
+        let third = chunk[2];
+        output[index] = ALPHABET[usize::from(first >> 2)];
+        output[index + 1] = ALPHABET[usize::from(((first & 0x03) << 4) | (second >> 4))];
+        output[index + 2] = ALPHABET[usize::from(((second & 0x0f) << 2) | (third >> 6))];
+        output[index + 3] = ALPHABET[usize::from(third & 0x3f)];
+        index += 4;
+    }
+
+    let mut accumulator: u32 = 0;
+    let mut pending: u32 = 0;
+    for byte in &bytes[triple_bytes..full_bytes] {
         accumulator = (accumulator << 8) | u32::from(*byte);
         pending += 8;
         while pending >= 6 {
