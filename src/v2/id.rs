@@ -112,47 +112,8 @@ impl Id {
         profile: crate::Profile,
         source: &mut S,
     ) -> Result<Self, Error> {
-        let total_bits = usize::from(format.total_bits());
-        let timestamp_bits = usize::from(format.timestamp_bits());
-        let random_bits = usize::from(format.random_bits());
-        let byte_count = random_bits.div_ceil(8);
-        let start_byte = timestamp_bits / 8;
-        let shift = timestamp_bits % 8;
-
         let mut bytes = [0u8; MAX_BYTES];
-        write_timestamp(&mut bytes, ticks, timestamp_bits)?;
-
-        let head = if shift == 0 {
-            0
-        } else {
-            bytes[start_byte] & (0xFF << (8 - shift))
-        };
-
-        let random = &mut bytes[start_byte..start_byte + byte_count];
-        source.fill_os(random)?;
-        if !profile.is_degraded() {
-            let mut tpm = [0u8; MAX_BYTES];
-            source.fill_tpm(&mut tpm[..byte_count])?;
-            for (value, mask) in random.iter_mut().zip(&tpm[..byte_count]) {
-                *value ^= *mask;
-            }
-        }
-
-        if shift != 0 {
-            // The timestamp occupies `shift` leading bits of `start_byte`.
-            // Keep them while shifting the random field into place.
-            let carry = bytes[start_byte + byte_count - 1] << (8 - shift);
-            for index in (1..byte_count).rev() {
-                bytes[start_byte + index] = (bytes[start_byte + index - 1] << (8 - shift))
-                    | (bytes[start_byte + index] >> shift);
-            }
-            bytes[start_byte] = head | (bytes[start_byte] >> shift);
-            if start_byte + byte_count < MAX_BYTES {
-                bytes[start_byte + byte_count] |= carry;
-            }
-        }
-
-        clear_from(&mut bytes, total_bits);
+        assemble_from_source(&mut bytes, format, ticks, profile, source)?;
         Ok(Self::from_array(bytes, format))
     }
 
@@ -268,49 +229,11 @@ impl Id {
     /// Encode as a stack-allocated canonical string.
     #[must_use]
     pub fn encode_array(&self) -> EncodedId {
-        let total_bits = usize::from(self.bits);
-        let full_bytes = total_bits / 8;
-        let remainder = total_bits % 8;
-
         let mut buffer = [0u8; MAX_ENCODED_LEN];
-        let mut accumulator: u32 = 0;
-        let mut pending: u32 = 0;
-        let mut index = 0usize;
-
-        for byte in &self.bytes[..full_bytes] {
-            accumulator = (accumulator << 8) | u32::from(*byte);
-            pending += 8;
-            while pending >= 6 {
-                pending -= 6;
-                buffer[index] = ALPHABET[usize::from(((accumulator >> pending) & 0x3f) as u8)];
-                index += 1;
-            }
-            accumulator &= if pending == 0 {
-                0
-            } else {
-                (1u32 << pending) - 1
-            };
-        }
-
-        if remainder > 0 {
-            let last = u32::from(self.bytes[full_bytes]) >> (8 - remainder);
-            accumulator = (accumulator << remainder) | last;
-            pending += remainder as u32;
-            while pending >= 6 {
-                pending -= 6;
-                buffer[index] = ALPHABET[usize::from(((accumulator >> pending) & 0x3f) as u8)];
-                index += 1;
-            }
-        }
-
-        if pending > 0 {
-            buffer[index] = ALPHABET[usize::from(((accumulator << (6 - pending)) & 0x3f) as u8)];
-            index += 1;
-        }
-
+        let len = encode_into(&self.bytes, usize::from(self.bits), &mut buffer);
         EncodedId {
             buffer,
-            len: index as u8,
+            len: len as u8,
         }
     }
 
@@ -402,6 +325,55 @@ pub fn decode(format: &Format, input: &str) -> Result<Id, Error> {
     Id::decode(format, input)
 }
 
+fn encode_into(bytes: &[u8], total_bits: usize, output: &mut [u8]) -> usize {
+    let full_bytes = total_bits / 8;
+    let remainder = total_bits % 8;
+    let mut accumulator: u32 = 0;
+    let mut pending: u32 = 0;
+    let mut index = 0usize;
+    debug_assert!(output.len() >= total_bits.div_ceil(6));
+
+    for byte in &bytes[..full_bytes] {
+        accumulator = (accumulator << 8) | u32::from(*byte);
+        pending += 8;
+        while pending >= 6 {
+            pending -= 6;
+            output[index] = ALPHABET[usize::from(((accumulator >> pending) & 0x3f) as u8)];
+            index += 1;
+        }
+        accumulator &= if pending == 0 {
+            0
+        } else {
+            (1u32 << pending) - 1
+        };
+    }
+
+    if remainder > 0 {
+        let last = u32::from(bytes[full_bytes]) >> (8 - remainder);
+        accumulator = (accumulator << remainder) | last;
+        pending += remainder as u32;
+        while pending >= 6 {
+            pending -= 6;
+            output[index] = ALPHABET[usize::from(((accumulator >> pending) & 0x3f) as u8)];
+            index += 1;
+        }
+    }
+
+    if pending > 0 {
+        output[index] = ALPHABET[usize::from(((accumulator << (6 - pending)) & 0x3f) as u8)];
+        index += 1;
+    }
+
+    index
+}
+
+pub(crate) fn encode_fixed<const CHARS: usize>(bytes: &[u8], total_bits: usize) -> [u8; CHARS] {
+    let mut output = [0u8; CHARS];
+    let len = encode_into(bytes, total_bits, &mut output);
+    debug_assert_eq!(len, CHARS);
+    output
+}
+
 fn decode_char(byte: u8) -> Result<u8, Error> {
     match byte {
         b'A'..=b'Z' => Ok(byte - b'A'),
@@ -435,7 +407,7 @@ fn read_bits(bytes: &[u8; MAX_BYTES], start: usize, len: usize) -> u64 {
     value
 }
 
-fn blit_bits(destination: &mut [u8; MAX_BYTES], start: usize, source: &[u8]) {
+fn blit_bits(destination: &mut [u8], start: usize, source: &[u8]) {
     if source.is_empty() {
         return;
     }
@@ -451,13 +423,68 @@ fn blit_bits(destination: &mut [u8; MAX_BYTES], start: usize, source: &[u8]) {
         destination[byte + index] |= (value >> shift) | carry;
         carry = value << (8 - shift);
     }
-    if byte + source.len() < MAX_BYTES {
+    if byte + source.len() < destination.len() {
         destination[byte + source.len()] |= carry;
     }
 }
 
+/// Fill a zeroed value buffer from an entropy source.
+///
+/// `budget` is the buffer size in bytes; `format` must fit it exactly. The
+/// caller must pass a zeroed array and owns the timestamp validation.
+pub(crate) fn assemble_from_source<const N: usize, S: crate::RandomSource + ?Sized>(
+    bytes: &mut [u8; N],
+    format: &Format,
+    ticks: Option<u64>,
+    profile: crate::Profile,
+    source: &mut S,
+) -> Result<(), Error> {
+    let total_bits = usize::from(format.total_bits());
+    let timestamp_bits = usize::from(format.timestamp_bits());
+    let random_bits = usize::from(format.random_bits());
+    let byte_count = random_bits.div_ceil(8);
+    let start_byte = timestamp_bits / 8;
+    let shift = timestamp_bits % 8;
+    debug_assert!(total_bits.div_ceil(8) <= N);
+
+    write_timestamp(bytes, ticks, timestamp_bits)?;
+
+    let head = if shift == 0 {
+        0
+    } else {
+        bytes[start_byte] & (0xFF << (8 - shift))
+    };
+
+    let random = &mut bytes[start_byte..start_byte + byte_count];
+    source.fill_os(random)?;
+    if !profile.is_degraded() {
+        let mut tpm = [0u8; N];
+        source.fill_tpm(&mut tpm[..byte_count])?;
+        for (value, mask) in random.iter_mut().zip(&tpm[..byte_count]) {
+            *value ^= *mask;
+        }
+    }
+
+    if shift != 0 {
+        // The timestamp occupies `shift` leading bits of `start_byte`.
+        // Keep them while shifting the random field into place.
+        let carry = bytes[start_byte + byte_count - 1] << (8 - shift);
+        for index in (1..byte_count).rev() {
+            bytes[start_byte + index] = (bytes[start_byte + index - 1] << (8 - shift))
+                | (bytes[start_byte + index] >> shift);
+        }
+        bytes[start_byte] = head | (bytes[start_byte] >> shift);
+        if start_byte + byte_count < N {
+            bytes[start_byte + byte_count] |= carry;
+        }
+    }
+
+    clear_from(bytes, total_bits);
+    Ok(())
+}
+
 fn write_timestamp(
-    destination: &mut [u8; MAX_BYTES],
+    destination: &mut [u8],
     ticks: Option<u64>,
     timestamp_bits: usize,
 ) -> Result<(), Error> {
@@ -483,7 +510,7 @@ fn write_timestamp(
     Ok(())
 }
 
-fn clear_from(destination: &mut [u8; MAX_BYTES], start: usize) {
+fn clear_from(destination: &mut [u8], start: usize) {
     let byte = start / 8;
     let shift = start % 8;
 
@@ -491,14 +518,14 @@ fn clear_from(destination: &mut [u8; MAX_BYTES], start: usize) {
     // byte beyond its last significant byte (the bit-shift carry). Clear only
     // the trailing partial byte and that possible carry byte.
     if shift == 0 {
-        if byte < MAX_BYTES {
+        if byte < destination.len() {
             destination[byte] = 0;
         }
         return;
     }
 
     destination[byte] &= 0xFF << (8 - shift);
-    if byte + 1 < MAX_BYTES {
+    if byte + 1 < destination.len() {
         destination[byte + 1] = 0;
     }
 }

@@ -27,7 +27,7 @@ pub use format::{
     EPOCH_UNIX_US, MAX_TIMESTAMP_BITS, MAX_TOTAL_BITS, MIN_RECOMMENDED_RANDOM_BITS, MIN_TOTAL_BITS,
 };
 pub use generate::{
-    generate, generate_with_profile, generate_with_source, generate_with_source_and_profile,
-    generate_with_time,
+    generate, generate_encoded_preset, generate_with_profile, generate_with_source,
+    generate_with_source_and_profile, generate_with_time,
 };
 pub use id::{decode, EncodedId, Id, MAX_BITS, MAX_BYTES, MAX_ENCODED_LEN};

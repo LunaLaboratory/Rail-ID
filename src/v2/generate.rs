@@ -4,7 +4,7 @@ use std::cell::Cell;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::v2::error::Error;
-use crate::v2::format::{Format, Tick, EPOCH_UNIX_US};
+use crate::v2::format::{Format, Preset, Tick, EPOCH_UNIX_US};
 use crate::v2::id::Id;
 use crate::{Profile, RandomSource, SystemRandomSource};
 
@@ -43,6 +43,46 @@ pub fn generate_with_profile(format: &Format, profile: Profile) -> Result<Id, Er
 
     let mut source = SystemRandomSource;
     generate_with_source_and_profile(format, profile, ticks, &mut source)
+}
+
+/// Generate a preset and encode it without constructing an [`Id`] or
+/// [`EncodedId`](crate::v2::EncodedId).
+///
+/// This is a low-level fast path for adapters that already know the preset and
+/// only need the canonical string bytes. Prefer [`generate`].
+///
+/// `BYTES` is the binary length and `CHARS` the encoded length:
+/// `B32 = (4, 6)`, `B64 = (8, 11)`, `B126 = (16, 21)`, `B192 = (24, 32)`,
+/// `B256 = (32, 43)`, `B512 = (64, 86)`.
+///
+/// # Errors
+///
+/// See [`generate`].
+#[doc(hidden)]
+pub fn generate_encoded_preset<const BYTES: usize, const CHARS: usize>(
+    preset: Preset,
+    profile: Profile,
+) -> Result<[u8; CHARS], Error> {
+    let format = Format::preset(preset);
+    let total_bits = usize::from(format.total_bits());
+    debug_assert_eq!(total_bits.div_ceil(8), BYTES);
+    debug_assert_eq!(total_bits.div_ceil(6), CHARS);
+
+    let ticks = if format.has_timestamp() {
+        let tick = format.tick().ok_or(Error::InvalidFormat)?;
+        let now_us = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_err(|_| Error::TimestampOutOfRange)?
+            .as_micros();
+        Some(monotonic_ticks(tick, now_us, format.timestamp_bits())?)
+    } else {
+        None
+    };
+
+    let mut source = SystemRandomSource;
+    let mut bytes = [0u8; BYTES];
+    crate::v2::id::assemble_from_source(&mut bytes, &format, ticks, profile, &mut source)?;
+    Ok(crate::v2::id::encode_fixed::<CHARS>(&bytes, total_bits))
 }
 
 /// Generate a v2 value using a caller-supplied time.
@@ -224,6 +264,26 @@ mod tests {
             );
             assert_eq!(source.tpm_calls, 1);
         }
+    }
+
+    #[test]
+    fn encoded_preset_round_trips() {
+        fn check<const BYTES: usize, const CHARS: usize>(preset: Preset) {
+            let bytes =
+                generate_encoded_preset::<BYTES, CHARS>(preset, Profile::OsOnlyDegraded).unwrap();
+            let format = Format::preset(preset);
+            let text = core::str::from_utf8(&bytes).unwrap();
+            assert_eq!(text.len(), format.encoded_len());
+            let id = Id::decode(&format, text).unwrap();
+            assert_eq!(id.bits(), format.total_bits());
+        }
+
+        check::<4, 6>(Preset::B32);
+        check::<8, 11>(Preset::B64);
+        check::<16, 21>(Preset::B126);
+        check::<24, 32>(Preset::B192);
+        check::<32, 43>(Preset::B256);
+        check::<64, 86>(Preset::B512);
     }
 
     #[test]
