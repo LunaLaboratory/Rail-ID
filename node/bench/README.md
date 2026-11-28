@@ -145,6 +145,20 @@ B32 and B64 stay on the accumulator path and are unchanged. The full
 `v2.mjs` run is in
 [`results/20261129-windows-amd64-v2-encode-groups.md`](results/20261129-windows-amd64-v2-encode-groups.md).
 
+Raspberry Pi 4 (32.6-39.9 °C):
+
+| Workload | Before | After |
+|---|---:|---:|
+| B192 | 1.28 us | 1.05 us |
+| B256 | 1.40 us | 1.16 us |
+| B512 | 2.06 us | 1.64 us |
+| B1024 (force) | 4.16 us | 3.37 us |
+
+The v1 baseline was 8% faster in the new run, so the 18-20% reductions on the
+larger formats are beyond run-to-run drift. B32 is 652 ns (1.35x v1) and the
+RPi results are in
+[`results/20261129-rpi4-arm64-v2-encode-groups.md`](results/20261129-rpi4-arm64-v2-encode-groups.md).
+
 OS-only presets take a zero-argument N-API entry point and a const-sized
 encoding path, so no per-ID format object, `Id`, or `EncodedId` is built.
 Forced formats still validate the format and dispatch warnings on every call.
@@ -165,6 +179,9 @@ understated the multi-thread RailID rows.
 
 Raspberry Pi 4 (arm64):
 
+- 2026-11-29, encode grouping (unreleased):
+  - [`results/20261129-rpi4-arm64-v2-encode-groups.md`](results/20261129-rpi4-arm64-v2-encode-groups.md)
+  - [`results/20261129-rpi4-arm64-native-vs-uuid-nanoid-encode-groups.md`](results/20261129-rpi4-arm64-native-vs-uuid-nanoid-encode-groups.md)
 - 2026-11-29, Tier 2 + force:
   - [`results/20261129-rpi4-arm64-v2-presets-t2-force.md`](results/20261129-rpi4-arm64-v2-presets-t2-force.md)
   - [`results/20261129-rpi4-arm64-native-vs-uuid-nanoid-t2-force.md`](results/20261129-rpi4-arm64-native-vs-uuid-nanoid-t2-force.md)
