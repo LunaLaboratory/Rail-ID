@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- perf(v2): encode byte-aligned formats in 3-byte groups. Native A/B on
+  Windows x64: B192 -5.4%, B256 -9.6%, B512 -12.0%, force B1024 -20.2%.
+  B32/B64 keep the accumulator path.
+
 ## 2.0.1 - 2026-11-29
 
 - build(node): strip release addon symbols. Linux binaries shrink by 17-25%
