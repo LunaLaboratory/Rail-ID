@@ -43,6 +43,7 @@
 mod bulk;
 mod clock;
 mod error;
+mod fork;
 mod id;
 mod os_random;
 mod rand;
@@ -57,6 +58,7 @@ pub use bulk::{
     generate_many_encoded_batch, generate_many_strings, generate_many_with_source,
 };
 pub use error::RailIdError;
+pub use fork::reset_after_fork;
 pub use id::{
     decode, encode, encode_array, from_parts, random, timestamp, EncodedBatch, EncodedRailId,
     RailId, BINARY_LEN, BITS, ENCODED_LEN, RANDOM_ACQUIRE_BYTES, RANDOM_BITS, TICKS_PER_SECOND,

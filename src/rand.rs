@@ -18,6 +18,7 @@ pub const ACQUIRE_BYTES: usize = crate::id::RANDOM_ACQUIRE_BYTES;
 struct OsBytePool {
     buffer: [u8; OS_RANDOM_BUFFER_BYTES],
     position: usize,
+    generation: u64,
 }
 
 impl OsBytePool {
@@ -26,12 +27,23 @@ impl OsBytePool {
             buffer: [0u8; OS_RANDOM_BUFFER_BYTES],
             // Start exhausted so the first request refills from the OS.
             position: OS_RANDOM_BUFFER_BYTES,
+            generation: 0,
         }
     }
 
     fn fill(&mut self, out: &mut [u8]) -> Result<(), RailIdError> {
         if out.is_empty() {
             return Ok(());
+        }
+
+        // A forked child inherits this buffer and its position. Invalidate the
+        // buffer so the child refills from the OS instead of replaying the
+        // parent's bytes.
+        let generation = crate::fork::generation();
+        if generation != self.generation {
+            self.generation = generation;
+            self.position = self.buffer.len();
+            self.buffer.fill(0);
         }
 
         // The public `RandomSource` trait permits arbitrary lengths. Bypass the
@@ -142,5 +154,19 @@ mod tests {
         assert_eq!(random[0], 0x3f);
         assert_eq!(random[1], 0xff);
         assert_eq!(random[18], 0xff);
+    }
+
+    #[test]
+    fn fork_generation_invalidates_the_pool() {
+        let mut pool = OsBytePool::new();
+        let mut output = [0u8; 8];
+        pool.fill(&mut output).expect("initial fill");
+
+        let generation = pool.generation;
+        crate::fork::reset();
+        pool.fill(&mut output).expect("fill after reset");
+
+        assert_ne!(pool.generation, generation);
+        assert_eq!(pool.position, output.len());
     }
 }

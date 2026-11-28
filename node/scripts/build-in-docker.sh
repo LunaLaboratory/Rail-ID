@@ -12,6 +12,10 @@ set -eu
 TARGET="${1:?target required}"
 shift || true
 
+# Keep getrandom's raw syscall backend even when the caller supplies RUSTFLAGS;
+# the libc backend can be interposed with LD_PRELOAD.
+RAW_BACKEND='--cfg getrandom_backend="linux_raw"'
+
 case "$TARGET" in
   linux-*-musl)
     if [ ! -f /etc/alpine-release ]; then
@@ -21,7 +25,7 @@ case "$TARGET" in
     apk add --no-cache bash curl build-base musl-dev nodejs pkgconf tpm2-tss-dev >/dev/null
     # musl defaults to crt-static, which forbids cdylib output. Node addons are
     # shared objects loaded into the musl-linked Node process.
-    export RUSTFLAGS="${RUSTFLAGS:-} -C target-feature=-crt-static"
+    export RUSTFLAGS="${RUSTFLAGS:-} $RAW_BACKEND -C target-feature=-crt-static"
     ;;
   linux-arm-gnu)
     apt-get update -qq
@@ -39,6 +43,11 @@ case "$TARGET" in
     apt-get update -qq
     apt-get install -y -qq curl pkg-config libtss2-dev xz-utils >/dev/null
     ;;
+esac
+
+case "${RUSTFLAGS:-}" in
+  *getrandom_backend*) ;;
+  *) export RUSTFLAGS="${RUSTFLAGS:-} $RAW_BACKEND" ;;
 esac
 
 if ! command -v cargo >/dev/null 2>&1 && [ ! -x /root/.cargo/bin/cargo ]; then

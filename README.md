@@ -421,6 +421,12 @@ non-goals. Key points:
 - TPM presence alone does not make a platform trustworthy; assess the TPM,
   firmware, and boot chain separately.
 - The OS-only profile is degraded and is never selected automatically.
+- The single-ID OS path buffers randomness and caches the 100 ms tick. Unix
+  children invalidate both automatically after `fork`; call
+  `railid::reset_after_fork()` if you manage process state yourself.
+- Linux builds use the raw `getrandom(2)` syscall so `LD_PRELOAD` cannot
+  replace libc's `getrandom`. TPM TCTI environment variables are ignored unless
+  `RAILID_TPM_ALLOW_TCTI=1` is set.
 - A RailID is not a bearer token. If it grants access or credit, enforce single
   use in the application.
 

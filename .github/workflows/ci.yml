@@ -3,6 +3,7 @@ name: CI
 on:
   push:
     branches: [main]
+    tags: ["v*"]
   pull_request:
 
 jobs:
@@ -15,9 +16,9 @@ jobs:
         os: [ubuntu-latest, windows-latest]
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
           toolchain: "1.85"
           components: rustfmt, clippy
@@ -55,13 +56,13 @@ jobs:
     name: node (linux-x64-gnu)
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
           toolchain: "1.88"
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: "24"
 
@@ -80,7 +81,7 @@ jobs:
         working-directory: node
         run: node scripts/verify.js --target linux-x64-gnu
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: railid-node-linux-x64-gnu
           path: |
@@ -92,7 +93,7 @@ jobs:
     name: node (linux-x64-musl)
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Build musl addon
         run: docker run --rm -v "$PWD:/src" -w /src/node rust:1.88-alpine sh scripts/build-in-docker.sh linux-x64-musl
@@ -100,7 +101,7 @@ jobs:
       - name: Test musl addon
         run: docker run --rm -v "$PWD:/src" -w /src/node node:24-alpine node test.js
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: "24"
 
@@ -108,7 +109,7 @@ jobs:
         working-directory: node
         run: node scripts/verify.js --target linux-x64-musl
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: railid-node-linux-x64-musl
           path: node/railid.linux-x64-musl.node
@@ -118,13 +119,13 @@ jobs:
     name: node (linux-arm64)
     runs-on: ubuntu-24.04-arm
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
           toolchain: "1.88"
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: "24"
 
@@ -146,7 +147,7 @@ jobs:
         working-directory: node
         run: node scripts/verify.js
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: railid-node-linux-arm64
           path: |
@@ -158,13 +159,13 @@ jobs:
     name: node (linux-armv7, linux-riscv64)
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
           toolchain: "1.88"
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: "24"
 
@@ -202,7 +203,7 @@ jobs:
       - name: Test riscv64 addon (Node 18)
         run: docker run --rm --platform linux/riscv64 -v "$PWD:/src" -w /src/node ubuntu:24.04 sh -c "apt-get update -qq && apt-get install -y -qq nodejs >/dev/null && node test.js"
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: railid-node-linux-cross
           path: |
@@ -214,13 +215,13 @@ jobs:
     name: node (win32-x64-msvc)
     runs-on: windows-2022
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
           toolchain: "1.88"
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: "24"
 
@@ -236,7 +237,7 @@ jobs:
         working-directory: node
         run: node scripts/verify.js --target win32-x64-msvc
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: railid-node-win32-x64
           path: node/railid.win32-x64-msvc.node
@@ -246,13 +247,13 @@ jobs:
     name: node (win32-arm64-msvc)
     runs-on: windows-11-arm
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
           toolchain: "1.88"
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: "24"
 
@@ -268,7 +269,7 @@ jobs:
         working-directory: node
         run: node scripts/verify.js --target win32-arm64-msvc
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: railid-node-win32-arm64
           path: node/railid.win32-arm64-msvc.node
@@ -278,16 +279,16 @@ jobs:
     name: node (darwin arm64 native, x64 cross)
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
           toolchain: "1.88"
 
       - name: Add macOS targets
         run: rustup target add x86_64-apple-darwin aarch64-apple-darwin
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: "24"
 
@@ -303,7 +304,7 @@ jobs:
         working-directory: node
         run: node scripts/verify.js
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: railid-node-darwin
           path: |
@@ -321,9 +322,9 @@ jobs:
         node: ["18", "20", "22", "24"]
         libc: [gnu, musl]
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           pattern: railid-node-linux-x64-*
           path: node
@@ -346,13 +347,13 @@ jobs:
       - node-macos
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: "24"
 
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           pattern: railid-node-*
           path: node
@@ -391,8 +392,49 @@ jobs:
           done
           test "$(tar -tzf "$TARBALL" | grep -c '\.node$')" -eq 11
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: railid-npm-package
           path: node/*.tgz
           if-no-files-found: error
+
+  security:
+    name: cargo audit
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2
+        with:
+          tool: cargo-audit
+
+      - name: Audit every lockfile
+        run: |
+          cargo audit
+          cargo audit --file node/Cargo.lock
+          cargo audit --file railid-tpm/Cargo.lock
+
+  # Requires the npm package to trust this repository and workflow through
+  # npmjs.com Trusted Publishing (id-token: write). Without that setup, publish
+  # manually from a workstation with an OTP.
+  npm-publish:
+    name: npm publish (provenance)
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [node-package]
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: railid-npm-package
+          path: pkg
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: "24"
+          registry-url: "https://registry.npmjs.org"
+
+      - name: Publish with provenance
+        run: npm publish pkg/*.tgz --access public --provenance

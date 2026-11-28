@@ -29,10 +29,26 @@ sudo apt install pkg-config libtss2-dev
 ```
 
 - TPM access normally needs membership in the `tss` group, or root.
-- The backend tries `TPM2TOOLS_TCTI` / `TCTI` / `TEST_TCTI` first, then
-  `/dev/tpmrm0`, then `/dev/tpm0`.
+- The backend uses `/dev/tpmrm0`, then `/dev/tpm0`.
+- `TPM2TOOLS_TCTI` / `TCTI` / `TEST_TCTI` are ignored unless
+  `RAILID_TPM_ALLOW_TCTI=1` is set. This keeps a process environment from
+  silently redirecting the TPM transport to a software TPM.
 - Without a TPM, build the core without `--features tpm`; `generate()` then
   returns `TpmUnavailable`.
+
+### Linux randomness backend
+
+The repository's `.cargo/config.toml` builds Linux targets with
+`--cfg getrandom_backend="linux_raw"`. This uses the `getrandom(2)` syscall
+directly instead of libc's interposable `getrandom` symbol. If you override
+`RUSTFLAGS`, keep the flag:
+
+```bash
+RUSTFLAGS='--cfg getrandom_backend="linux_raw"' cargo build --release
+```
+
+The raw backend requires Linux 3.17 or newer. `build-in-docker.sh` preserves
+the cfg when it adds `-C target-feature=-crt-static` for musl.
 
 ### macOS / other targets
 

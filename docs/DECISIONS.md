@@ -224,3 +224,29 @@ Timestamp arithmetic is 128-bit. v1/v2 wire compatibility is not provided.
 different epoch and field layout; a v2 decoder accepts a v1 token structurally.
 Applications that store both must tag the format externally. Custom formats are
 explicit and auditable through warnings. The v1 API and tokens are unaffected.
+
+## ADR-013: Fork invalidation and explicit trust boundaries
+
+**Status:** Accepted (2026-11-28)
+
+**Context:** The single-ID OS path buffers up to 8 KiB of OS randomness per
+thread and caches the current 100 ms tick. `fork(2)` copies both, so a child
+would replay the parent's buffered bytes and emit duplicate IDs. Separately, on
+Linux the default `getrandom` backend calls libc's `getrandom`, which
+`LD_PRELOAD` can replace, and the TPM backend honored `TPM2TOOLS_TCTI` from the
+environment by default.
+
+**Decision:** On Unix, register a `pthread_atfork` child handler that advances a
+process-wide generation counter; the byte pool, the 100 ms clock, and the v2
+tick cache discard inherited state when the generation changes. Provide
+`railid::reset_after_fork()` for explicit resets. Record the owning process in
+the Linux TPM context and reopen it after a fork. Build Linux targets with
+getrandom's raw `getrandom(2)` backend so libc interposition does not reach the
+RNG. Ignore TCTI environment variables unless `RAILID_TPM_ALLOW_TCTI=1`.
+
+**Consequences:** Forked processes generate fresh IDs without user action. The
+generation check costs one atomic load per pool/clock use. The raw backend
+requires Linux 3.17+ and no longer falls back to `/dev/urandom`. Software TPM
+transports require an explicit opt-in. Process-level code injection and a
+compromised environment remain outside the threat model, and the docs state
+that boundary.

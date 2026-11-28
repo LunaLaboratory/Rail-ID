@@ -9,8 +9,8 @@ use crate::v2::id::{Id, MAX_BYTES};
 use crate::{Profile, RandomSource, SystemRandomSource};
 
 thread_local! {
-    /// Last emitted tick for each tick duration: (tick_us, ticks).
-    static LAST_TICK: Cell<(u64, u64)> = const { Cell::new((0, 0)) };
+    /// Last emitted tick for each tick duration: (fork generation, tick_us, ticks).
+    static LAST_TICK: Cell<(u64, u64, u64)> = const { Cell::new((0, 0, 0)) };
 }
 
 /// Generate a v2 value with the standard TPM hybrid profile.
@@ -130,14 +130,15 @@ fn ticks_from_us(tick: Tick, now_us: u128, bits: u8) -> Result<u64, Error> {
 fn monotonic_ticks(tick: Tick, now_us: u128, bits: u8) -> Result<u64, Error> {
     let ticks = ticks_from_us(tick, now_us, bits)?;
     let tick_us = tick.tick_us();
+    let generation = crate::fork::generation();
     Ok(LAST_TICK.with(|last| {
-        let (last_tick_us, last_ticks) = last.get();
-        let value = if last_tick_us == tick_us {
+        let (last_generation, last_tick_us, last_ticks) = last.get();
+        let value = if last_generation == generation && last_tick_us == tick_us {
             ticks.max(last_ticks)
         } else {
             ticks
         };
-        last.set((tick_us, value));
+        last.set((generation, tick_us, value));
         value
     }))
 }

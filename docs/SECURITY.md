@@ -128,6 +128,53 @@ OS CSPRNG(19 bytes) ──────┴─ XOR -> keep upper 150 bits
 7. **Transport integrity is the application's job.** Use TLS or another
    integrity-protected channel when IDs cross a trust boundary.
 
+## Trust boundaries
+
+RailID assumes that the process image, its environment, and the loaded
+libraries are trusted. The following are outside the cryptographic boundary but
+are handled explicitly.
+
+### Buffered OS randomness and fork
+
+The single-ID OS path buffers up to 8 KiB of OS randomness per thread and caches
+the current 100 ms tick. `fork(2)` copies these caches. On Unix the library
+registers a `pthread_atfork` child handler that advances a process-wide
+generation counter; the byte pool, the 100 ms clock, and the v2 tick cache
+discard inherited state on their next use. `railid::reset_after_fork()` performs
+the same invalidation for embedders that manage process state themselves. The
+Linux TPM context also records the owning process and reopens after a fork.
+
+### Symbol interposition (LD_PRELOAD)
+
+On Linux the default `getrandom` backend calls libc's `getrandom`, which is
+interposable with `LD_PRELOAD`. The repository builds with
+`--cfg getrandom_backend="linux_raw"`, which performs the `getrandom(2)` syscall
+directly and does not fall back to `/dev/urandom`. Distributors must keep this
+cfg when they override `RUSTFLAGS`. Process-level code injection remains outside
+the threat model.
+
+### TPM transport selection
+
+`TPM2TOOLS_TCTI`, `TCTI`, and `TEST_TCTI` are ignored by default. Set
+`RAILID_TPM_ALLOW_TCTI=1` to opt in (for example for swtpm or mssim). The TPM
+half is XORed with the OS CSPRNG, so a compromised TPM alone cannot predict the
+output; it removes the independent hardware source. A forked child drops the
+inherited TSS context and reopens it.
+
+### Windows DLL search order
+
+The addon imports `bcryptprimitives.dll` and `tbs.dll`. Keep the host executable
+in a directory that untrusted users cannot write, or call
+`SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32)` before loading the
+addon. In a test with Node as the host, app-directory copies of these DLLs were
+not loaded.
+
+### Supply chain
+
+`cargo audit` runs in CI over all three lockfiles, GitHub Actions are pinned by
+commit SHA, and npm publication uses provenance through Trusted Publishing when
+configured. Manual publication with an OTP remains supported.
+
 ## Verification
 
 The security-relevant behavior is covered by:

@@ -15,6 +15,18 @@
   both the default and `no-tpm` entry points.
 - feat(cli): `--bits`, `--time`, `--time-bits`, `--no-time`, and `--force` for
   `generate` and `decode`.
+- security: a `pthread_atfork` child handler invalidates the buffered OS
+  randomness and tick caches after `fork`, preventing duplicate IDs in forked
+  processes. Add `railid::reset_after_fork()` for explicit resets. The Linux TPM
+  context reopens after a fork.
+- security: Linux builds use getrandom's raw `getrandom(2)` syscall backend
+  (`--cfg getrandom_backend="linux_raw"`) so libc symbol interposition such as
+  `LD_PRELOAD` cannot replace the OS CSPRNG.
+- security: `TPM2TOOLS_TCTI` / `TCTI` / `TEST_TCTI` are ignored unless
+  `RAILID_TPM_ALLOW_TCTI=1` is set.
+- security: CI runs `cargo audit` over every lockfile, GitHub Actions are
+  pinned by commit SHA, and tags publish the npm tarball with provenance when
+  Trusted Publishing is configured.
 - docs: add `docs/SPEC-v2.md` and ADR-012. v1/v2 wire compatibility is
   explicitly not provided; v1 remains unchanged.
 - release: unified 2.0.0 for `railid`, `railid-tpm`, and the npm package.

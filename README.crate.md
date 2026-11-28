@@ -107,6 +107,11 @@ format returns warnings describing the deviation. The v2 epoch is
 - A RailID is not a bearer token. Replay prevention requires application state.
 - TPM presence does not prove the firmware or boot chain is trustworthy.
 - The OS-only profile is degraded and is never selected automatically.
+- The single-ID OS path buffers randomness and caches the 100 ms tick. Unix
+  children invalidate both after `fork`; `railid::reset_after_fork()` is
+  available for explicit resets.
+- Linux builds use the raw `getrandom(2)` syscall, and TPM TCTI environment
+  variables require `RAILID_TPM_ALLOW_TCTI=1`.
 
 Full documentation: <https://docs.rs/railid>.
 

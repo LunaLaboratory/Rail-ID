@@ -98,8 +98,10 @@ mod imp {
 
     /// A TPM context is relatively expensive to open, so successful contexts
     /// are reused. A failed open is not cached: a TPM that appears later can
-    /// still be used without restarting the process.
-    static CONTEXT: Mutex<Option<Context>> = Mutex::new(None);
+    /// still be used without restarting the process. The owning process id is
+    /// stored so a forked child drops the inherited context instead of sharing
+    /// an open device handle with the parent.
+    static CONTEXT: Mutex<Option<(u32, Context)>> = Mutex::new(None);
 
     /// Common Linux TPM device nodes. The kernel resource manager
     /// (`/dev/tpmrm0`) is preferred because it multiplexes access between
@@ -111,13 +113,22 @@ mod imp {
             return Ok(());
         }
 
+        let pid = std::process::id();
         let mut guard = CONTEXT
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if guard.is_none() {
-            *guard = Some(open_context()?);
+        if guard
+            .as_ref()
+            .is_some_and(|(cached_pid, _)| *cached_pid != pid)
+        {
+            // The context was inherited across fork; the device handle is not
+            // safe to share with the parent.
+            *guard = None;
         }
-        let context = guard.as_mut().ok_or(TpmError::Unavailable)?;
+        if guard.is_none() {
+            *guard = Some((pid, open_context()?));
+        }
+        let (_, context) = guard.as_mut().ok_or(TpmError::Unavailable)?;
 
         let result = fill_from(out, |buffer| {
             if buffer.is_empty() {
@@ -157,13 +168,16 @@ mod imp {
     }
 
     fn open_context() -> Result<Context, TpmError> {
-        // Honour TPM2TOOLS_TCTI / TCTI / TEST_TCTI when configured. If one is
-        // set but invalid, fail rather than silently ignoring the operator's
-        // transport choice.
+        // Honour TPM2TOOLS_TCTI / TCTI / TEST_TCTI only when the operator
+        // explicitly opts in. By default the environment is ignored so that a
+        // process environment cannot redirect the TPM transport to a software
+        // TPM. If an opt-in transport is set but invalid, fail rather than
+        // silently ignoring the operator's choice.
         const TCTI_ENV_VARS: [&str; 3] = ["TPM2TOOLS_TCTI", "TCTI", "TEST_TCTI"];
-        if TCTI_ENV_VARS
-            .iter()
-            .any(|name| std::env::var_os(name).is_some())
+        if allow_tcti_environment()
+            && TCTI_ENV_VARS
+                .iter()
+                .any(|name| std::env::var_os(name).is_some())
         {
             let tcti =
                 TctiNameConf::from_environment_variable().map_err(|_| TpmError::Unavailable)?;
@@ -178,6 +192,13 @@ mod imp {
         }
 
         Err(TpmError::Unavailable)
+    }
+
+    /// `RAILID_TPM_ALLOW_TCTI=1` opts in to the TCTI environment variables.
+    fn allow_tcti_environment() -> bool {
+        std::env::var_os("RAILID_TPM_ALLOW_TCTI")
+            .map(|value| value.to_string_lossy() != "0")
+            .unwrap_or(false)
     }
 }
 

@@ -1,0 +1,7 @@
+# Linux: use getrandom's raw getrandom(2) syscall backend instead of libc's
+# `getrandom` symbol. The libc path (and its /dev/urandom fallback) can be
+# interposed with LD_PRELOAD. Distributors that override RUSTFLAGS must keep
+# this cfg flag, for example:
+#   RUSTFLAGS='-C target-feature=-crt-static --cfg getrandom_backend="linux_raw"'
+[target.'cfg(target_os = "linux")']
+rustflags = ['--cfg', 'getrandom_backend="linux_raw"']
