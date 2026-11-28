@@ -1,6 +1,6 @@
 # railid
 
-Rust implementation of RailID (crate `2.0.1`). This repository is MIT-licensed.
+Rust implementation of RailID (crate `2.0.2`). This repository is MIT-licensed.
 
 - **v1** ([`docs/SPEC-v1.md`](docs/SPEC-v1.md), specification `1.0.0-draft`): a
   192-bit, timestamp-first, URL-safe identifier with cryptographically secure

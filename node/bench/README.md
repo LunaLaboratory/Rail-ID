@@ -129,7 +129,7 @@ B32 is 1.24x v1 in the same run. The pre-Tier-2 Raspberry Pi force rows were
 4.66, 4.33, 5.32, and 6.82 us; the v1 baseline was also 17% faster in that
 earlier run, so the 2.2x force improvement is well beyond run-to-run drift.
 
-Encode grouping (unreleased, 2026-11-29):
+Encode grouping (2.0.2, 2026-11-29):
 
 A native A/B run against the 2.0.1 addon in the same Windows process, with
 alternating order:
@@ -179,7 +179,7 @@ understated the multi-thread RailID rows.
 
 Raspberry Pi 4 (arm64):
 
-- 2026-11-29, encode grouping (unreleased):
+- 2026-11-29, encode grouping (2.0.2):
   - [`results/20261129-rpi4-arm64-v2-encode-groups.md`](results/20261129-rpi4-arm64-v2-encode-groups.md)
   - [`results/20261129-rpi4-arm64-native-vs-uuid-nanoid-encode-groups.md`](results/20261129-rpi4-arm64-native-vs-uuid-nanoid-encode-groups.md)
 - 2026-11-29, Tier 2 + force:
@@ -198,7 +198,7 @@ Node.js 22.22.1, `ondemand` governor, 34-40 °C during the 2026-11-29 run.
 
 Latest local results (v2, Windows x64):
 
-- [`results/20261129-windows-amd64-v2-encode-groups.md`](results/20261129-windows-amd64-v2-encode-groups.md) — unreleased encode grouping
+- [`results/20261129-windows-amd64-v2-encode-groups.md`](results/20261129-windows-amd64-v2-encode-groups.md) — 2.0.2 encode grouping
 - [`results/20261129-windows-amd64-v2-presets-force.md`](results/20261129-windows-amd64-v2-presets-force.md) — force path
 - [`results/20261129-windows-amd64-v2-presets-t2.md`](results/20261129-windows-amd64-v2-presets-t2.md) — after Tier 2
 - [`results/20261129-windows-amd64-v2-presets-t1.md`](results/20261129-windows-amd64-v2-presets-t1.md) — after Tier 1

@@ -1,11 +1,12 @@
 # Changelog
 
-## Unreleased
+## 2.0.2 - 2026-11-29
 
 - perf(v2): encode byte-aligned formats in 3-byte groups. Native A/B on
   Windows x64: B192 -5.4%, B256 -9.6%, B512 -12.0%, force B1024 -20.2%.
   On Raspberry Pi 4: B192 1.28 -> 1.05 us, B512 2.06 -> 1.64 us, force B1024
   4.16 -> 3.37 us. B32/B64 keep the accumulator path.
+- release: 2.0.2 for `railid`, `railid-tpm`, and the npm package.
 
 ## 2.0.1 - 2026-11-29
 
