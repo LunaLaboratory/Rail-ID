@@ -49,9 +49,26 @@ function toNativeArguments(format) {
   throw new TypeError('format.time must be a tick name, an object, null, or undefined');
 }
 
-function emitWarnings(warnings) {
-  for (const warning of warnings) {
-    process.emitWarning(warning.reason, { code: `RAILID_V2_${warning.code}` });
+function formatKey(args) {
+  return (
+    args[0] |
+    (args[1] << 11) |
+    ((args[2] ?? 7) << 13) |
+    ((args[3] ?? 127) << 16) |
+    (args[4] ? 1 << 23 : 0)
+  );
+}
+
+function prepareWarnings(warnings) {
+  return warnings.map((warning) => ({
+    reason: warning.reason,
+    options: Object.freeze({ code: `RAILID_V2_${warning.code}` }),
+  }));
+}
+
+function emitWarnings(commands) {
+  for (const command of commands) {
+    process.emitWarning(command.reason, command.options);
   }
 }
 
@@ -105,22 +122,24 @@ module.exports = function createV2(binding) {
 
   // Format construction is deterministic for a given argument tuple. Cache the
   // normalized descriptor so `generateV2` does not rebuild it (and allocate a
-  // N-API object) for every ID.
+  // N-API object) for every ID. The cache key is a packed integer, not a
+  // joined string, so the hot path does not allocate.
   function cachedInfo(args) {
-    const key = args.join('|');
-    let info = infoCache.get(key);
-    if (info === undefined) {
+    const key = formatKey(args);
+    let entry = infoCache.get(key);
+    if (entry === undefined) {
       if (infoCache.size >= MAX_CACHE_ENTRIES) {
         infoCache.clear();
       }
-      info = normalizeInfo(binding.v2Format(...args));
-      infoCache.set(key, info);
+      const info = normalizeInfo(binding.v2Format(...args));
+      entry = { key, info, commands: prepareWarnings(info.warnings) };
+      infoCache.set(key, entry);
     }
-    return info;
+    return entry;
   }
 
   function formatV2(format) {
-    const info = cachedInfo(toNativeArguments(format));
+    const { info } = cachedInfo(toNativeArguments(format));
     return { ...info, warnings: info.warnings.map((warning) => ({ ...warning })) };
   }
 
@@ -148,9 +167,9 @@ module.exports = function createV2(binding) {
       }
       return binding.v2GeneratePreset(presetArgument(preset, profile));
     }
-    const args = toNativeArguments(format);
-    emitWarnings(cachedInfo(args).warnings);
-    return binding.v2Generate(...args, profile === 'os-only');
+    const entry = cachedInfo(toNativeArguments(format));
+    emitWarnings(entry.commands);
+    return binding.v2GeneratePacked(entry.key | (profile === 'os-only' ? 1 << 24 : 0));
   }
 
   function generateV2Buffer(format, profile) {
@@ -158,9 +177,9 @@ module.exports = function createV2(binding) {
     if (preset >= 0) {
       return binding.v2GeneratePresetBuffer(presetArgument(preset, profile));
     }
-    const args = toNativeArguments(format);
-    emitWarnings(cachedInfo(args).warnings);
-    return binding.v2GenerateBuffer(...args, profile === 'os-only');
+    const entry = cachedInfo(toNativeArguments(format));
+    emitWarnings(entry.commands);
+    return binding.v2GenerateBufferPacked(entry.key | (profile === 'os-only' ? 1 << 24 : 0));
   }
 
   function decodeV2(input, format) {

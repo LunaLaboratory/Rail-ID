@@ -75,7 +75,9 @@ for (const key of Object.keys(publicBinding)) {
   if (
     key.startsWith('v2InternalPreset') ||
     key === 'v2GeneratePreset' ||
-    key === 'v2GeneratePresetBuffer'
+    key === 'v2GeneratePresetBuffer' ||
+    key === 'v2GeneratePacked' ||
+    key === 'v2GenerateBufferPacked'
   ) {
     delete publicBinding[key];
   }

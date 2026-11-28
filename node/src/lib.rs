@@ -461,6 +461,59 @@ pub fn v2_generate(
     Ok(Latin1V2Id(id.encode_array()))
 }
 
+/// Unpack the single-integer format descriptor used by the custom path.
+///
+/// Layout: bits 0..10, mode 11..12, tick 13..15 (7 = absent), timestamp bits
+/// 16..22 (127 = absent), force bit 23, degraded bit 24.
+fn unpack_v2_packed(packed: u32) -> (u32, u32, Option<u32>, Option<u32>, bool, bool) {
+    let total_bits = packed & 0x7FF;
+    let mode = (packed >> 11) & 0x3;
+    let tick = (packed >> 13) & 0x7;
+    let timestamp_bits = (packed >> 16) & 0x7F;
+    let force = packed & (1 << 23) != 0;
+    let degraded = packed & (1 << 24) != 0;
+    (
+        total_bits,
+        mode,
+        (tick != 7).then_some(tick),
+        (timestamp_bits != 127).then_some(timestamp_bits),
+        force,
+        degraded,
+    )
+}
+
+fn v2_packed_id(packed: u32) -> Result<railid::v2::Id> {
+    let (total_bits, mode, tick, timestamp_bits, force, degraded) = unpack_v2_packed(packed);
+    let format = v2_format_from(
+        total_bits,
+        mode,
+        tick,
+        timestamp_bits,
+        Some(force),
+        true,
+    )?;
+    let profile = if degraded {
+        Profile::OsOnlyDegraded
+    } else {
+        Profile::TpmHybrid
+    };
+    railid::v2::generate_with_profile(&format, profile).map_err(v2_error)
+}
+
+/// Generate one custom-format value from a packed descriptor.
+#[napi]
+pub fn v2_generate_packed(packed: u32) -> Result<Latin1V2Id> {
+    let id = v2_packed_id(packed)?;
+    Ok(Latin1V2Id(id.encode_array()))
+}
+
+/// Generate one custom-format value as 3-171 ASCII bytes from a packed descriptor.
+#[napi]
+pub fn v2_generate_buffer_packed(packed: u32) -> Result<Buffer> {
+    let id = v2_packed_id(packed)?;
+    Ok(Buffer::from(id.encode_array().as_bytes().to_vec()))
+}
+
 /// Generate one v2 preset value without revalidating the format.
 ///
 /// `packed` holds the preset index in the low byte and the OS-only profile in

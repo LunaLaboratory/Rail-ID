@@ -18,6 +18,9 @@
   const-sized path without constructing `Id`/`EncodedId`, and the Node addon is
   built with full LTO. B32 single-ID throughput is now about 1.4x v1 on the
   Windows reference host.
+- perf(v2): custom/forced formats pack the whole descriptor into one N-API
+  argument and use a numeric cache key instead of a joined string. The force
+  path is about 2.2x faster on Windows x64 and Raspberry Pi 4.
 - feat(cli): `--bits`, `--time`, `--time-bits`, `--no-time`, and `--force` for
   `generate` and `decode`.
 - security: a `pthread_atfork` child handler invalidates the buffered OS

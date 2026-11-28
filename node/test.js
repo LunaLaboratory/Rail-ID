@@ -111,6 +111,15 @@ async function main() {
     assert.equal(decoded.encoded, id);
     assert.equal(noTpm.generateV2Buffer({ bits }).length, encodedLen);
   }
+
+  // The custom-format cache must follow mutations instead of reusing a stale
+  // descriptor.
+  const mutable = { bits: 192, time: null, force: true };
+  assert.equal(noTpm.generateV2(mutable).length, 32);
+  mutable.bits = 128;
+  assert.equal(noTpm.generateV2(mutable).length, 22);
+  mutable.bits = 128.5;
+  assert.throws(() => noTpm.generateV2(mutable), /bits/);
   assert.strictEqual(
     railid.decodeV2(noTpm.generateV2({ bits: 126 }), { bits: 126 }).timestampMs,
     null
