@@ -8,7 +8,9 @@
     "node": ">=22"
   },
   "scripts": {
-    "bench": "node bench.mjs"
+    "bench": "node bench.mjs",
+    "bench:v2": "node v2.mjs",
+    "multithread": "node multithread.mjs"
   },
   "dependencies": {
     "nanoid": "6.0.2",

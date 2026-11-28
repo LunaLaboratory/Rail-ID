@@ -2,6 +2,7 @@
 
 Compares the native RailID addon with `uuid` v4 and `nanoid` on the same
 Node.js process, and measures multi-thread scaling with `worker_threads`.
+It also covers the v2 variable-length formats (`v2.mjs`).
 
 ## Prerequisites
 
@@ -48,6 +49,70 @@ npm run bench > results/YYYYMMDD-host-native-vs-uuid-nanoid.md
 
 On Windows PowerShell, `>` writes UTF-16; use `cmd /c "npm run bench > results\..."` or convert the file to UTF-8 afterward.
 
+## v2 format benchmark
+
+```bash
+npm run bench:v2 > results/YYYYMMDD-host-v2-presets.md
+```
+
+`v2.mjs` generates one ID per iteration through the OS-only profile
+(`@neko-makura/railid/no-tpm`) for every preset plus a few forced custom
+formats. It times the full public wrapper call, so format-cache lookup and
+warning dispatch are included.
+
+The force rows normally emit a warning on every generation. The harness
+replaces `process.emitWarning` with a no-op so stderr does not dominate the
+measurement. Warning dispatch still runs per call; the native warning list is
+built once and cached.
+
+| Format | Bits | Timestamp | Encoded | Random |
+|---|---:|---|---:|---:|
+| v1 (reference) | 192 | 100 ms / 42 | 32 | 150 |
+| B32 | 32 | none | 6 | 32 |
+| B64 | 64 | none | 11 | 64 |
+| B126 | 126 | none | 21 | 126 |
+| B192 | 192 | 100 ms / 44 | 32 | 148 |
+| B256 | 256 | 10 ms / 48 | 43 | 208 |
+| B512 | 512 | 1 ms / 52 | 86 | 460 |
+| B1024 (force) | 1024 | 0.1 ms / 64 | 171 | 960 |
+
+Windows x64 (Ryzen 5 8500G, Node.js 24.19.0):
+
+| Workload | Median/ID | Throughput |
+|---|---:|---:|
+| v1 OS-only | 125.87 ns | 7.94 Mops/s |
+| B32 | 164.12 ns | 6.09 Mops/s |
+| B64 | 184.78 ns | 5.41 Mops/s |
+| B126 | 186.39 ns | 5.37 Mops/s |
+| B192 | 251.33 ns | 3.98 Mops/s |
+| B256 | 255.61 ns | 3.91 Mops/s |
+| B512 | 327.24 ns | 3.06 Mops/s |
+| B192, no timestamp (force) | 521.68 ns | 1.92 Mops/s |
+| B128, no timestamp (force) | 532.21 ns | 1.88 Mops/s |
+| B192, 1 s / 40 (force) | 601.88 ns | 1.66 Mops/s |
+| B1024, 0.1 ms / 64 (force) | 702.62 ns | 1.42 Mops/s |
+
+Raspberry Pi 4 (Cortex-A72, Node.js 22.22.1):
+
+| Workload | Median/ID | Throughput |
+|---|---:|---:|
+| v1 OS-only | 824.08 ns | 1.21 Mops/s |
+| B32 | 1.28 us | 782.84 kops/s |
+| B64 | 1.51 us | 663.13 kops/s |
+| B126 | 1.64 us | 610.76 kops/s |
+| B192 | 2.08 us | 480.00 kops/s |
+| B256 | 2.18 us | 459.25 kops/s |
+| B512 | 2.98 us | 335.89 kops/s |
+| B192, no timestamp (force) | 4.66 us | 214.37 kops/s |
+| B128, no timestamp (force) | 4.33 us | 230.87 kops/s |
+| B192, 1 s / 40 (force) | 5.32 us | 187.80 kops/s |
+| B1024, 0.1 ms / 64 (force) | 6.82 us | 146.54 kops/s |
+
+Preset calls take the `v2GeneratePreset` fast path, which skips format
+normalization and warning computation. Forced formats still validate the
+format and build the warning list on every call, which is why their rows are
+about 2x slower than a preset of the same length.
+
 ## Multi-thread benchmark
 
 ```bash
@@ -64,13 +129,24 @@ understated the multi-thread RailID rows.
 
 Raspberry Pi 4 (arm64):
 
-- [`results/20261127-rpi4-arm64-native-vs-uuid-nanoid.md`](results/20261127-rpi4-arm64-native-vs-uuid-nanoid.md)
-- [`results/20261127-rpi4-arm64-multithread-scaling.md`](results/20261127-rpi4-arm64-multithread-scaling.md)
+- 2026-11-28, v2:
+  - [`results/20261128-rpi4-arm64-v2-presets.md`](results/20261128-rpi4-arm64-v2-presets.md)
+  - [`results/20261128-rpi4-arm64-multithread-scaling-v2.md`](results/20261128-rpi4-arm64-multithread-scaling-v2.md)
+  - [`results/20261128-rpi4-arm64-native-vs-uuid-nanoid-after-hardening.md`](results/20261128-rpi4-arm64-native-vs-uuid-nanoid-after-hardening.md)
+- 2026-11-27:
+  - [`results/20261127-rpi4-arm64-native-vs-uuid-nanoid.md`](results/20261127-rpi4-arm64-native-vs-uuid-nanoid.md)
+  - [`results/20261127-rpi4-arm64-multithread-scaling.md`](results/20261127-rpi4-arm64-multithread-scaling.md)
 
 Raspberry Pi 4 Model B Rev 1.5 (4 GB), Ubuntu 26.04.1, Cortex-A72 at 1.8 GHz,
 Node.js 22.22.1, `ondemand` governor, 48-68 °C during the run.
 
-Latest local results (final):
+Latest local results (v2, Windows x64):
+
+- [`results/20261128-windows-amd64-v2-presets.md`](results/20261128-windows-amd64-v2-presets.md)
+- [`results/20261128-windows-amd64-multithread-scaling-v2.md`](results/20261128-windows-amd64-multithread-scaling-v2.md)
+- [`results/20261128-windows-amd64-native-vs-uuid-nanoid-after-hardening.md`](results/20261128-windows-amd64-native-vs-uuid-nanoid-after-hardening.md)
+
+Latest v1 results (2026-11-27):
 
 - [`results/20261127-windows-amd64-native-vs-uuid-nanoid-final.md`](results/20261127-windows-amd64-native-vs-uuid-nanoid-final.md)
 - [`results/20261127-windows-amd64-multithread-scaling-final.md`](results/20261127-windows-amd64-multithread-scaling-final.md)
@@ -108,6 +184,8 @@ Earlier runs under background load are kept for comparison:
 - Single-ID rows use 200,000 iterations per sample, 7 samples, and 3 warmups.
 - The TPM row uses 100 iterations per sample, 5 samples, and 2 warmups.
 - Batch rows generate 1,000,000 IDs per sample and scan every 32-byte boundary.
+- v2 rows use the same single-ID loop through the public wrapper and the OS-only
+  profile; format-cache lookup is included.
 - Multi-thread rows use 1,000,000 IDs per round, 5 samples, and 2 warmups.
 - Throughput is `1 / median per-ID time`.
 
@@ -128,35 +206,48 @@ pooled; that explains much of the UUID/NanoID gap in this benchmark.
 
 ## Single-process results
 
-Current optimized run:
+Latest run (2026-11-28):
 
 | Workload | Median/ID | Throughput |
 |---|---:|---:|
-| UUIDv4 (uuid) | 293.69 ns | 3.40 Mops/s |
-| NanoID 21 | 80.44 ns | 12.43 Mops/s |
-| RailID OS-only string | 107.05 ns | 9.34 Mops/s |
-| RailID OS-only Buffer | 646.90 ns | 1.55 Mops/s |
-| RailID TPM string | 4.69 ms | 213.43 ops/s |
-| RailID OS-only encoded batch | 10.69 ns | 93.58 Mops/s |
-| RailID OS-only encoded batch async | 10.67 ns | 93.71 Mops/s |
+| UUIDv4 (uuid) | 275.57 ns | 3.63 Mops/s |
+| NanoID 21 | 81.03 ns | 12.34 Mops/s |
+| RailID OS-only string | 129.17 ns | 7.74 Mops/s |
+| RailID OS-only Buffer | 705.33 ns | 1.42 Mops/s |
+| RailID TPM string | 4.66 ms | 214.42 ops/s |
+| RailID OS-only encoded batch | 10.51 ns | 95.14 Mops/s |
+| RailID OS-only encoded batch async | 14.88 ns | 67.22 Mops/s |
 
 The single-ID Buffer call allocates a Node Buffer per call and is therefore
 slower than the string path; use the batch APIs for throughput.
 
 ## Multi-thread results
 
-On the reference 6-core / 12-thread Ryzen 5 8500G:
+On the reference 6-core / 12-thread Ryzen 5 8500G (latest run):
 
 | Workload | 1 worker | 12 workers | Scaling |
 |---|---:|---:|---:|
-| NanoID 21 | 12.14 Mops/s | 56.39 Mops/s | 4.65x |
-| UUIDv4 (uuid) | 3.32 Mops/s | 13.22 Mops/s | 3.98x |
-| RailID OS-only | 9.19 Mops/s | 37.34 Mops/s | 4.06x |
+| NanoID 21 | 6.07 Mops/s | 34.57 Mops/s | 5.69x |
+| UUIDv4 (uuid) | 1.42 Mops/s | 7.44 Mops/s | 5.24x |
+| RailID OS-only (v1) | 3.75 Mops/s | 26.46 Mops/s | 7.06x |
+| RailID v2 B192 | 1.99 Mops/s | 14.74 Mops/s | 7.41x |
 
-NanoID scales to about 3.7-4.8x on this 6-core / 12-thread host; the remaining
+On the 4-core Raspberry Pi 4:
+
+| Workload | 1 worker | 4 workers | Scaling |
+|---|---:|---:|---:|
+| NanoID 21 | 1.29 Mops/s | 4.33 Mops/s | 3.36x |
+| UUIDv4 (uuid) | 428 kops/s | 1.27 Mops/s | 2.95x |
+| RailID OS-only (v1) | 1.26 Mops/s | 4.86 Mops/s | 3.87x |
+| RailID v2 B192 | 562 kops/s | 2.20 Mops/s | 3.91x |
+
+NanoID scales to about 5.7x on this 6-core / 12-thread host; the remaining
 gap is scheduler, message dispatch, and GC overhead. Each worker has its own NanoID
-pool. RailID OS-only parallel throughput is lower because the single-ID API
-reads the OS CSPRNG per ID; use RailID's bulk APIs for higher throughput.
+pool. RailID OS-only parallel throughput is lower than NanoID's because the
+single-ID API reads the OS CSPRNG per ID and includes the v2 timestamp,
+monotonic floor, and bit-packing work; use RailID's bulk APIs for higher
+throughput. The v1 and v2 single-ID rows scale slightly better than NanoID here
+because each call spends more time outside the shared JS heap.
 
 ## Cost breakdown
 
@@ -224,4 +315,9 @@ Interpretation:
 - Batch rows use a different API: one native call returns a contiguous encoded
   buffer. They are useful as a throughput reference, not as a direct replacement
   for per-ID UUID/NanoID calls.
+- The v2 rows measure the Node wrapper (`generateV2`), not the raw N-API call.
+  Presets take the `v2GeneratePreset` fast path; custom/forced formats rebuild
+  and validate their format every call.
+- v1 and v2 IDs are not byte- or string-compatible. A v1 192-bit ID and a v2
+  B192 ID have the same encoded length but different field layouts.
 - All numbers are machine-, OS-, Node-, and load-dependent.

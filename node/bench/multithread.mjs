@@ -10,6 +10,7 @@ const MODES = [
   ['NanoID 21', 'nanoid'],
   ['UUIDv4 (uuid)', 'uuid'],
   ['RailID OS-only', 'railid'],
+  ['RailID v2 B192', 'railid-v2'],
 ];
 
 function median(values) {

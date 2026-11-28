@@ -5,6 +5,8 @@ import { nanoid } from 'nanoid';
 
 const require = createRequire(import.meta.url);
 const railid = workerData.mode === 'railid' ? require('../index.js') : null;
+const railidV2 = workerData.mode === 'railid-v2' ? require('../no-tpm') : null;
+const V2_FORMAT = { bits: 192 };
 
 const scratch = Buffer.alloc(128);
 let sink = 0;
@@ -26,6 +28,9 @@ switch (workerData.mode) {
     break;
   case 'railid':
     generate = railid.generateOsOnly;
+    break;
+  case 'railid-v2':
+    generate = () => railidV2.generateV2(V2_FORMAT);
     break;
   default:
     throw new Error(`unknown mode: ${workerData.mode}`);
