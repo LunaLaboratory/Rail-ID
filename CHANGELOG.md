@@ -1,10 +1,11 @@
 # Changelog
 
-## Unreleased
+## 2.0.1 - 2026-11-29
 
 - build(node): strip release addon symbols. Linux binaries shrink by 17-25%
   (the TPM addon by 12%); a local repack drops the npm tarball from 4.40 MB to
   4.02 MB. Windows is unchanged, and macOS is verified by CI.
+- release: 2.0.1 for `railid`, `railid-tpm`, and the npm package.
 
 ## 2.0.0 - 2026-11-28
 
