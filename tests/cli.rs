@@ -52,6 +52,45 @@ fn degraded_generation_and_batch_are_valid() {
 }
 
 #[test]
+fn raw_batch_has_no_separators() {
+    let output = railid()
+        .args(["generate-many", "3", "--degraded", "--raw"])
+        .output()
+        .expect("run railid");
+    assert!(output.status.success());
+    assert_eq!(output.stdout.len(), 3 * 32);
+    for chunk in output.stdout.chunks_exact(32) {
+        assert!(chunk.is_ascii());
+        RailId::decode(std::str::from_utf8(chunk).expect("utf-8")).expect("valid raw ID");
+    }
+}
+
+#[test]
+fn batch_can_be_written_to_a_file() {
+    let unique = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("clock")
+        .as_nanos();
+    let path = std::env::temp_dir().join(format!("railid-cli-{}-{unique}.txt", std::process::id()));
+
+    let output = railid()
+        .args(["generate-many", "2", "--degraded", "--output"])
+        .arg(&path)
+        .output()
+        .expect("run railid");
+    assert!(output.status.success());
+    assert!(output.stdout.is_empty());
+
+    let text = std::fs::read_to_string(&path).expect("read batch file");
+    let lines: Vec<_> = text.lines().collect();
+    assert_eq!(lines.len(), 2);
+    for line in lines {
+        RailId::decode(line).expect("valid file ID");
+    }
+    let _ = std::fs::remove_file(&path);
+}
+
+#[test]
 fn decode_and_inspect_round_trip() {
     let id = RailId::from_parts(42, [0u8; 19]).expect("known ID");
     let encoded = id.encode();

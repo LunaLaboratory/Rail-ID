@@ -1,0 +1,276 @@
+//! C ABI for the `railid` crate.
+//!
+//! Every function writes into caller-owned memory and returns a status code;
+//! no allocation or Rust type crosses the boundary. The library is fail-closed:
+//! the TPM profile never falls back to OS-only randomness.
+//!
+//! Build with:
+//!
+//! ```bash
+//! cargo build --manifest-path railid-capi/Cargo.toml --release
+//! cargo build --manifest-path railid-capi/Cargo.toml --release --features tpm
+//! ```
+#![allow(unsafe_code)]
+
+use std::os::raw::c_char;
+use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::slice;
+
+use railid::{
+    generate, generate_many_encoded_into, generate_os_only, reset_after_fork, Profile, RailIdError,
+    ENCODED_LEN,
+};
+
+/// Success.
+pub const RAILID_OK: i32 = 0;
+/// A required output pointer was null.
+pub const RAILID_ERROR_NULL_POINTER: i32 = -1;
+/// The output buffer is smaller than the encoded IDs require.
+pub const RAILID_ERROR_BUFFER_TOO_SMALL: i32 = -2;
+/// The timestamp does not fit in the v1 field.
+pub const RAILID_ERROR_TIMESTAMP_OUT_OF_RANGE: i32 = -3;
+/// No usable TPM 2.0 device was available.
+pub const RAILID_ERROR_TPM_UNAVAILABLE: i32 = -4;
+/// The TPM did not provide random bytes.
+pub const RAILID_ERROR_TPM_RANDOM_FAILURE: i32 = -5;
+/// The operating system CSPRNG failed.
+pub const RAILID_ERROR_OS_RANDOM_FAILURE: i32 = -6;
+/// A batch size cannot be represented in memory.
+pub const RAILID_ERROR_CAPACITY_OVERFLOW: i32 = -7;
+/// The input was invalid (reserved for future decode entry points).
+pub const RAILID_ERROR_INVALID_INPUT: i32 = -8;
+/// The profile argument is not `0` (TPM) or `1` (OS-only).
+pub const RAILID_ERROR_INVALID_PROFILE: i32 = -9;
+/// An unexpected panic was caught at the FFI boundary.
+pub const RAILID_ERROR_PANIC: i32 = -99;
+
+/// TPM 2.0 hybrid profile selector.
+pub const RAILID_PROFILE_TPM_HYBRID: u32 = 0;
+/// Explicitly degraded OS-only profile selector.
+pub const RAILID_PROFILE_OS_ONLY: u32 = 1;
+
+fn error_code(error: RailIdError) -> i32 {
+    match error {
+        RailIdError::TimestampOutOfRange => RAILID_ERROR_TIMESTAMP_OUT_OF_RANGE,
+        RailIdError::TpmUnavailable => RAILID_ERROR_TPM_UNAVAILABLE,
+        RailIdError::TpmRandomFailure => RAILID_ERROR_TPM_RANDOM_FAILURE,
+        RailIdError::OsRandomFailure => RAILID_ERROR_OS_RANDOM_FAILURE,
+        RailIdError::CapacityOverflow => RAILID_ERROR_CAPACITY_OVERFLOW,
+        RailIdError::InvalidEncoding | RailIdError::InvalidLength => RAILID_ERROR_INVALID_INPUT,
+    }
+}
+
+/// Generate one TPM-hybrid ID and write 32 unpadded Base64URL bytes to `out`.
+///
+/// The TPM profile is fail-closed: if the TPM is unavailable, the function
+/// returns [`RAILID_ERROR_TPM_UNAVAILABLE`] and writes nothing.
+///
+/// # Safety
+///
+/// `out` must point to at least `len` writable bytes. `len` must be at least 32.
+#[no_mangle]
+pub unsafe extern "C" fn railid_generate_encoded(out: *mut u8, len: usize) -> i32 {
+    generate_encoded(Profile::TpmHybrid, out, len)
+}
+
+/// Generate one OS-only ID and write 32 unpadded Base64URL bytes to `out`.
+///
+/// # Safety
+///
+/// `out` must point to at least `len` writable bytes. `len` must be at least 32.
+#[no_mangle]
+pub unsafe extern "C" fn railid_generate_os_only_encoded(out: *mut u8, len: usize) -> i32 {
+    generate_encoded(Profile::OsOnlyDegraded, out, len)
+}
+
+unsafe fn generate_encoded(profile: Profile, out: *mut u8, len: usize) -> i32 {
+    if out.is_null() {
+        return RAILID_ERROR_NULL_POINTER;
+    }
+    if len < ENCODED_LEN {
+        return RAILID_ERROR_BUFFER_TOO_SMALL;
+    }
+
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        let id = match profile {
+            Profile::TpmHybrid => generate()?,
+            Profile::OsOnlyDegraded => generate_os_only()?,
+        };
+        // SAFETY: the caller guarantees `len >= 32` writable bytes.
+        let output = slice::from_raw_parts_mut(out, ENCODED_LEN);
+        id.encode_into(output);
+        Ok(())
+    }));
+
+    match result {
+        Ok(Ok(())) => RAILID_OK,
+        Ok(Err(error)) => error_code(error),
+        Err(_) => RAILID_ERROR_PANIC,
+    }
+}
+
+/// Generate `count` IDs and write `count * 32` unpadded Base64URL bytes to
+/// `out`.
+///
+/// `profile` is [`RAILID_PROFILE_TPM_HYBRID`] or [`RAILID_PROFILE_OS_ONLY`].
+/// The output is one contiguous block with no separators or terminators.
+///
+/// # Safety
+///
+/// `out` must point to at least `count * 32` writable bytes, and `len` must be
+/// at least that size.
+#[no_mangle]
+pub unsafe extern "C" fn railid_generate_many_encoded(
+    profile: u32,
+    count: usize,
+    out: *mut u8,
+    len: usize,
+) -> i32 {
+    if out.is_null() {
+        return RAILID_ERROR_NULL_POINTER;
+    }
+    let profile = match profile {
+        RAILID_PROFILE_TPM_HYBRID => Profile::TpmHybrid,
+        RAILID_PROFILE_OS_ONLY => Profile::OsOnlyDegraded,
+        _ => return RAILID_ERROR_INVALID_PROFILE,
+    };
+    let expected = match count.checked_mul(ENCODED_LEN) {
+        Some(expected) => expected,
+        None => return RAILID_ERROR_CAPACITY_OVERFLOW,
+    };
+    if len < expected {
+        return RAILID_ERROR_BUFFER_TOO_SMALL;
+    }
+
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: the caller guarantees `len >= count * 32` writable bytes.
+        let output = slice::from_raw_parts_mut(out, expected);
+        generate_many_encoded_into(count, profile, output)
+    }));
+
+    match result {
+        Ok(Ok(())) => RAILID_OK,
+        Ok(Err(error)) => error_code(error),
+        Err(_) => RAILID_ERROR_PANIC,
+    }
+}
+
+/// Discard buffered randomness and cached timestamps after `fork()`.
+///
+/// Unix builds register an atfork handler automatically; call this explicitly
+/// when the process was cloned by another mechanism.
+#[no_mangle]
+pub extern "C" fn railid_reset_after_fork() {
+    reset_after_fork();
+}
+
+/// Return the static crate version string (NUL-terminated).
+#[no_mangle]
+pub extern "C" fn railid_version() -> *const c_char {
+    const VERSION: &[u8] = concat!(env!("CARGO_PKG_VERSION"), "\0").as_bytes();
+    VERSION.as_ptr().cast()
+}
+
+/// Return a static, human-readable message for a status code (NUL-terminated).
+#[no_mangle]
+pub extern "C" fn railid_error_message(code: i32) -> *const c_char {
+    const OK: &[u8] = b"ok\0";
+    const NULL: &[u8] = b"null output pointer\0";
+    const BUFFER: &[u8] = b"output buffer too small\0";
+    const TIMESTAMP: &[u8] = b"timestamp does not fit in 42 bits\0";
+    const TPM_MISSING: &[u8] = b"TPM 2.0 is unavailable\0";
+    const TPM_RANDOM: &[u8] = b"TPM 2.0 random generation failed\0";
+    const OS_RANDOM: &[u8] = b"operating system CSPRNG failed\0";
+    const CAPACITY: &[u8] = b"requested ID batch is too large\0";
+    const INVALID: &[u8] = b"invalid input\0";
+    const PROFILE: &[u8] = b"invalid profile\0";
+    const PANIC: &[u8] = b"unexpected panic\0";
+    const UNKNOWN: &[u8] = b"unknown error\0";
+
+    let message = match code {
+        RAILID_OK => OK,
+        RAILID_ERROR_NULL_POINTER => NULL,
+        RAILID_ERROR_BUFFER_TOO_SMALL => BUFFER,
+        RAILID_ERROR_TIMESTAMP_OUT_OF_RANGE => TIMESTAMP,
+        RAILID_ERROR_TPM_UNAVAILABLE => TPM_MISSING,
+        RAILID_ERROR_TPM_RANDOM_FAILURE => TPM_RANDOM,
+        RAILID_ERROR_OS_RANDOM_FAILURE => OS_RANDOM,
+        RAILID_ERROR_CAPACITY_OVERFLOW => CAPACITY,
+        RAILID_ERROR_INVALID_INPUT => INVALID,
+        RAILID_ERROR_INVALID_PROFILE => PROFILE,
+        RAILID_ERROR_PANIC => PANIC,
+        _ => UNKNOWN,
+    };
+    message.as_ptr().cast()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::ffi::CStr;
+
+    fn decode_one(bytes: &[u8]) -> String {
+        let text = std::str::from_utf8(bytes).expect("ASCII");
+        railid::decode(text).expect("valid RailID");
+        text.to_owned()
+    }
+
+    #[test]
+    fn os_only_encoded_round_trips() {
+        let mut output = [0u8; ENCODED_LEN];
+        let code = unsafe { railid_generate_os_only_encoded(output.as_mut_ptr(), output.len()) };
+        assert_eq!(code, RAILID_OK);
+        let text = decode_one(&output);
+        assert_eq!(text.len(), ENCODED_LEN);
+    }
+
+    #[test]
+    fn short_and_null_buffers_are_rejected() {
+        let mut output = [0u8; ENCODED_LEN];
+        assert_eq!(
+            unsafe { railid_generate_os_only_encoded(output.as_mut_ptr(), ENCODED_LEN - 1) },
+            RAILID_ERROR_BUFFER_TOO_SMALL
+        );
+        assert_eq!(
+            unsafe { railid_generate_os_only_encoded(std::ptr::null_mut(), 0) },
+            RAILID_ERROR_NULL_POINTER
+        );
+    }
+
+    #[test]
+    fn batch_writes_count_ids() {
+        let count = 4usize;
+        let mut output = [0u8; 4 * ENCODED_LEN];
+        let code = unsafe {
+            railid_generate_many_encoded(
+                RAILID_PROFILE_OS_ONLY,
+                count,
+                output.as_mut_ptr(),
+                output.len(),
+            )
+        };
+        assert_eq!(code, RAILID_OK);
+        for index in 0..count {
+            let start = index * ENCODED_LEN;
+            decode_one(&output[start..start + ENCODED_LEN]);
+        }
+    }
+
+    #[test]
+    fn invalid_profile_is_rejected() {
+        let mut output = [0u8; ENCODED_LEN];
+        assert_eq!(
+            unsafe { railid_generate_many_encoded(7, 1, output.as_mut_ptr(), output.len()) },
+            RAILID_ERROR_INVALID_PROFILE
+        );
+    }
+
+    #[test]
+    fn metadata_is_nul_terminated() {
+        let version = unsafe { CStr::from_ptr(railid_version()) };
+        assert_eq!(version.to_str().expect("UTF-8"), env!("CARGO_PKG_VERSION"));
+
+        let message = unsafe { CStr::from_ptr(railid_error_message(RAILID_ERROR_NULL_POINTER)) };
+        assert!(message.to_string_lossy().contains("null"));
+    }
+}

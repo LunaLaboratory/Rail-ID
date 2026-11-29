@@ -1,0 +1,57 @@
+#ifndef RAILID_H
+#define RAILID_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* One RailID: 32 unpadded Base64URL bytes, no terminator. */
+#define RAILID_ENCODED_LEN 32u
+
+#define RAILID_PROFILE_TPM_HYBRID 0u
+#define RAILID_PROFILE_OS_ONLY 1u
+
+#define RAILID_OK 0
+#define RAILID_ERROR_NULL_POINTER (-1)
+#define RAILID_ERROR_BUFFER_TOO_SMALL (-2)
+#define RAILID_ERROR_TIMESTAMP_OUT_OF_RANGE (-3)
+#define RAILID_ERROR_TPM_UNAVAILABLE (-4)
+#define RAILID_ERROR_TPM_RANDOM_FAILURE (-5)
+#define RAILID_ERROR_OS_RANDOM_FAILURE (-6)
+#define RAILID_ERROR_CAPACITY_OVERFLOW (-7)
+#define RAILID_ERROR_INVALID_INPUT (-8)
+#define RAILID_ERROR_INVALID_PROFILE (-9)
+#define RAILID_ERROR_PANIC (-99)
+
+/*
+ * Generate one ID with the TPM 2.0 hybrid profile. Fail-closed: returns
+ * RAILID_ERROR_TPM_UNAVAILABLE instead of falling back to OS randomness.
+ */
+int32_t railid_generate_encoded(uint8_t *out, size_t len);
+
+/* Generate one ID with the explicitly degraded OS-only profile. */
+int32_t railid_generate_os_only_encoded(uint8_t *out, size_t len);
+
+/*
+ * Generate `count` IDs into one contiguous block (`count * 32` bytes, no
+ * separators). `profile` is RAILID_PROFILE_TPM_HYBRID or
+ * RAILID_PROFILE_OS_ONLY.
+ */
+int32_t railid_generate_many_encoded(uint32_t profile, size_t count,
+                                     uint8_t *out, size_t len);
+
+/* Discard caches after fork() when no atfork handler is installed. */
+void railid_reset_after_fork(void);
+
+/* Static NUL-terminated strings; do not free. */
+const char *railid_version(void);
+const char *railid_error_message(int32_t code);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* RAILID_H */

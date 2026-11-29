@@ -1,18 +1,20 @@
 //! Small command-line helper for RailID.
 
 use std::env;
+use std::fs::File;
+use std::io::{self, BufWriter, Write};
 use std::process::ExitCode;
 
 use railid::v2::{Format, Tick, TimeSelection, TimeSpec};
-use railid::{decode, generate, generate_many_strings, generate_os_only, Profile, RailId};
+use railid::{decode, generate, generate_many_encoded_batch, generate_os_only, Profile, RailId};
 
 const USAGE: &str = "\
 railid - RailID generator and decoder
 
 Usage:
   railid generate [options]       Generate an ID
-  railid generate-many <count> [--degraded]
-                                 Generate a batch (OS-only uses a supervisor)
+  railid generate-many <count> [--degraded] [--raw] [--output PATH]
+                                 Generate a batch (lines by default)
   railid decode <id> [options]    Validate and print a canonical ID
   railid inspect <id>             Show timestamp and random fields (v1)
   railid --version                Show the RailID version
@@ -20,6 +22,10 @@ Usage:
 
 v1 options:
   --degraded, --os-only           OS randomness only (NOT the TPM profile)
+
+generate-many options:
+  --raw                           Write 32-byte records without newlines
+  --output PATH                   Write to PATH instead of stdout
 
 v2 options (require --bits):
   --bits N                        Total length in bits, 16..1024
@@ -39,6 +45,10 @@ fn main() -> ExitCode {
             ExitCode::from(2)
         }
     }
+}
+
+fn write_error(error: std::io::Error) -> String {
+    format!("write failed: {error}")
 }
 
 struct V2Options {
@@ -84,18 +94,27 @@ fn run(args: &[String]) -> Result<(), String> {
             Ok(())
         }
         Some("generate-many") => {
-            let count_text = args
-                .get(1)
-                .ok_or("usage: railid generate-many <count> [--degraded]")?;
+            let count_text = args.get(1).ok_or(
+                "usage: railid generate-many <count> [--degraded] [--raw] [--output PATH]",
+            )?;
             let count: usize = count_text
                 .parse()
                 .map_err(|_| format!("invalid count: {count_text}"))?;
             let mut degraded = false;
-            for argument in &args[2..] {
-                match argument.as_str() {
+            let mut raw = false;
+            let mut output = None;
+            let mut index = 2;
+            while index < args.len() {
+                match args[index].as_str() {
                     "--degraded" | "--os-only" => degraded = true,
+                    "--raw" => raw = true,
+                    "--output" => {
+                        index += 1;
+                        output = Some(args.get(index).ok_or("--output requires a path")?.as_str());
+                    }
                     other => return Err(format!("unknown option: {other}")),
                 }
+                index += 1;
             }
 
             if degraded {
@@ -106,11 +125,34 @@ fn run(args: &[String]) -> Result<(), String> {
             } else {
                 Profile::TpmHybrid
             };
-            let ids = generate_many_strings(count, profile)
-                .map_err(|error| format!("generation failed: {error}"))?;
-            for id in ids {
-                println!("{id}");
+
+            let mut writer: Box<dyn Write> = match output {
+                Some(path) => Box::new(
+                    File::create(path).map_err(|error| format!("cannot create {path}: {error}"))?,
+                ),
+                None => Box::new(io::stdout()),
+            };
+            let mut writer = BufWriter::new(&mut writer);
+
+            // Bound peak memory for large counts and use the parallel batch
+            // path for each chunk.
+            const CHUNK_IDS: usize = 1_000_000;
+            let mut remaining = count;
+            while remaining > 0 {
+                let chunk = remaining.min(CHUNK_IDS);
+                let batch = generate_many_encoded_batch(chunk, profile)
+                    .map_err(|error| format!("generation failed: {error}"))?;
+                if raw {
+                    writer.write_all(batch.as_bytes()).map_err(write_error)?;
+                } else {
+                    for id in batch.iter() {
+                        writer.write_all(id.as_bytes()).map_err(write_error)?;
+                        writer.write_all(b"\n").map_err(write_error)?;
+                    }
+                }
+                remaining -= chunk;
             }
+            writer.flush().map_err(write_error)?;
             Ok(())
         }
         Some("decode") => {

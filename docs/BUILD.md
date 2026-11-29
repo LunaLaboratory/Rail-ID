@@ -122,6 +122,7 @@ development package.
 # Core: OS-only is available without the TPM feature.
 cargo run --release -- generate --degraded
 cargo run --release -- generate-many 100000 --degraded
+cargo run --release -- generate-many 100000 --degraded --raw --output ids.bin
 
 # TPM profile:
 cargo run --release --features tpm -- generate
@@ -134,6 +135,19 @@ cargo run --release -- --version
 
 The release binary is `target/release/railid` (`.exe` on Windows). Install the
 TPM-enabled CLI with `cargo install railid --features tpm`.
+
+## C ABI
+
+```bash
+cargo build --manifest-path railid-capi/Cargo.toml --release
+cargo build --manifest-path railid-capi/Cargo.toml --release --features tpm
+```
+
+The shared library is `railid-capi/target/release/railid.dll` on Windows,
+`librailid.so` on Linux, or `librailid.dylib` on macOS. Include
+[`railid-capi/railid.h`](../railid-capi/railid.h) and link with `-lrailid`.
+The TPM profile is fail-closed; use `railid_generate_os_only_encoded` or build
+with `--features tpm`.
 
 ## Related Rust crate
 
