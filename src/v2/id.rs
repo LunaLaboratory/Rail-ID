@@ -330,7 +330,7 @@ pub fn decode(format: &Format, input: &str) -> Result<Id, Error> {
     Id::decode(format, input)
 }
 
-fn encode_into(bytes: &[u8], total_bits: usize, output: &mut [u8]) -> usize {
+pub(crate) fn encode_into(bytes: &[u8], total_bits: usize, output: &mut [u8]) -> usize {
     let full_bytes = total_bits / 8;
     let remainder = total_bits % 8;
     // Small formats are already cheap with the accumulator; the triple loop

@@ -5,7 +5,7 @@ use std::str;
 use super::error::Error;
 use super::format::{Format, Preset};
 use super::generate::{current_ticks, generate_with_source_and_profile};
-use super::id::{assemble_from_source, encode_fixed};
+use super::id::{assemble_from_source, encode_into};
 use crate::{Profile, SystemRandomSource, BULK_MIN_IDS_PER_WORKER};
 
 /// A contiguous batch of encoded v2 values.
@@ -297,6 +297,10 @@ fn fill_preset_segment<const BYTES: usize, const CHARS: usize>(
     let mut ticks = None;
     let mut remaining = 0usize;
     let mut source = SystemRandomSource;
+    // Every preset fills all significant bytes on each pass: timestamp bytes
+    // are copied, random bytes are filled, and the trailing partial byte is
+    // masked. Reuse the buffer instead of zeroing BYTES per ID.
+    let mut bytes = [0u8; BYTES];
 
     for value in segment.chunks_exact_mut(CHARS) {
         if let (Some(tick), Some(interval)) = (tick, interval) {
@@ -307,10 +311,9 @@ fn fill_preset_segment<const BYTES: usize, const CHARS: usize>(
             remaining -= 1;
         }
 
-        let mut bytes = [0u8; BYTES];
         assemble_from_source(&mut bytes, format, ticks, profile, &mut source)?;
-        let encoded = encode_fixed::<CHARS>(&bytes, total_bits);
-        value.copy_from_slice(&encoded);
+        let written = encode_into(&bytes, total_bits, value);
+        debug_assert_eq!(written, CHARS);
     }
     Ok(())
 }

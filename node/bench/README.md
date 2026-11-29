@@ -401,6 +401,11 @@ without constructing `Id` or `EncodedId`; custom formats keep the generic path.
 Encoded batches are allocated with `Buffer.allocUnsafe` and fully filled by the
 native into path, so no zero pass is needed.
 
+Unreleased preset-batch changes write encoded characters directly into the
+destination segment and reuse the value scratch buffer. A/B against 2.1.0:
+direct encoding measured B32 -15%, B256 -6%, B512 -7%; buffer reuse measured
+B32 -7%, B192 -4%, B512 -6%. B256 was within noise for the second step.
+
 ## Caveats
 
 - UUIDv4 (36 chars, 122 random bits), NanoID 21 (about 126 bits), and RailID

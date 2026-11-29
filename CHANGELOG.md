@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- perf(v2): preset batches encode directly into the destination segment and
+  reuse the value scratch buffer instead of zeroing it per ID. A/B against the
+  2.1.0 path: B32 -7%, B192 -4%, B512 -6% after the direct-encode change;
+  direct encoding itself measured B32 -15%, B256 -6%, B512 -7%.
+
 ## 2.1.0 - 2026-11-29
 
 - feat(v2): add `generate_many_encoded` and `generate_many_strings`, plus the
