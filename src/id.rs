@@ -323,20 +323,14 @@ impl RailId {
     ///
     /// Panics if `output` is shorter than 32 bytes.
     pub fn encode_into(&self, output: &mut [u8]) {
-        debug_assert!(output.len() >= ENCODED_LEN);
-        for group in 0..(BINARY_LEN / 3) {
-            let source = group * 3;
-            let target = group * 4;
-            let value = (u32::from(self.0[source]) << 16)
-                | (u32::from(self.0[source + 1]) << 8)
-                | u32::from(self.0[source + 2]);
-            let first_pair = PAIR_TABLE[(value >> 12) as usize].to_le_bytes();
-            let second_pair = PAIR_TABLE[(value & 0x0fff) as usize].to_le_bytes();
-            output[target] = first_pair[0];
-            output[target + 1] = first_pair[1];
-            output[target + 2] = second_pair[0];
-            output[target + 3] = second_pair[1];
-        }
+        assert!(
+            output.len() >= ENCODED_LEN,
+            "output buffer must be at least 32 bytes"
+        );
+        let output: &mut [u8; ENCODED_LEN] = (&mut output[..ENCODED_LEN])
+            .try_into()
+            .expect("length checked");
+        encode_scalar(&self.0, output);
     }
 
     /// Encode as 32-character unpadded Base64URL.
@@ -367,6 +361,22 @@ impl RailId {
         }
 
         Ok(id)
+    }
+}
+
+fn encode_scalar(input: &[u8; BINARY_LEN], output: &mut [u8; ENCODED_LEN]) {
+    for group in 0..(BINARY_LEN / 3) {
+        let source = group * 3;
+        let target = group * 4;
+        let value = (u32::from(input[source]) << 16)
+            | (u32::from(input[source + 1]) << 8)
+            | u32::from(input[source + 2]);
+        let first_pair = PAIR_TABLE[(value >> 12) as usize].to_le_bytes();
+        let second_pair = PAIR_TABLE[(value & 0x0fff) as usize].to_le_bytes();
+        output[target] = first_pair[0];
+        output[target + 1] = first_pair[1];
+        output[target + 2] = second_pair[0];
+        output[target + 3] = second_pair[1];
     }
 }
 
