@@ -248,10 +248,15 @@ fn cpu_model() -> String {
         std::fs::read_to_string("/proc/cpuinfo")
             .ok()
             .and_then(|text| {
-                text.lines()
-                    .find(|line| line.starts_with("model name"))
-                    .and_then(|line| line.split_once(':'))
-                    .map(|(_, value)| value.trim().to_owned())
+                let field = |prefix: &str| {
+                    text.lines()
+                        .find(|line| line.starts_with(prefix))
+                        .and_then(|line| line.split_once(':'))
+                        .map(|(_, value)| value.trim().to_owned())
+                };
+                field("model name")
+                    .or_else(|| field("Model"))
+                    .or_else(|| field("Hardware"))
             })
             .unwrap_or_else(|| "unknown".to_owned())
     }

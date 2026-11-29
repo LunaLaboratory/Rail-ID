@@ -332,6 +332,12 @@ benchmark measures 7.98 ns per OS-only `RailId`, 12.38 ns including encoding,
 `generate_many_encoded_into` at 1M IDs. See
 [`benches/results/20261130-windows-amd64-native-v3.md`](benches/results/20261130-windows-amd64-native-v3.md).
 
+On Raspberry Pi 4 (Cortex-A72, arm64), the same v3.0.0 source measures
+240.91 ns per OS-only `RailId`, 278.32 ns including encoding, 63.35 ns/ID for
+`generate_many_encoded_into`, and 3.97x scaling at 4 workers. The Node arm64
+addon measures 843.86 ns single and 87.28 ns/ID batch. See
+[`benches/results/20261130-rpi4-arm64-v3.md`](benches/results/20261130-rpi4-arm64-v3.md).
+
 SSSE3 encoding was evaluated for v1. For 32-byte IDs the target-feature call
 and XMM save/restore cost more than the scalar pair-table encoder (30-35 ns vs
 about 17.5 ns for generate+encode in the non-LTO harness), so the scalar path

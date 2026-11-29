@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- bench(arm64): verify v3.0.0 on a Raspberry Pi 4 (Cortex-A72, 4 cores). Rust:
+  240.91 ns single, 278.32 ns encoded, 63.35 ns/ID batch-into, 3.97x at 4
+  workers. Node: 843.86 ns single, 87.28 ns/ID batch, 3.83x at 4 workers.
+  Five fixed IDs decode/inspect identically on x86_64 and arm64, 200k generated
+  IDs were unique, and the C ABI SONAME/symbols/C smoke test pass. Results:
+  `benches/results/20261130-rpi4-arm64-v3.md`.
+- bench(native): read the ARM Linux CPU model from `Model`/`Hardware` when
+  `/proc/cpuinfo` has no `model name` field.
+
 ## 3.0.0 - 2026-11-30
 
 - release: v3 makes the Rust-native path and the new C ABI the primary

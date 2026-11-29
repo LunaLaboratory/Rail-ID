@@ -115,9 +115,11 @@ The Node harness and results are in [`../node/bench/`](../node/bench/); the
 Node binding is maintained for compatibility, not as the primary performance
 target. A WSL2 Linux run (with the OS CSPRNG caveat) is recorded in
 [`../benches/results/20261130-linux-x86_64-wsl-v3.md`](../benches/results/20261130-linux-x86_64-wsl-v3.md);
-macOS is compile-checked for `aarch64-apple-darwin`. README figures are
-historical development measurements and should be re-run on the target
-hardware.
+macOS is compile-checked for `aarch64-apple-darwin`. A Raspberry Pi 4 arm64
+run (Rust, C ABI, Node, 4-worker scaling, and cross-architecture vectors) is in
+[`../benches/results/20261130-rpi4-arm64-v3.md`](../benches/results/20261130-rpi4-arm64-v3.md).
+README figures are historical development measurements and should be re-run on
+the target hardware.
 
 ## Known gaps
 
