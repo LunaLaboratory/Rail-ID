@@ -21,7 +21,7 @@ invariants. `tests/conformance.rs` contains known vectors and round-trip checks.
 | Module | Responsibility |
 |---|---|
 | `lib.rs` | Public single-ID API, `Profile`, version, timestamp conversion |
-| `clock.rs` | Thread-local 100 ms `TickClock` for single-ID/bulk timestamps |
+| `clock.rs` | Platform 100 ms tick cache (`GetTickCount64`, `CLOCK_MONOTONIC_COARSE`, `mach_continuous_time`, or `Instant`) |
 | `fork.rs` | Fork-generation counter and cache invalidation |
 | `id.rs` | 192-bit layout, Base64URL, `RailId`, `EncodedRailId`, `EncodedBatch` |
 | `error.rs` | `RailIdError` and display/error integration |
@@ -53,9 +53,11 @@ TPM2_GetRandom(19 bytes) + OS CSPRNG(19 bytes) -> XOR -> retain upper 150 bits
   otherwise it returns `TpmUnavailable`.
 - The default single-ID path uses a thread-local 8 KiB OS byte pool instead of
   calling `getrandom` once per ID. The TPM half still uses fresh TPM bytes.
-- Timestamps use a thread-local `TickClock`: the 100 ms tick is refreshed at
-  most once per tick, and a wall-clock rollback cannot move the emitted
-  timestamp backwards. Explicit-time APIs bypass the cache.
+- Timestamps use a platform fast counter (Windows `GetTickCount64`, Linux
+  `CLOCK_MONOTONIC_COARSE`, macOS `mach_continuous_time`) with a 100 ms
+  wall-clock resync; other platforms use the `Instant`-based `TickClock`.
+  A wall-clock rollback cannot move the emitted timestamp backwards.
+  Explicit-time APIs bypass the cache.
 - `generate_with_source` is the deterministic/testable core; it accepts a
   `RandomSource` and explicit ticks.
 - A TPM or OS failure returns an error. There is no OS-only fallback.
