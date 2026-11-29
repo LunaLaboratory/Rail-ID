@@ -52,6 +52,16 @@ fn write_error(error: std::io::Error) -> String {
     format!("write failed: {error}")
 }
 
+/// FIFOs, character/block devices, and sockets must be written directly; an
+/// atomic rename would replace them with a regular file.
+fn is_special_file(path: &Path) -> bool {
+    let Ok(metadata) = std::fs::symlink_metadata(path) else {
+        return false;
+    };
+    let file_type = metadata.file_type();
+    !file_type.is_file() && !file_type.is_symlink() && !file_type.is_dir()
+}
+
 struct TempOutput {
     temp: PathBuf,
     target: PathBuf,
@@ -64,19 +74,40 @@ impl TempOutput {
             .file_name()
             .and_then(|name| name.to_str())
             .unwrap_or("railid");
-        let temp = target.with_file_name(format!(".{name}.{}.tmp", std::process::id()));
-        let file = OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&temp)
-            .map_err(|error| format!("cannot create {}: {error}", temp.display()))?;
-        Ok((
-            Self {
-                temp,
-                target: target.to_owned(),
-                committed: false,
-            },
-            file,
+        let nonce = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|duration| duration.as_nanos())
+            .unwrap_or(0);
+        for attempt in 0..8 {
+            let temp = target.with_file_name(format!(
+                ".{name}.{}.{nonce}.{attempt}.tmp",
+                std::process::id()
+            ));
+            match OpenOptions::new().write(true).create_new(true).open(&temp) {
+                Ok(file) => {
+                    if let Ok(metadata) = std::fs::metadata(target) {
+                        if metadata.is_file() {
+                            let _ = std::fs::set_permissions(&temp, metadata.permissions());
+                        }
+                    }
+                    return Ok((
+                        Self {
+                            temp,
+                            target: target.to_owned(),
+                            committed: false,
+                        },
+                        file,
+                    ));
+                }
+                Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                Err(error) => {
+                    return Err(format!("cannot create {}: {error}", temp.display()));
+                }
+            }
+        }
+        Err(format!(
+            "cannot create a temporary file for {}",
+            target.display()
         ))
     }
 
@@ -174,9 +205,21 @@ fn run(args: &[String]) -> Result<(), String> {
             let mut temp_output = None;
             let mut writer: Box<dyn Write> = match output {
                 Some(path) => {
-                    let (temp, file) = TempOutput::create(Path::new(path))?;
-                    temp_output = Some(temp);
-                    Box::new(file)
+                    let target = Path::new(path);
+                    if is_special_file(target) {
+                        let file =
+                            OpenOptions::new()
+                                .write(true)
+                                .open(target)
+                                .map_err(|error| {
+                                    format!("cannot open {}: {error}", target.display())
+                                })?;
+                        Box::new(file)
+                    } else {
+                        let (temp, file) = TempOutput::create(target)?;
+                        temp_output = Some(temp);
+                        Box::new(file)
+                    }
                 }
                 None => Box::new(io::stdout()),
             };

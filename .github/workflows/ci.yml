@@ -103,8 +103,7 @@ jobs:
           library=railid-capi/target/release/librailid.so
           count=$(nm -D --defined-only "$library" | grep -cE ' T railid_(abi_version|error_message|generate_encoded|generate_many_encoded|generate_os_only_encoded|reset_after_fork|version)$')
           test "$count" -eq 7
-          readelf -d "$library" | grep -q 'SONAME.*\[librailid.so.3\]'
-          ln -sf librailid.so railid-capi/target/release/librailid.so.3
+          readelf -d "$library" | grep -q 'SONAME.*\[librailid.so\]'
           cat > /tmp/railid_smoke.c <<'EOF'
           #include <stdio.h>
           #include "railid.h"
@@ -115,6 +114,11 @@ jobs:
               if (status != RAILID_OK) {
                   fprintf(stderr, "%s\n", railid_error_message(status));
                   return 2;
+              }
+              unsigned char batch[4 * RAILID_ENCODED_LEN];
+              if (railid_generate_many_encoded(RAILID_PROFILE_OS_ONLY, 4, batch,
+                                               sizeof(batch)) != RAILID_OK) {
+                  return 3;
               }
               fwrite(id, 1, sizeof(id), stdout);
               fputc('\n', stdout);
@@ -129,7 +133,39 @@ jobs:
 
       - name: Check install name (macOS)
         if: runner.os == 'macOS'
-        run: otool -D railid-capi/target/release/librailid.dylib | grep -q 'librailid.3.dylib'
+        run: otool -D railid-capi/target/release/librailid.dylib | grep -q 'librailid.dylib'
+
+      - name: C smoke test (macOS)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > /tmp/railid_smoke.c <<'EOF'
+          #include <stdio.h>
+          #include "railid.h"
+          int main(void) {
+              unsigned char id[RAILID_ENCODED_LEN];
+              if (railid_abi_version() != RAILID_ABI_VERSION) return 1;
+              int32_t status = railid_generate_os_only_encoded(id, sizeof(id));
+              if (status != RAILID_OK) {
+                  fprintf(stderr, "%s\n", railid_error_message(status));
+                  return 2;
+              }
+              unsigned char batch[4 * RAILID_ENCODED_LEN];
+              if (railid_generate_many_encoded(RAILID_PROFILE_OS_ONLY, 4, batch,
+                                               sizeof(batch)) != RAILID_OK) {
+                  return 3;
+              }
+              fwrite(id, 1, sizeof(id), stdout);
+              fputc('\n', stdout);
+              return 0;
+          }
+          EOF
+          clang -Irailid-capi /tmp/railid_smoke.c -o /tmp/railid_smoke \
+            -Lrailid-capi/target/release -lrailid \
+            -Wl,-rpath,"$PWD/railid-capi/target/release"
+          output=$(/tmp/railid_smoke)
+          test "${#output}" -eq 32
 
   cross-check:
     name: 32-bit check

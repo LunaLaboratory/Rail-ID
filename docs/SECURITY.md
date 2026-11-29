@@ -54,7 +54,9 @@ tick at most every 100 ms (Windows `GetTickCount64`, Linux
 `CLOCK_MONOTONIC_COARSE`, macOS `mach_continuous_time`, or a platform
 `Instant`). A backward wall-clock step does not move the emitted timestamp
 backwards: the previous tick is kept as a floor until the wall clock catches
-up, so the value can be ahead of the wall clock during a rollback. Linux
+up, so the value can be ahead of the wall clock during a rollback. The 100 ms
+figure is the refresh interval, not a bound on rollback staleness; the floor can
+persist for the whole rollback. Linux
 `CLOCK_MONOTONIC_COARSE` excludes suspend time, so a resumed process can reuse
 a pre-suspend tick for up to 100 ms of monotonic time. These bounds are within
 the format's 100 ms resolution.
@@ -187,7 +189,9 @@ rejected before writing. A non-zero-count call with a NULL output pointer is an
 error; a zero-count call is a no-op and accepts NULL. After a runtime error,
 bytes already written are partial and must be discarded. Check
 `railid_abi_version()` (or `RAILID_ABI_VERSION`) against the header at load
-time. Linux/macOS builds set a versioned SONAME/install name. `catch_unwind`
+time. Linux/macOS builds use unversioned library names that match their
+SONAME/install name, so a normal `-lrailid` link loads without a manual
+symlink. `catch_unwind`
 converts unwinding panics to `RAILID_ERROR_PANIC`; abort, non-unwinding
 panics, OOM, and `panic=abort` builds can terminate the process instead. The
 TPM profile remains fail-closed.

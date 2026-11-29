@@ -308,6 +308,41 @@ mod tests {
     }
 
     #[test]
+    fn concurrent_calls_are_unique() {
+        use std::collections::HashSet;
+        use std::sync::{Arc, Barrier};
+
+        let threads = 8;
+        let per_thread = 512;
+        let barrier = Arc::new(Barrier::new(threads));
+        let handles: Vec<_> = (0..threads)
+            .map(|_| {
+                let barrier = Arc::clone(&barrier);
+                std::thread::spawn(move || {
+                    barrier.wait();
+                    let mut ids = Vec::with_capacity(per_thread);
+                    for _ in 0..per_thread {
+                        let mut output = [0u8; ENCODED_LEN];
+                        let code = unsafe {
+                            railid_generate_os_only_encoded(output.as_mut_ptr(), output.len())
+                        };
+                        assert_eq!(code, RAILID_OK);
+                        ids.push(output);
+                    }
+                    ids
+                })
+            })
+            .collect();
+
+        let mut seen = HashSet::with_capacity(threads * per_thread);
+        for handle in handles {
+            for id in handle.join().expect("worker") {
+                assert!(seen.insert(id), "duplicate ID across threads");
+            }
+        }
+    }
+
+    #[test]
     fn metadata_is_nul_terminated() {
         let version = unsafe { CStr::from_ptr(railid_version()) };
         assert_eq!(version.to_str().expect("UTF-8"), env!("CARGO_PKG_VERSION"));

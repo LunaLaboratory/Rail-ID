@@ -35,7 +35,7 @@ tpm = ["dep:railid-tpm", "railid-tpm/linux", "railid-tpm/windows"]
 [dependencies]
 # The core crate intentionally has only this direct dependency.
 getrandom = "0.4"
-railid-tpm = { version = "3.0", path = "railid-tpm", optional = true }
+railid-tpm = { version = "3.0.0", path = "railid-tpm", optional = true }
 
 [target.'cfg(windows)'.dependencies]
 # Coarse monotonic counter for the single-ID tick clock.

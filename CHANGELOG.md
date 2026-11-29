@@ -14,7 +14,7 @@
 - fix(capi): reject batches whose `count * 32` exceeds `isize::MAX`, accept a
   NULL buffer for zero-count batches, and document partial writes and the
   `catch_unwind` limits. Add `RAILID_ABI_VERSION` (3), an ABI-version export,
-  and Linux/macOS SONAME install names.
+  and matching Linux/macOS SONAME/install names.
 - fix(clock): use Linux `CLOCK_MONOTONIC_COARSE` id 6 (the previous constant 5
   was `CLOCK_REALTIME_COARSE`), validate `tv_nsec`, and ignore a forked
   parent's cached tick when the generation changes.

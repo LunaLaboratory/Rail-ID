@@ -122,6 +122,20 @@ fn output_replaces_a_symlink_without_following_it() {
     let _ = std::fs::remove_dir_all(&directory);
 }
 
+#[cfg(unix)]
+#[test]
+fn output_to_dev_null_keeps_the_device() {
+    use std::os::unix::fs::FileTypeExt;
+
+    let output = railid()
+        .args(["generate-many", "1", "--degraded", "--output", "/dev/null"])
+        .output()
+        .expect("run railid");
+    assert!(output.status.success());
+    let metadata = std::fs::metadata("/dev/null").expect("device metadata");
+    assert!(metadata.file_type().is_char_device());
+}
+
 #[test]
 fn decode_and_inspect_round_trip() {
     let id = RailId::from_parts(42, [0u8; 19]).expect("known ID");

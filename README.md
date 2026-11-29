@@ -388,11 +388,12 @@ railid inspect <id>
 `--degraded` prints a warning to stderr and uses OS randomness only. The
 `generate-many` command uses the parallel encoded batch path in chunks of one
 million IDs: one ID per line by default, `--raw` writes 32-byte records without
-separators, and `--output PATH` writes to a file instead of stdout. File output
-is written to a temporary file in the same directory and renamed on success, so
-generation/write failures leave the existing target untouched; an existing
-target is replaced and a symlink is replaced rather than followed. The default
-binary has no TPM feature, so `generate` (without `--degraded`) returns
+separators, and `--output PATH` writes to a file instead of stdout. Regular
+file output is written to a temporary file in the same directory and renamed on
+success, so generation/write failures leave the existing target untouched; an
+existing target is replaced and a symlink is replaced rather than followed.
+FIFOs and device files are written directly instead of being replaced. The
+default binary has no TPM feature, so `generate` (without `--degraded`) returns
 `TpmUnavailable`; build with `--features tpm` or install with
 `cargo install railid --features tpm` for the standard profile.
 
@@ -457,8 +458,9 @@ The functions write into caller-owned buffers and return status codes:
 `count * 32` bytes (`count == 0` accepts `NULL`); requests above `isize::MAX`
 and short buffers are rejected before writing. The TPM profile never falls back
 to OS-only randomness. Check `railid_abi_version()` (`RAILID_ABI_VERSION`,
-currently `3`) at load time. Linux/macOS builds set versioned
-SONAME/install-name values. Generated buffers contain 32 ASCII bytes without a
+currently `3`) at load time. Linux/macOS builds use unversioned library names
+that match their SONAME/install name, so a normal `-lrailid` link loads without
+a manual symlink. Generated buffers contain 32 ASCII bytes without a
 terminator; on a non-OK return, bytes already written are partial.
 
 ## Testing

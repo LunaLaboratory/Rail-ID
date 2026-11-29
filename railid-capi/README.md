@@ -69,10 +69,12 @@ int main(void) {
 
 ## Library names and ABI version
 
-The Linux build sets `SONAME=librailid.so.3` and the macOS build sets
-`install_name=@rpath/librailid.3.dylib`. Cargo still writes the unversioned
-file (`librailid.so` / `librailid.dylib`); package it under the versioned name
-and provide the usual symlink.
+The Linux build sets `SONAME=librailid.so` and the macOS build sets
+`install_name=@rpath/librailid.dylib`, matching Cargo's unversioned output, so
+a normal `-lrailid` link loads without a manual symlink. `railid_abi_version()`
+(`RAILID_ABI_VERSION`, currently `3`) is the machine-readable ABI check. A
+distributor that wants a versioned filename can rename the library and adjust
+the platform install name with the usual packaging tools.
 
 ## Version
 
