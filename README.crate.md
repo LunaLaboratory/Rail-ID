@@ -73,6 +73,7 @@ fn main() -> Result<(), railid::RailIdError> {
 | Feature | Default | Effect |
 |---|---|---|
 | `tpm` | no | Enables the `railid-tpm` backend for the TPM 2.0 hybrid profile |
+| `serde` | no | Serializes `RailId`/`EncodedRailId` as canonical 32-character strings |
 
 Without `tpm`, `generate()` returns `TpmUnavailable` and never silently falls
 back to OS randomness. `generate_os_only()` is the explicit degraded profile.

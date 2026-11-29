@@ -37,6 +37,9 @@ jobs:
       - name: Test (core)
         run: cargo test
 
+      - name: Test (serde feature)
+        run: cargo test --features serde
+
       - name: Test (TPM feature)
         run: cargo test --features tpm
 
@@ -53,12 +56,35 @@ jobs:
         run: cargo test --test fork -- --ignored
 
       - name: Clippy
-        run: cargo clippy --all-targets --features tpm -- -D warnings
+        run: cargo clippy --all-targets --features tpm,serde -- -D warnings
 
       - name: Documentation
         env:
           RUSTDOCFLAGS: "-D warnings"
-        run: cargo doc --no-deps --features tpm
+        run: cargo doc --no-deps --features tpm,serde
+
+  fuzz:
+    name: fuzz smoke
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: nightly
+
+      - name: Install cargo-fuzz
+        run: cargo install cargo-fuzz --locked
+
+      - name: Fuzz decode targets
+        run: |
+          set -euo pipefail
+          mkdir -p fuzz/corpus/decode_v1 fuzz/corpus/decode_v2
+          cp fuzz/seeds/decode_v1/* fuzz/corpus/decode_v1/ 2>/dev/null || true
+          cp fuzz/seeds/decode_v2/* fuzz/corpus/decode_v2/ 2>/dev/null || true
+          cargo fuzz run decode_v1 -- -max_total_time=20 -rss_limit_mb=2048
+          cargo fuzz run decode_v2 -- -max_total_time=20 -rss_limit_mb=2048
 
   capi:
     name: C ABI (${{ matrix.os }})

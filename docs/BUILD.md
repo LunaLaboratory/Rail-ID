@@ -61,6 +61,8 @@ as a fail-closed stub and returns `TpmUnavailable`.
 |---|---|---|
 | default (none) | no | core format + OS-only generation |
 | `--features tpm` | platform | standard TPM 2.0 hybrid profile |
+| `--features serde` | no | canonical 32-character string Serialize/Deserialize |
+| `--features tpm,serde` | platform | TPM hybrid plus serde |
 
 ```bash
 cargo build --release

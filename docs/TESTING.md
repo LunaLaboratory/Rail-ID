@@ -5,7 +5,9 @@
 | Layer | Location | Checks |
 |---|---|---|
 | Unit tests | `src/rand.rs`, `src/os_random.rs`, `src/clock.rs`, `src/fork.rs`, `src/tpm.rs` (Windows TBS only), `src/lib.rs`, `src/v2/` | bit reduction, buffer refills, fork invalidation, partial/empty responses, TBS wire format, time conversion, v2 formats and warnings |
-| Integration tests | `tests/conformance.rs`, `tests/v2.rs`, `tests/cli.rs` | v1 and v2 vectors, encode/decode, length/alphabet/padding, timestamp range, ordering, bulk, streaming, batch, warnings, CLI subcommands |
+| Integration tests | `tests/conformance.rs`, `tests/v2.rs`, `tests/cli.rs`, `tests/serde.rs` | v1 and v2 vectors, encode/decode, length/alphabet/padding, timestamp range, ordering, bulk, streaming, batch, warnings, CLI subcommands, serde round-trip |
+| Property tests | `tests/proptest.rs` | v1 byte/parts round-trip, malformed decode does not panic, v2 preset round-trip |
+| Fuzz smoke | `fuzz/` | `cargo-fuzz` targets for v1 and v2 decoders; seeds in `fuzz/seeds/` |
 | C ABI | `railid-capi/src/lib.rs` | buffer validation, status codes, batch layout, static metadata |
 | Doc tests | `src/lib.rs`, `src/v2/mod.rs` | public examples compile/run |
 | Node addon | `node/test.js` | v1/v2 generation, no-tpm entry, format warnings, limits |
@@ -19,11 +21,14 @@ tests are opt-in.
 
 ```bash
 cargo test                                      # core, no TPM dependency
+cargo test --features serde                    # serde round-trip tests
 cargo test --features tpm                       # core + TPM backend
 cargo test --manifest-path railid-tpm/Cargo.toml # backend unit tests (stub by default)
 cargo test --manifest-path railid-capi/Cargo.toml # C ABI tests
 cargo test --manifest-path railid-capi/Cargo.toml --features tpm
 cargo test --test fork -- --ignored             # manual fork regression test
+cargo +nightly fuzz run decode_v1               # from the repository root
+cargo +nightly fuzz run decode_v2
 ```
 
 On Linux, `--features tpm` requires `pkg-config` and `libtss2-dev`. The core
@@ -33,8 +38,8 @@ Checks:
 
 ```bash
 cargo fmt --check
-cargo clippy --all-targets --features tpm -- -D warnings
-RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --features tpm
+cargo clippy --all-targets --features tpm,serde -- -D warnings
+RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --features tpm,serde
 ```
 
 Or use `scripts/build.ps1` / `scripts/build.sh` (see [BUILD.md](BUILD.md)).
@@ -126,6 +131,6 @@ the target hardware.
 - Real TPM hardware tests are manual/opt-in; CI may lack a TPM.
 - 32-bit targets are `cargo check` only; CI has no 32-bit runtime job.
 - macOS core/C ABI tests run in CI, but real macOS TPM hardware is not exercised.
-- No continuous fuzzing target is included; malformed-input cases are covered by
-  table-driven tests.
+- Fuzz smoke runs for 20 seconds per target in CI; long-running fuzzing is
+  manual. The targets cover the v1 and v2 string decoders.
 - Benchmark numbers are machine-, power-plan-, and firmware-dependent.

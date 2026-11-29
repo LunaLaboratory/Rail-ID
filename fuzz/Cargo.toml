@@ -1,0 +1,27 @@
+[package]
+name = "railid-fuzz"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+railid = { path = ".." }
+
+[[bin]]
+name = "decode_v1"
+path = "fuzz_targets/decode_v1.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "decode_v2"
+path = "fuzz_targets/decode_v2.rs"
+test = false
+doc = false
+
+[workspace]
+members = ["."]

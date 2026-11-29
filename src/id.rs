@@ -49,8 +49,12 @@ const fn build_pair_table() -> [u16; 4096] {
 ///
 /// This is stack-allocated and can be used without a heap allocation. It is
 /// only constructed from a valid `RailId`, so `as_str` cannot fail.
+#[repr(transparent)]
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub struct EncodedRailId([u8; ENCODED_LEN]);
+
+const _: () = assert!(core::mem::size_of::<EncodedRailId>() == ENCODED_LEN);
+const _: () = assert!(core::mem::align_of::<EncodedRailId>() == 1);
 
 impl EncodedRailId {
     /// Borrow the encoded value as a string slice.
@@ -164,7 +168,11 @@ impl fmt::Debug for EncodedBatch {
 /// fixed-length, `Copy`, and orders chronologically when compared as a byte
 /// array because the timestamp is the most significant field.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[repr(transparent)]
 pub struct RailId([u8; BINARY_LEN]);
+
+const _: () = assert!(core::mem::size_of::<RailId>() == BINARY_LEN);
+const _: () = assert!(core::mem::align_of::<RailId>() == 1);
 
 impl RailId {
     /// Assemble a RailID from a 42-bit timestamp tick count and a 150-bit

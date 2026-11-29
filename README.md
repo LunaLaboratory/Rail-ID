@@ -27,7 +27,11 @@ From crates.io:
 ```bash
 cargo add railid                 # core, no TPM dependency
 cargo add railid --features tpm  # standard TPM 2.0 profile
+cargo add railid --features serde # canonical string serde support
 ```
+
+The optional `serde` feature serializes `RailId` and `EncodedRailId` as their
+canonical 32-character string and rejects malformed values on deserialization.
 
 ## Documentation
 

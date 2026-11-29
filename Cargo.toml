@@ -31,11 +31,18 @@ default = []
 # TPM 2.0 hybrid profile. This enables the platform backend in `railid-tpm`.
 # Linux needs pkg-config and libtss2-dev; Windows uses TBS.
 tpm = ["dep:railid-tpm", "railid-tpm/linux", "railid-tpm/windows"]
+# Canonical string Serialize/Deserialize for `RailId` and `EncodedRailId`.
+serde = ["dep:serde"]
 
 [dependencies]
-# The core crate intentionally has only this direct dependency.
+# The core crate has getrandom by default; serde is opt-in.
 getrandom = "0.4"
 railid-tpm = { version = "3.0.0", path = "railid-tpm", optional = true }
+serde = { version = "1", optional = true }
+
+[dev-dependencies]
+proptest = "1"
+serde_json = "1"
 
 [target.'cfg(windows)'.dependencies]
 # Coarse monotonic counter for the single-ID tick clock.

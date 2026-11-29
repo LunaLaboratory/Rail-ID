@@ -47,6 +47,8 @@ mod fork;
 mod id;
 mod os_random;
 mod rand;
+#[cfg(feature = "serde")]
+mod serde_impl;
 mod tpm;
 
 pub mod v2;

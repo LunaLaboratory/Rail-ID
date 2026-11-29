@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- feat(serde): optional `serde` feature serializes `RailId` and
+  `EncodedRailId` as their canonical 32-character strings and rejects malformed
+  values on deserialization.
+- test(proptest): add property tests for v1 byte/parts round-trip, malformed
+  decode (no panic), and v2 preset round-trip.
+- test(fuzz): add `cargo-fuzz` targets for the v1 and v2 decoders with seed
+  inputs and a 20-second CI smoke run.
+- perf(layout): mark `RailId` and `EncodedRailId` as `#[repr(transparent)]` and
+  assert their size/alignment at compile time.
+
 - bench(arm64): verify v3.0.0 on a Raspberry Pi 4 (Cortex-A72, 4 cores). Rust:
   240.91 ns single, 278.32 ns encoded, 63.35 ns/ID batch-into, 3.97x at 4
   workers. Node: 843.86 ns single, 87.28 ns/ID batch, 3.83x at 4 workers.
