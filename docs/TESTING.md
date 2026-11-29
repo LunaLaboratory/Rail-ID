@@ -22,6 +22,7 @@ cargo test                                      # core, no TPM dependency
 cargo test --features tpm                       # core + TPM backend
 cargo test --manifest-path railid-tpm/Cargo.toml # backend unit tests (stub by default)
 cargo test --manifest-path railid-capi/Cargo.toml # C ABI tests
+cargo test --manifest-path railid-capi/Cargo.toml --features tpm
 cargo test --test fork -- --ignored             # manual fork regression test
 ```
 
@@ -54,7 +55,7 @@ RAILID_REQUIRE_TPM=1 cargo test --features tpm --test conformance
 ```
 
 The Windows test covers the TBS command marshalling/response parser and real
-generation. The concurrency test runs 8 threads × 10 generations and verifies
+generation. The concurrency test runs 8 threads ÁE10 generations and verifies
 that the process-level TPM serialization holds.
 
 ## Linux without a TPM
@@ -107,13 +108,13 @@ cargo bench --bench native --features tpm -- --tpm
 
 It reports single-ID generation, encoding, the encoder alone, batch generation,
 and thread scaling. The bench profile uses fat LTO to match the Node addon. On
-the reference Ryzen 5 8500G: 6.60 ns per OS-only `RailId`, 11.96 ns including
-encoding, and 3.05 ns/ID for `generate_many_encoded_into` at 1M IDs. Results
+the reference Ryzen 5 8500G: 7.98 ns per OS-only `RailId`, 12.38 ns including
+encoding, and 3.54 ns/ID for `generate_many_encoded_into` at 1M IDs. Results
 from the reference host are in [`../benches/results/`](../benches/results/).
 The Node harness and results are in [`../node/bench/`](../node/bench/); the
 Node binding is maintained for compatibility, not as the primary performance
 target. A WSL2 Linux run (with the OS CSPRNG caveat) is recorded in
-[`../benches/results/20261130-linux-x86_64-wsl.md`](../benches/results/20261130-linux-x86_64-wsl.md);
+[`../benches/results/20261130-linux-x86_64-wsl-v3.md`](../benches/results/20261130-linux-x86_64-wsl-v3.md);
 macOS is compile-checked for `aarch64-apple-darwin`. README figures are
 historical development measurements and should be re-run on the target
 hardware.
@@ -121,6 +122,8 @@ hardware.
 ## Known gaps
 
 - Real TPM hardware tests are manual/opt-in; CI may lack a TPM.
+- 32-bit targets are `cargo check` only; CI has no 32-bit runtime job.
+- macOS core/C ABI tests run in CI, but real macOS TPM hardware is not exercised.
 - No continuous fuzzing target is included; malformed-input cases are covered by
   table-driven tests.
 - Benchmark numbers are machine-, power-plan-, and firmware-dependent.

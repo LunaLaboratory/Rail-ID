@@ -72,6 +72,7 @@ fn batch_can_be_written_to_a_file() {
         .expect("clock")
         .as_nanos();
     let path = std::env::temp_dir().join(format!("railid-cli-{}-{unique}.txt", std::process::id()));
+    std::fs::write(&path, b"old content").expect("seed output file");
 
     let output = railid()
         .args(["generate-many", "2", "--degraded", "--output"])
@@ -88,6 +89,37 @@ fn batch_can_be_written_to_a_file() {
         RailId::decode(line).expect("valid file ID");
     }
     let _ = std::fs::remove_file(&path);
+}
+
+#[cfg(unix)]
+#[test]
+fn output_replaces_a_symlink_without_following_it() {
+    use std::os::unix::fs::symlink;
+
+    let unique = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("clock")
+        .as_nanos();
+    let directory = std::env::temp_dir().join(format!(
+        "railid-cli-symlink-{}-{unique}",
+        std::process::id()
+    ));
+    std::fs::create_dir_all(&directory).expect("temp directory");
+    let target = directory.join("target.txt");
+    let link = directory.join("link.txt");
+    std::fs::write(&target, b"keep").expect("target");
+    symlink(&target, &link).expect("symlink");
+
+    let output = railid()
+        .args(["generate-many", "1", "--degraded", "--output"])
+        .arg(&link)
+        .output()
+        .expect("run railid");
+    assert!(output.status.success());
+    assert_eq!(std::fs::read(&target).expect("target after"), b"keep");
+    let generated = std::fs::read_to_string(&link).expect("link after");
+    RailId::decode(generated.trim()).expect("valid ID");
+    let _ = std::fs::remove_dir_all(&directory);
 }
 
 #[test]

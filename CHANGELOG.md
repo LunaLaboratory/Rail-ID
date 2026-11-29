@@ -2,10 +2,22 @@
 
 ## Unreleased
 
+## 3.0.0 - 2026-11-30
+
+- release: v3 makes the Rust-native path and the new C ABI the primary
+  surfaces. The v1 and v2 wire formats are unchanged; the Node binding remains
+  supported and is maintained for compatibility.
 - feat(capi): add `railid-capi`, a `cdylib` C ABI with a caller-owned buffer
   API, fixed status codes, static version/error strings, a fork-safe
-  `railid_reset_after_fork`, and a checked-in `railid.h`. The TPM profile
-  remains fail-closed.
+  `railid_reset_after_fork`, `railid_abi_version`, and a checked-in
+  `railid.h`. The TPM profile remains fail-closed.
+- fix(capi): reject batches whose `count * 32` exceeds `isize::MAX`, accept a
+  NULL buffer for zero-count batches, and document partial writes and the
+  `catch_unwind` limits. Add `RAILID_ABI_VERSION` (3), an ABI-version export,
+  and Linux/macOS SONAME install names.
+- fix(clock): use Linux `CLOCK_MONOTONIC_COARSE` id 6 (the previous constant 5
+  was `CLOCK_REALTIME_COARSE`), validate `tv_nsec`, and ignore a forked
+  parent's cached tick when the generation changes.
 - feat(cli): `generate-many` streams contiguous encoded batches in chunks of
   1M IDs and adds `--raw` (32-byte records without separators) and
   `--output PATH`. The string-vector allocation per batch is gone.
@@ -19,9 +31,9 @@
   non-LTO harness), so the scalar path remains the default.
 - bench(native): `benches/native.rs` now covers single-ID generation, encoding,
   the encoder alone, batch generation, and thread scaling. The bench profile
-  uses fat LTO to match the Node addon. Reference Ryzen 5 8500G: 6.60 ns per
-  OS-only `RailId`, 11.96 ns including encoding, 6.93 ns/ID for
-  `generate_many_encoded_batch`, and 3.05 ns/ID for
+  uses fat LTO to match the Node addon. Reference Ryzen 5 8500G: 7.98 ns per
+  OS-only `RailId`, 12.38 ns including encoding, 7.28 ns/ID for
+  `generate_many_encoded_batch`, and 3.54 ns/ID for
   `generate_many_encoded_into` at 1M IDs.
 - docs: Rust is the primary optimization target. The Node binding remains
   supported and is maintained for compatibility; Node applications should use
@@ -38,9 +50,9 @@
   assemble the timestamp and random fields as three 64-bit stores. The
   `generate_os_only` path calls the fused packer directly instead of the
   profile dispatcher.
-- bench(node): the v1 OS-only single row measures 78.19 ns (down from 109.11 ns)
+- bench(node): the v1 OS-only single row measures 76.31 ns (down from 109.11 ns)
   on the reference Ryzen 5 8500G with one isolated physical core. See
-  `node/bench/results/20261130-windows-amd64-node-final.md`.
+  `node/bench/results/20261130-windows-amd64-node-v3.md`.
 - perf(v2): preset batches encode directly into the destination segment and
   reuse the value scratch buffer instead of zeroing it per ID. A/B against the
   2.1.0 path: B32 -7%, B192 -4%, B512 -6% after the direct-encode change;
@@ -84,7 +96,7 @@
 
 - feat(v2): add the variable-length RailID v2 format under `railid::v2`.
   Presets are 32, 64, 126, 192 (default), 256, and 512 bits with optional
-  timestamps; custom lengths 16–1024 are available through an explicit force
+  timestamps; custom lengths 16 E024 are available through an explicit force
   path. v2 uses the 2020-01-01 epoch and seven fixed tick profiles.
 - feat(v2): every custom format returns non-fatal, reason-carrying warnings
   (`CUSTOM_LENGTH`, `TIME_WITHOUT_DEFAULT`, `NO_TIME_ON_LONG`,

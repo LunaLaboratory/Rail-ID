@@ -288,21 +288,21 @@ Latest run (2026-11-30):
 
 | Workload | Median/ID | Throughput |
 |---|---:|---:|
-| UUIDv4 (uuid) | 309.64 ns | 3.23 Mops/s |
-| NanoID 21 | 88.20 ns | 11.34 Mops/s |
-| RailID OS-only string | 78.19 ns | 12.79 Mops/s |
-| RailID OS-only Buffer | 643.69 ns | 1.55 Mops/s |
-| RailID TPM string | 4.89 ms | 204.61 ops/s |
-| RailID OS-only encoded batch | 10.60 ns | 94.34 Mops/s |
-| RailID OS-only encoded batch async | 14.31 ns | 69.87 Mops/s |
+| UUIDv4 (uuid) | 403.71 ns | 2.48 Mops/s |
+| NanoID 21 | 112.09 ns | 8.92 Mops/s |
+| RailID OS-only string | 76.31 ns | 13.11 Mops/s |
+| RailID OS-only Buffer | 689.30 ns | 1.45 Mops/s |
+| RailID TPM string | 4.62 ms | 216.49 ops/s |
+| RailID OS-only encoded batch | 8.87 ns | 112.70 Mops/s |
+| RailID OS-only encoded batch async | 13.00 ns | 76.95 Mops/s |
 
 The single-ID Buffer call allocates a Node Buffer per call and is therefore
 slower than the string path; use the batch APIs for throughput.
 
 The v1 fast path and the core-isolation measurement method are documented in
 [`results/20261130-windows-amd64-v1-optimized.md`](results/20261130-windows-amd64-v1-optimized.md).
-The final Node run after the encoder and clock work is
-[`results/20261130-windows-amd64-node-final.md`](results/20261130-windows-amd64-node-final.md).
+The v3.0.0 Node run after the C ABI and clock fixes is
+[`results/20261130-windows-amd64-node-v3.md`](results/20261130-windows-amd64-node-v3.md).
 
 ## Multi-thread results
 

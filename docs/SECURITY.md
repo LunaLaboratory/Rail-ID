@@ -49,9 +49,15 @@ construct any well-formed value.
 
 The timestamp is the upper 42 bits at 100 ms resolution. It is derived from the
 system clock, which can be wrong, adjusted, or rolled back. It is not a trusted
-timestamp and must not be used as one. The default path caches the current tick
-for at most 100 ms and never moves backwards within a thread; this is within the
-format's resolution.
+timestamp and must not be used as one. The default path refreshes the cached
+tick at most every 100 ms (Windows `GetTickCount64`, Linux
+`CLOCK_MONOTONIC_COARSE`, macOS `mach_continuous_time`, or a platform
+`Instant`). A backward wall-clock step does not move the emitted timestamp
+backwards: the previous tick is kept as a floor until the wall clock catches
+up, so the value can be ahead of the wall clock during a rollback. Linux
+`CLOCK_MONOTONIC_COARSE` excludes suspend time, so a resumed process can reuse
+a pre-suspend tick for up to 100 ms of monotonic time. These bounds are within
+the format's 100 ms resolution.
 
 ## Non-goals
 
@@ -172,9 +178,23 @@ in a directory that untrusted users cannot write, or call
 addon. In a test with Node as the host, app-directory copies of these DLLs were
 not loaded.
 
+### C ABI
+
+`railid-capi` writes into caller-owned buffers and returns status codes. A
+one-ID buffer needs 32 bytes and a batch needs `count * 32`; requests above
+`isize::MAX` are rejected before a slice is created, and short buffers are
+rejected before writing. A non-zero-count call with a NULL output pointer is an
+error; a zero-count call is a no-op and accepts NULL. After a runtime error,
+bytes already written are partial and must be discarded. Check
+`railid_abi_version()` (or `RAILID_ABI_VERSION`) against the header at load
+time. Linux/macOS builds set a versioned SONAME/install name. `catch_unwind`
+converts unwinding panics to `RAILID_ERROR_PANIC`; abort, non-unwinding
+panics, OOM, and `panic=abort` builds can terminate the process instead. The
+TPM profile remains fail-closed.
+
 ### Supply chain
 
-`cargo audit` runs in CI over all three lockfiles, GitHub Actions are pinned by
+`cargo audit` runs in CI over all four lockfiles, GitHub Actions are pinned by
 commit SHA, and npm publication uses provenance through Trusted Publishing when
 configured. Manual publication with an OTP remains supported.
 

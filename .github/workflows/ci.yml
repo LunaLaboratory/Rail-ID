@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest, macos-latest]
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -30,6 +30,10 @@ jobs:
       - name: Format
         run: cargo fmt --check
 
+      - name: Version consistency
+        if: runner.os == 'Linux'
+        run: bash scripts/check-versions.sh
+
       - name: Test (core)
         run: cargo test
 
@@ -44,6 +48,10 @@ jobs:
         if: runner.os == 'Windows'
         run: cargo test --manifest-path railid-tpm/Cargo.toml --features windows
 
+      - name: Fork regression
+        if: runner.os == 'Linux'
+        run: cargo test --test fork -- --ignored
+
       - name: Clippy
         run: cargo clippy --all-targets --features tpm -- -D warnings
 
@@ -51,6 +59,98 @@ jobs:
         env:
           RUSTDOCFLAGS: "-D warnings"
         run: cargo doc --no-deps --features tpm
+
+  capi:
+    name: C ABI (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: "1.85"
+          components: rustfmt, clippy
+
+      - name: Install TSS development files (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y pkg-config libtss2-dev
+
+      - name: Format (C ABI)
+        run: cargo fmt --check --manifest-path railid-capi/Cargo.toml
+
+      - name: Test (C ABI)
+        run: cargo test --manifest-path railid-capi/Cargo.toml
+
+      - name: Test (C ABI, TPM feature)
+        run: cargo test --manifest-path railid-capi/Cargo.toml --features tpm
+
+      - name: Clippy (C ABI)
+        run: cargo clippy --manifest-path railid-capi/Cargo.toml --all-targets --features tpm -- -D warnings
+
+      - name: Build release (C ABI)
+        run: cargo build --manifest-path railid-capi/Cargo.toml --release --features tpm
+
+      - name: Check exported symbols (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          library=railid-capi/target/release/librailid.so
+          count=$(nm -D --defined-only "$library" | grep -cE ' T railid_(abi_version|error_message|generate_encoded|generate_many_encoded|generate_os_only_encoded|reset_after_fork|version)$')
+          test "$count" -eq 7
+          readelf -d "$library" | grep -q 'SONAME.*\[librailid.so.3\]'
+          ln -sf librailid.so railid-capi/target/release/librailid.so.3
+          cat > /tmp/railid_smoke.c <<'EOF'
+          #include <stdio.h>
+          #include "railid.h"
+          int main(void) {
+              unsigned char id[RAILID_ENCODED_LEN];
+              if (railid_abi_version() != RAILID_ABI_VERSION) return 1;
+              int32_t status = railid_generate_os_only_encoded(id, sizeof(id));
+              if (status != RAILID_OK) {
+                  fprintf(stderr, "%s\n", railid_error_message(status));
+                  return 2;
+              }
+              fwrite(id, 1, sizeof(id), stdout);
+              fputc('\n', stdout);
+              return 0;
+          }
+          EOF
+          gcc -Irailid-capi /tmp/railid_smoke.c -o /tmp/railid_smoke \
+            -Lrailid-capi/target/release -lrailid \
+            -Wl,-rpath,"$PWD/railid-capi/target/release"
+          output=$(/tmp/railid_smoke)
+          test "${#output}" -eq 32
+
+      - name: Check install name (macOS)
+        if: runner.os == 'macOS'
+        run: otool -D railid-capi/target/release/librailid.dylib | grep -q 'librailid.3.dylib'
+
+  cross-check:
+    name: 32-bit check
+    runs-on: ubuntu-22.04
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: "1.85"
+          targets: i686-unknown-linux-gnu, armv7-unknown-linux-gnueabihf
+
+      - name: Check core (i686)
+        run: cargo check --target i686-unknown-linux-gnu
+
+      - name: Check core (armv7)
+        run: cargo check --target armv7-unknown-linux-gnueabihf
+
+      - name: Check C ABI (i686)
+        run: cargo check --manifest-path railid-capi/Cargo.toml --target i686-unknown-linux-gnu
 
   node-linux-gnu:
     name: node (linux-x64-gnu)
@@ -413,6 +513,15 @@ jobs:
           cargo audit
           cargo audit --file node/Cargo.lock
           cargo audit --file railid-tpm/Cargo.lock
+          cargo audit --file railid-capi/Cargo.lock
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: "24"
+
+      - name: Audit npm runtime dependencies
+        working-directory: node
+        run: npm audit --omit=dev --audit-level=high
 
   # Requires the npm package to trust this repository and workflow through
   # npmjs.com Trusted Publishing (id-token: write). Without that setup, publish
@@ -423,6 +532,8 @@ jobs:
     needs:
       - test
       - security
+      - capi
+      - cross-check
       - node-node-versions
       - node-package
     runs-on: ubuntu-22.04
@@ -430,6 +541,11 @@ jobs:
       contents: read
       id-token: write
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Verify tag and versions
+        run: bash scripts/check-versions.sh --tag
+
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: railid-npm-package

@@ -102,7 +102,11 @@ fn fast_ticks(milliseconds: Option<u64>) -> Result<u64, RailIdError> {
 
     let ticks = ticks_from_system_time(SystemTime::now())?;
     let ticks = FAST_CLOCK.with(|cell| {
-        let previous = cell.get().map_or(0, |clock| clock.ticks);
+        // A forked child must not inherit the parent's cached tick as a floor.
+        let previous = cell
+            .get()
+            .filter(|clock| clock.generation == generation)
+            .map_or(0, |clock| clock.ticks);
         let ticks = ticks.max(previous);
         if let Some(milliseconds) = milliseconds {
             cell.set(Some(FastClock {
@@ -146,9 +150,11 @@ fn monotonic_millis() -> Option<u64> {
         tv_nsec: i64,
     }
 
-    // Linux: CLOCK_MONOTONIC_COARSE has a 1-4 ms resolution, which is well
-    // below the 100 ms clock cache window.
-    const CLOCK_MONOTONIC_COARSE: i32 = 5;
+    // Linux: CLOCK_MONOTONIC_COARSE (6) has a 1-4 ms resolution, which is well
+    // below the 100 ms clock cache window. It excludes suspend time, matching
+    // the previous Instant-based clock; a resumed process may therefore reuse a
+    // pre-suspend tick for up to 100 ms of monotonic time.
+    const CLOCK_MONOTONIC_COARSE: i32 = 6;
 
     extern "C" {
         fn clock_gettime(clock_id: i32, time: *mut Timespec) -> i32;
@@ -163,6 +169,9 @@ fn monotonic_millis() -> Option<u64> {
     }
     // SAFETY: a zero return means `clock_gettime` initialized the struct.
     let time = unsafe { time.assume_init() };
+    if !(0..1_000_000_000).contains(&time.tv_nsec) {
+        return None;
+    }
     Some(
         (time.tv_sec as u64)
             .wrapping_mul(1000)
@@ -266,5 +275,19 @@ mod tests {
         if let (Some(first), Some(second)) = (monotonic_millis(), monotonic_millis()) {
             assert!(second >= first);
         }
+    }
+
+    #[cfg(all(target_os = "linux", target_pointer_width = "64"))]
+    #[test]
+    fn linux_coarse_clock_is_uptime_not_wall_time() {
+        let monotonic = monotonic_millis().expect("monotonic clock");
+        let wall = SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("wall clock")
+            .as_millis() as u64;
+        assert!(
+            wall.saturating_sub(monotonic) > 1_000_000_000,
+            "clock resembles wall time: wall={wall} monotonic={monotonic}"
+        );
     }
 }

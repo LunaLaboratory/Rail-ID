@@ -1,6 +1,6 @@
 [package]
 name = "railid-capi"
-version = "2.1.0"
+version = "3.0.0"
 edition = "2021"
 rust-version = "1.85"
 authors = ["Nekomakura"]
@@ -24,3 +24,6 @@ railid = { path = "..", default-features = false }
 lto = "fat"
 codegen-units = 1
 strip = "symbols"
+# Keep the documented catch_unwind behavior. An embedder that forces
+# panic=abort gets a process abort instead of RAILID_ERROR_PANIC.
+panic = "unwind"

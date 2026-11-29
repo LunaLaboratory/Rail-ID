@@ -146,8 +146,11 @@ cargo build --manifest-path railid-capi/Cargo.toml --release --features tpm
 The shared library is `railid-capi/target/release/railid.dll` on Windows,
 `librailid.so` on Linux, or `librailid.dylib` on macOS. Include
 [`railid-capi/railid.h`](../railid-capi/railid.h) and link with `-lrailid`.
-The TPM profile is fail-closed; use `railid_generate_os_only_encoded` or build
-with `--features tpm`.
+Check `railid_abi_version()` (`RAILID_ABI_VERSION`, currently `3`) at load time.
+Linux sets `SONAME=librailid.so.3` and macOS sets
+`install_name=@rpath/librailid.3.dylib`; package the unversioned Cargo output
+under the versioned name with a symlink. The TPM profile is fail-closed; use
+`railid_generate_os_only_encoded` or build with `--features tpm`.
 
 ## Related Rust crate
 

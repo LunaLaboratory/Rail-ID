@@ -14,6 +14,9 @@ extern "C" {
 #define RAILID_PROFILE_TPM_HYBRID 0u
 #define RAILID_PROFILE_OS_ONLY 1u
 
+/* C ABI revision, independent of the crate version. */
+#define RAILID_ABI_VERSION 3u
+
 #define RAILID_OK 0
 #define RAILID_ERROR_NULL_POINTER (-1)
 #define RAILID_ERROR_BUFFER_TOO_SMALL (-2)
@@ -38,7 +41,13 @@ int32_t railid_generate_os_only_encoded(uint8_t *out, size_t len);
 /*
  * Generate `count` IDs into one contiguous block (`count * 32` bytes, no
  * separators). `profile` is RAILID_PROFILE_TPM_HYBRID or
- * RAILID_PROFILE_OS_ONLY.
+ * RAILID_PROFILE_OS_ONLY. `count * 32` must not exceed `isize::MAX`;
+ * larger requests return RAILID_ERROR_CAPACITY_OVERFLOW. With `count == 0`
+ * the function is a no-op and accepts a NULL output pointer.
+ *
+ * On a non-OK return, any bytes already written to `out` are partial and must
+ * not be used. Panics are caught only when the library is built with
+ * unwinding; abort/non-unwinding/OOM failures are not caught.
  */
 int32_t railid_generate_many_encoded(uint32_t profile, size_t count,
                                      uint8_t *out, size_t len);
@@ -49,6 +58,9 @@ void railid_reset_after_fork(void);
 /* Static NUL-terminated strings; do not free. */
 const char *railid_version(void);
 const char *railid_error_message(int32_t code);
+
+/* C ABI revision (RAILID_ABI_VERSION). */
+uint32_t railid_abi_version(void);
 
 #ifdef __cplusplus
 }

@@ -49,6 +49,10 @@ pub const RAILID_PROFILE_TPM_HYBRID: u32 = 0;
 /// Explicitly degraded OS-only profile selector.
 pub const RAILID_PROFILE_OS_ONLY: u32 = 1;
 
+/// C ABI revision. This is independent of the crate version and only changes
+/// when an exported signature or the status-code contract changes.
+pub const RAILID_ABI_VERSION: u32 = 3;
+
 fn error_code(error: RailIdError) -> i32 {
     match error {
         RailIdError::TimestampOutOfRange => RAILID_ERROR_TIMESTAMP_OUT_OF_RANGE,
@@ -126,17 +130,20 @@ pub unsafe extern "C" fn railid_generate_many_encoded(
     out: *mut u8,
     len: usize,
 ) -> i32 {
-    if out.is_null() {
-        return RAILID_ERROR_NULL_POINTER;
-    }
     let profile = match profile {
         RAILID_PROFILE_TPM_HYBRID => Profile::TpmHybrid,
         RAILID_PROFILE_OS_ONLY => Profile::OsOnlyDegraded,
         _ => return RAILID_ERROR_INVALID_PROFILE,
     };
+    if count == 0 {
+        return RAILID_OK;
+    }
+    if out.is_null() {
+        return RAILID_ERROR_NULL_POINTER;
+    }
     let expected = match count.checked_mul(ENCODED_LEN) {
-        Some(expected) => expected,
-        None => return RAILID_ERROR_CAPACITY_OVERFLOW,
+        Some(expected) if expected <= isize::MAX as usize => expected,
+        _ => return RAILID_ERROR_CAPACITY_OVERFLOW,
     };
     if len < expected {
         return RAILID_ERROR_BUFFER_TOO_SMALL;
@@ -169,6 +176,12 @@ pub extern "C" fn railid_reset_after_fork() {
 pub extern "C" fn railid_version() -> *const c_char {
     const VERSION: &[u8] = concat!(env!("CARGO_PKG_VERSION"), "\0").as_bytes();
     VERSION.as_ptr().cast()
+}
+
+/// Return the C ABI revision (`RAILID_ABI_VERSION`).
+#[no_mangle]
+pub extern "C" fn railid_abi_version() -> u32 {
+    RAILID_ABI_VERSION
 }
 
 /// Return a static, human-readable message for a status code (NUL-terminated).
@@ -263,6 +276,35 @@ mod tests {
             unsafe { railid_generate_many_encoded(7, 1, output.as_mut_ptr(), output.len()) },
             RAILID_ERROR_INVALID_PROFILE
         );
+    }
+
+    #[test]
+    fn batch_above_isize_max_is_rejected() {
+        let count = (isize::MAX as usize / ENCODED_LEN) + 1;
+        let mut output = [0u8; ENCODED_LEN];
+        let code = unsafe {
+            railid_generate_many_encoded(
+                RAILID_PROFILE_OS_ONLY,
+                count,
+                output.as_mut_ptr(),
+                isize::MAX as usize,
+            )
+        };
+        assert_eq!(code, RAILID_ERROR_CAPACITY_OVERFLOW);
+    }
+
+    #[test]
+    fn zero_count_accepts_a_null_buffer() {
+        let code = unsafe {
+            railid_generate_many_encoded(RAILID_PROFILE_OS_ONLY, 0, std::ptr::null_mut(), 0)
+        };
+        assert_eq!(code, RAILID_OK);
+    }
+
+    #[test]
+    fn abi_version_is_three() {
+        assert_eq!(railid_abi_version(), 3);
+        assert_eq!(RAILID_ABI_VERSION, 3);
     }
 
     #[test]

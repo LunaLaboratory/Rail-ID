@@ -1,8 +1,9 @@
 //! Small command-line helper for RailID.
 
 use std::env;
-use std::fs::File;
+use std::fs::OpenOptions;
 use std::io::{self, BufWriter, Write};
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use railid::v2::{Format, Tick, TimeSelection, TimeSpec};
@@ -49,6 +50,50 @@ fn main() -> ExitCode {
 
 fn write_error(error: std::io::Error) -> String {
     format!("write failed: {error}")
+}
+
+struct TempOutput {
+    temp: PathBuf,
+    target: PathBuf,
+    committed: bool,
+}
+
+impl TempOutput {
+    fn create(target: &Path) -> Result<(Self, std::fs::File), String> {
+        let name = target
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or("railid");
+        let temp = target.with_file_name(format!(".{name}.{}.tmp", std::process::id()));
+        let file = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&temp)
+            .map_err(|error| format!("cannot create {}: {error}", temp.display()))?;
+        Ok((
+            Self {
+                temp,
+                target: target.to_owned(),
+                committed: false,
+            },
+            file,
+        ))
+    }
+
+    fn commit(mut self) -> Result<(), String> {
+        std::fs::rename(&self.temp, &self.target)
+            .map_err(|error| format!("cannot replace {}: {error}", self.target.display()))?;
+        self.committed = true;
+        Ok(())
+    }
+}
+
+impl Drop for TempOutput {
+    fn drop(&mut self) {
+        if !self.committed {
+            let _ = std::fs::remove_file(&self.temp);
+        }
+    }
 }
 
 struct V2Options {
@@ -126,33 +171,42 @@ fn run(args: &[String]) -> Result<(), String> {
                 Profile::TpmHybrid
             };
 
+            let mut temp_output = None;
             let mut writer: Box<dyn Write> = match output {
-                Some(path) => Box::new(
-                    File::create(path).map_err(|error| format!("cannot create {path}: {error}"))?,
-                ),
+                Some(path) => {
+                    let (temp, file) = TempOutput::create(Path::new(path))?;
+                    temp_output = Some(temp);
+                    Box::new(file)
+                }
                 None => Box::new(io::stdout()),
             };
-            let mut writer = BufWriter::new(&mut writer);
 
             // Bound peak memory for large counts and use the parallel batch
             // path for each chunk.
             const CHUNK_IDS: usize = 1_000_000;
-            let mut remaining = count;
-            while remaining > 0 {
-                let chunk = remaining.min(CHUNK_IDS);
-                let batch = generate_many_encoded_batch(chunk, profile)
-                    .map_err(|error| format!("generation failed: {error}"))?;
-                if raw {
-                    writer.write_all(batch.as_bytes()).map_err(write_error)?;
-                } else {
-                    for id in batch.iter() {
-                        writer.write_all(id.as_bytes()).map_err(write_error)?;
-                        writer.write_all(b"\n").map_err(write_error)?;
+            {
+                let mut writer = BufWriter::new(&mut writer);
+                let mut remaining = count;
+                while remaining > 0 {
+                    let chunk = remaining.min(CHUNK_IDS);
+                    let batch = generate_many_encoded_batch(chunk, profile)
+                        .map_err(|error| format!("generation failed: {error}"))?;
+                    if raw {
+                        writer.write_all(batch.as_bytes()).map_err(write_error)?;
+                    } else {
+                        for id in batch.iter() {
+                            writer.write_all(id.as_bytes()).map_err(write_error)?;
+                            writer.write_all(b"\n").map_err(write_error)?;
+                        }
                     }
+                    remaining -= chunk;
                 }
-                remaining -= chunk;
+                writer.flush().map_err(write_error)?;
             }
-            writer.flush().map_err(write_error)?;
+            drop(writer);
+            if let Some(temp) = temp_output {
+                temp.commit()?;
+            }
             Ok(())
         }
         Some("decode") => {

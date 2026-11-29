@@ -1,12 +1,12 @@
 # railid
 
-Rust implementation of RailID (crate `2.1.0`). This repository is MIT-licensed.
+Rust implementation of RailID (crate `3.0.0`). This repository is MIT-licensed.
 
 - **v1** ([`docs/SPEC-v1.md`](docs/SPEC-v1.md), specification `1.0.0-draft`): a
   192-bit, timestamp-first, URL-safe identifier with cryptographically secure
   randomness.
 - **v2** ([`docs/SPEC-v2.md`](docs/SPEC-v2.md)): a separate format generation
-  with 16–1024-bit values and an optional timestamp. The v1 API and wire format
+  with 16 E024-bit values and an optional timestamp. The v1 API and wire format
   are unchanged.
 
 The v1 layout is:
@@ -327,10 +327,10 @@ Node harness and result files are in [`node/bench/`](node/bench/README.md).
 The numbers are machine-dependent. Rust is the primary optimization target.
 
 On the reference Ryzen 5 8500G (bench profile with fat LTO), the native
-benchmark measures 6.60 ns per OS-only `RailId`, 11.96 ns including encoding,
-6.93 ns/ID for `generate_many_encoded_batch`, and 3.05 ns/ID for
+benchmark measures 7.98 ns per OS-only `RailId`, 12.38 ns including encoding,
+7.28 ns/ID for `generate_many_encoded_batch`, and 3.54 ns/ID for
 `generate_many_encoded_into` at 1M IDs. See
-[`benches/results/20261130-windows-amd64-native.md`](benches/results/20261130-windows-amd64-native.md).
+[`benches/results/20261130-windows-amd64-native-v3.md`](benches/results/20261130-windows-amd64-native-v3.md).
 
 SSSE3 encoding was evaluated for v1. For 32-byte IDs the target-feature call
 and XMM save/restore cost more than the scalar pair-table encoder (30-35 ns vs
@@ -339,7 +339,7 @@ remains the default. The single-ID tick cache uses `GetTickCount64` on Windows,
 `CLOCK_MONOTONIC_COARSE` on 64-bit Linux, and `mach_continuous_time` on macOS;
 other platforms keep the `Instant`-based clock. A WSL2 Linux run and its
 getrandom caveats are in
-[`benches/results/20261130-linux-x86_64-wsl.md`](benches/results/20261130-linux-x86_64-wsl.md);
+[`benches/results/20261130-linux-x86_64-wsl-v3.md`](benches/results/20261130-linux-x86_64-wsl-v3.md);
 macOS is compile-checked for `aarch64-apple-darwin`.
 
 ## TPM requirements
@@ -388,7 +388,10 @@ railid inspect <id>
 `--degraded` prints a warning to stderr and uses OS randomness only. The
 `generate-many` command uses the parallel encoded batch path in chunks of one
 million IDs: one ID per line by default, `--raw` writes 32-byte records without
-separators, and `--output PATH` writes to a file instead of stdout. The default
+separators, and `--output PATH` writes to a file instead of stdout. File output
+is written to a temporary file in the same directory and renamed on success, so
+generation/write failures leave the existing target untouched; an existing
+target is replaced and a symlink is replaced rather than followed. The default
 binary has no TPM feature, so `generate` (without `--degraded`) returns
 `TpmUnavailable`; build with `--features tpm` or install with
 `cargo install railid --features tpm` for the standard profile.
@@ -449,9 +452,14 @@ cargo build --manifest-path railid-capi/Cargo.toml --release --features tpm
 
 The functions write into caller-owned buffers and return status codes:
 `railid_generate_encoded`, `railid_generate_os_only_encoded`,
-`railid_generate_many_encoded`, `railid_reset_after_fork`, `railid_version`, and
-`railid_error_message`. The TPM profile never falls back to OS-only randomness.
-Generated buffers contain 32 ASCII bytes without a terminator.
+`railid_generate_many_encoded`, `railid_reset_after_fork`, `railid_version`,
+`railid_error_message`, and `railid_abi_version`. A batch needs
+`count * 32` bytes (`count == 0` accepts `NULL`); requests above `isize::MAX`
+and short buffers are rejected before writing. The TPM profile never falls back
+to OS-only randomness. Check `railid_abi_version()` (`RAILID_ABI_VERSION`,
+currently `3`) at load time. Linux/macOS builds set versioned
+SONAME/install-name values. Generated buffers contain 32 ASCII bytes without a
+terminator; on a non-OK return, bytes already written are partial.
 
 ## Testing
 

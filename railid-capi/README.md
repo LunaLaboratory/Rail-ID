@@ -48,17 +48,34 @@ int main(void) {
 
 - `len` is the writable size of `out`. One ID needs 32 bytes; a batch needs
   `count * 32` bytes. Short buffers return
-  `RAILID_ERROR_BUFFER_TOO_SMALL` before writing.
+  `RAILID_ERROR_BUFFER_TOO_SMALL` before writing, and `count * 32` above
+  `isize::MAX` returns `RAILID_ERROR_CAPACITY_OVERFLOW`. A zero-count batch is
+  a no-op and accepts `NULL`.
 - Batch output is one contiguous block with no separators or terminators.
+  On a non-OK return, bytes already written are partial and must not be used.
 - Generated buffers contain ASCII Base64URL, not NUL-terminated strings. Copy
   into a larger buffer if you need a C string.
 - `railid_version` and `railid_error_message` return static strings; do not free
   them.
+- `railid_abi_version()` returns `RAILID_ABI_VERSION` (currently `3`). Check it
+  at load time; the crate version is informational and may change without an
+  ABI change.
+- Panics are converted to `RAILID_ERROR_PANIC` only for unwinding builds.
+  Abort/non-unwinding/OOM failures are not caught; the process may terminate.
 - The functions are thread-safe. Each thread keeps its own clock and OS byte
   pool.
 - After `fork()`, call `railid_reset_after_fork()` in the child if the platform
   does not run atfork handlers.
 
+## Library names and ABI version
+
+The Linux build sets `SONAME=librailid.so.3` and the macOS build sets
+`install_name=@rpath/librailid.3.dylib`. Cargo still writes the unversioned
+file (`librailid.so` / `librailid.dylib`); package it under the versioned name
+and provide the usual symlink.
+
 ## Version
 
-The C ABI follows the crate version (`2.1.0`). Status codes are stable.
+The C ABI follows `RAILID_ABI_VERSION` (`3`). Status codes are stable within
+that revision. The crate/package version (`3.0.0`) is available through
+`railid_version()`.
