@@ -23,5 +23,11 @@ path = "fuzz_targets/decode_v2.rs"
 test = false
 doc = false
 
+[[bin]]
+name = "decode_v4"
+path = "fuzz_targets/decode_v4.rs"
+test = false
+doc = false
+
 [workspace]
 members = ["."]
