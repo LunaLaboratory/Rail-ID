@@ -2,6 +2,9 @@
 
 Native N-API bindings for [RailID](https://crates.io/crates/railid).
 
+> Maintenance status: this binding remains supported, but Rust is the primary
+> optimization target. For throughput, prefer the batch APIs over per-ID calls.
+
 ```bash
 npm install @neko-makura/railid
 ```

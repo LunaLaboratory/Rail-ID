@@ -93,9 +93,22 @@ The integration tests cover:
 
 ## Benchmarks
 
-Benchmarks are not pass/fail tests. The Node harness and results are in
-[`../node/bench/`](../node/bench/); README figures are historical development
-measurements and should be re-run on the target hardware.
+Benchmarks are not pass/fail tests. The primary harness is the dependency-free
+native benchmark in [`../benches/native.rs`](../benches/native.rs):
+
+```bash
+cargo bench --bench native
+cargo bench --bench native -- --quick
+cargo bench --bench native --features tpm -- --tpm
+```
+
+It reports single-ID generation, encoding, batch generation, and thread
+scaling. Results from the reference host are in
+[`../benches/results/`](../benches/results/). The Node harness and results are
+in [`../node/bench/`](../node/bench/); the Node binding is maintained for
+compatibility, not as the primary performance target. README figures are
+historical development measurements and should be re-run on the target
+hardware.
 
 ## Known gaps
 

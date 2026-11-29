@@ -319,9 +319,16 @@ The OS buffer is intentionally bounded: 8 KiB per worker, so twelve workers use
 about 96 KiB of transient buffer memory. It is not an ID pool and is not
 retained between calls.
 
-Benchmark figures are from the development workspace. The Node harness and
-result files are in [`node/bench/`](node/bench/), and the numbers are
-machine-dependent.
+Benchmark figures are from the development workspace. The native benchmark is
+[`benches/native.rs`](benches/native.rs) (`cargo bench --bench native`); the
+Node harness and result files are in [`node/bench/`](node/bench/README.md).
+The numbers are machine-dependent. Rust is the primary optimization target.
+
+On the reference Ryzen 5 8500G, the native benchmark currently measures
+10.38 ns per OS-only `RailId`, 17.52 ns including encoding, 8.26 ns/ID for
+`generate_many_encoded_batch`, and 5.12 ns/ID for
+`generate_many_encoded_into` at 1M IDs. See
+[`benches/results/20261130-windows-amd64-native.md`](benches/results/20261130-windows-amd64-native.md).
 
 ## TPM requirements
 
@@ -384,6 +391,11 @@ Native N-API bindings live in [`node/`](node/README.md). The npm package is
 TPM-less hosts can import `@neko-makura/railid/no-tpm`, where `generate()` uses
 the explicit OS-only profile; the default entry remains fail-closed.
 
+The Node binding is maintained for compatibility. Rust is the primary
+optimization target; new performance work is measured with the native
+benchmark (see below), and Node applications should prefer the batch APIs for
+throughput.
+
 v2 is available through `generateV2({ bits, time, force })`,
 `generateV2Buffer`, `generateV2Many(format, count)`,
 `generateV2ManyEncoded(format, count)`, `decodeV2(input, format)`, and
@@ -402,7 +414,14 @@ Linux armv7 and riscv64 (glibc), Windows x64/arm64 (TPM), and macOS x64/arm64
 and fallback behavior.
 
 The native benchmark against UUIDv4 and NanoID is in
-[`node/bench/`](node/bench/README.md).
+[`node/bench/`](node/bench/README.md). The Rust-only benchmark is in
+[`benches/native.rs`](benches/native.rs):
+
+```bash
+cargo bench --bench native
+cargo bench --bench native -- --quick
+cargo bench --bench native --features tpm -- --tpm
+```
 
 ## Testing
 

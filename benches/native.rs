@@ -1,0 +1,464 @@
+//! Dependency-free native benchmark for the v1 OS-only path.
+//!
+//! ```bash
+//! cargo bench --bench native
+//! cargo bench --bench native -- --quick
+//! cargo bench --bench native --features tpm -- --tpm
+//! ```
+//!
+//! The output is Markdown so it can be redirected to a result file. Absolute
+//! numbers are host-dependent; compare runs on an otherwise idle machine.
+
+use std::hint::black_box;
+use std::sync::Barrier;
+use std::time::Instant;
+
+use railid::{
+    generate, generate_many_encoded_batch, generate_many_encoded_into, generate_os_only, Profile,
+    ENCODED_LEN,
+};
+
+#[derive(Clone, Copy)]
+struct Config {
+    single_iterations: usize,
+    samples: usize,
+    warmups: usize,
+    batch_ids: usize,
+    batch_samples: usize,
+    thread_total: usize,
+    thread_samples: usize,
+    tpm_iterations: usize,
+    include_tpm: bool,
+}
+
+impl Config {
+    const fn full() -> Self {
+        Self {
+            single_iterations: 2_000_000,
+            samples: 7,
+            warmups: 3,
+            batch_ids: 1_000_000,
+            batch_samples: 5,
+            thread_total: 1_000_000,
+            thread_samples: 5,
+            tpm_iterations: 50,
+            include_tpm: false,
+        }
+    }
+
+    const fn quick() -> Self {
+        Self {
+            single_iterations: 200_000,
+            samples: 3,
+            warmups: 2,
+            batch_ids: 200_000,
+            batch_samples: 3,
+            thread_total: 200_000,
+            thread_samples: 3,
+            tpm_iterations: 10,
+            include_tpm: false,
+        }
+    }
+}
+
+struct Row {
+    name: &'static str,
+    output: &'static str,
+    ns_per_id: f64,
+}
+
+struct ThreadRow {
+    workers: usize,
+    ns_per_id: f64,
+}
+
+fn main() {
+    let mut config = Config::full();
+    for argument in std::env::args().skip(1) {
+        match argument.as_str() {
+            "--quick" => config = Config::quick(),
+            "--tpm" => config.include_tpm = true,
+            // Cargo passes its own harness flags to `harness = false` targets.
+            "--bench" | "--test" => {}
+            "-h" | "--help" => {
+                print_help();
+                return;
+            }
+            other => {
+                eprintln!("unknown argument: {other}");
+                eprintln!("try --help");
+                std::process::exit(2);
+            }
+        }
+    }
+
+    if cfg!(debug_assertions) {
+        eprintln!("warning: this is a debug build; run with `cargo bench --bench native`");
+    }
+
+    run(config);
+}
+
+fn print_help() {
+    println!(
+        "native RailID benchmark\n\n\
+         Usage: cargo bench --bench native [--features tpm] -- [OPTIONS]\n\n\
+         Options:\n  \
+         --quick  fewer iterations and samples\n  \
+         --tpm    include the TPM hybrid single-ID row\n  \
+         -h, --help  show this help"
+    );
+}
+
+fn run(config: Config) {
+    println!("# RailID native benchmark");
+    println!();
+    print_environment();
+    println!();
+
+    let single = bench_single(config);
+    let encoded = bench_encoded(config);
+
+    println!("## Single-thread");
+    println!();
+    println!("| Workload | Output | Median/ID | Throughput |");
+    println!("|---|---:|---:|---:|");
+    print_row(&single);
+    print_row(&encoded);
+    println!();
+
+    let (allocate, reuse) = bench_batch(config);
+    println!("## Batch ({} IDs)", format_count(config.batch_ids));
+    println!();
+    println!("| Workload | Output | Median/ID | Throughput |");
+    println!("|---|---:|---:|---:|");
+    print_row(&allocate);
+    print_row(&reuse);
+    println!();
+
+    let threads = bench_threads(config);
+    println!("## Thread scaling (single-ID API, encoded)");
+    println!();
+    println!("| Workers | Median/ID | Throughput | Scaling |");
+    println!("|---:|---:|---:|---:|");
+    let base = threads
+        .iter()
+        .find(|row| row.workers == 1)
+        .map_or(threads[0].ns_per_id, |row| row.ns_per_id);
+    for row in &threads {
+        println!(
+            "| {} | {} | {} | {:.2}x |",
+            row.workers,
+            format_ns(row.ns_per_id),
+            format_rate(row.ns_per_id),
+            base / row.ns_per_id
+        );
+    }
+    println!();
+
+    if config.include_tpm {
+        println!("## TPM hybrid single-thread");
+        println!();
+        match bench_tpm(config) {
+            Some(row) => {
+                println!("| Workload | Output | Median/ID | Throughput |");
+                println!("|---|---:|---:|---:|");
+                print_row(&row);
+                println!();
+            }
+            None => {
+                println!("TPM unavailable; skipped.");
+                println!();
+            }
+        }
+    }
+
+    println!("## Notes");
+    println!();
+    println!("- Single-ID rows call the Rust API directly; they do not include N-API, a JavaScript string allocation, or the Node benchmark's ASCII copy.");
+    println!("- Encoded rows consume every output byte into a checksum so the encoder's stores cannot be eliminated.");
+    println!("- `generate_many_encoded_batch` includes the output allocation; `generate_many_encoded_into` writes into a caller-owned buffer.");
+    println!(
+        "- Thread scaling uses the single-ID API, with one thread-local 8 KiB OS pool per worker."
+    );
+    println!("- Absolute values are host-dependent. Run on an idle machine and pin the process when comparing.");
+}
+
+fn print_environment() {
+    let cpus = std::thread::available_parallelism()
+        .map(|value| value.get())
+        .unwrap_or(1);
+    println!("## Environment");
+    println!();
+    println!("| Item | Value |");
+    println!("|---|---|");
+    println!(
+        "| OS | {} {} |",
+        std::env::consts::OS,
+        std::env::consts::ARCH
+    );
+    println!("| CPU | {} |", cpu_model());
+    println!("| Logical CPUs | {cpus} |");
+    println!("| railid | {} |", railid::VERSION);
+    println!(
+        "| Build | {} |",
+        if cfg!(debug_assertions) {
+            "debug"
+        } else {
+            "release"
+        }
+    );
+}
+
+fn cpu_model() -> String {
+    #[cfg(windows)]
+    {
+        std::env::var("PROCESSOR_IDENTIFIER").unwrap_or_else(|_| "unknown".to_owned())
+    }
+    #[cfg(target_os = "linux")]
+    {
+        std::fs::read_to_string("/proc/cpuinfo")
+            .ok()
+            .and_then(|text| {
+                text.lines()
+                    .find(|line| line.starts_with("model name"))
+                    .and_then(|line| line.split_once(':'))
+                    .map(|(_, value)| value.trim().to_owned())
+            })
+            .unwrap_or_else(|| "unknown".to_owned())
+    }
+    #[cfg(not(any(windows, target_os = "linux")))]
+    {
+        "unknown".to_owned()
+    }
+}
+
+fn bench_single(config: Config) -> Row {
+    for _ in 0..config.warmups {
+        black_box(generate_os_only().expect("OS randomness"));
+    }
+
+    let mut samples = Vec::with_capacity(config.samples);
+    for _ in 0..config.samples {
+        let started = Instant::now();
+        for _ in 0..config.single_iterations {
+            black_box(generate_os_only().expect("OS randomness"));
+        }
+        samples.push(started.elapsed().as_nanos() as f64 / config.single_iterations as f64);
+    }
+
+    Row {
+        name: "`generate_os_only`",
+        output: "24-byte ID",
+        ns_per_id: median(&mut samples),
+    }
+}
+
+fn bench_encoded(config: Config) -> Row {
+    let mut output = [0u8; ENCODED_LEN];
+    for _ in 0..config.warmups {
+        let id = generate_os_only().expect("OS randomness");
+        id.encode_into(&mut output);
+        black_box(consume_encoded(&output));
+    }
+
+    let mut samples = Vec::with_capacity(config.samples);
+    for _ in 0..config.samples {
+        let started = Instant::now();
+        for _ in 0..config.single_iterations {
+            let id = generate_os_only().expect("OS randomness");
+            id.encode_into(&mut output);
+            black_box(consume_encoded(&output));
+        }
+        samples.push(started.elapsed().as_nanos() as f64 / config.single_iterations as f64);
+    }
+
+    Row {
+        name: "`generate_os_only` + `encode_into`",
+        output: "32-byte string",
+        ns_per_id: median(&mut samples),
+    }
+}
+
+fn bench_batch(config: Config) -> (Row, Row) {
+    let mut allocate = Vec::with_capacity(config.batch_samples);
+    let mut reuse = Vec::with_capacity(config.batch_samples);
+    let mut buffer = vec![0u8; config.batch_ids * ENCODED_LEN];
+
+    for _ in 0..config.batch_samples {
+        let started = Instant::now();
+        let batch =
+            generate_many_encoded_batch(config.batch_ids, Profile::OsOnlyDegraded).expect("batch");
+        let elapsed = started.elapsed().as_nanos() as f64 / config.batch_ids as f64;
+        black_box(batch.as_bytes());
+        allocate.push(elapsed);
+
+        let started = Instant::now();
+        generate_many_encoded_into(config.batch_ids, Profile::OsOnlyDegraded, &mut buffer)
+            .expect("batch into");
+        let elapsed = started.elapsed().as_nanos() as f64 / config.batch_ids as f64;
+        black_box(buffer.as_slice());
+        reuse.push(elapsed);
+    }
+
+    (
+        Row {
+            name: "`generate_many_encoded_batch`",
+            output: "32-byte slice",
+            ns_per_id: median(&mut allocate),
+        },
+        Row {
+            name: "`generate_many_encoded_into`",
+            output: "32-byte slice",
+            ns_per_id: median(&mut reuse),
+        },
+    )
+}
+
+fn bench_threads(config: Config) -> Vec<ThreadRow> {
+    let cpus = std::thread::available_parallelism()
+        .map(|value| value.get())
+        .unwrap_or(1);
+    let mut counts = vec![1usize, 2, 4, 8, cpus];
+    counts.retain(|workers| *workers <= cpus);
+    counts.sort_unstable();
+    counts.dedup();
+
+    counts
+        .into_iter()
+        .map(|workers| {
+            let per_worker = (config.thread_total / workers).max(1);
+            let mut samples = Vec::with_capacity(config.thread_samples);
+            for _ in 0..config.thread_samples {
+                samples.push(bench_thread_sample(workers, per_worker));
+            }
+            ThreadRow {
+                workers,
+                ns_per_id: median(&mut samples),
+            }
+        })
+        .collect()
+}
+
+fn bench_thread_sample(workers: usize, per_worker: usize) -> f64 {
+    let start = Barrier::new(workers + 1);
+    let go = Barrier::new(workers + 1);
+
+    let elapsed = std::thread::scope(|scope| {
+        let mut handles = Vec::with_capacity(workers);
+        for _ in 0..workers {
+            let start = &start;
+            let go = &go;
+            handles.push(scope.spawn(move || {
+                // Initialize this thread's clock and OS byte pool outside the
+                // measured window.
+                for _ in 0..1024 {
+                    black_box(generate_os_only().expect("OS randomness"));
+                }
+
+                start.wait();
+                go.wait();
+
+                let mut sink = 0u8;
+                let mut output = [0u8; ENCODED_LEN];
+                for _ in 0..per_worker {
+                    let id = generate_os_only().expect("OS randomness");
+                    id.encode_into(&mut output);
+                    sink ^= consume_encoded(&output);
+                }
+                sink
+            }));
+        }
+
+        start.wait();
+        let started = Instant::now();
+        go.wait();
+        for handle in handles {
+            black_box(handle.join().expect("worker"));
+        }
+        started.elapsed()
+    });
+
+    elapsed.as_nanos() as f64 / (workers * per_worker) as f64
+}
+
+fn bench_tpm(config: Config) -> Option<Row> {
+    match generate() {
+        Ok(id) => {
+            black_box(id);
+        }
+        Err(error) => {
+            println!("TPM error: {error}");
+            return None;
+        }
+    }
+
+    let mut samples = Vec::with_capacity(config.samples.min(3));
+    for _ in 0..config.samples.min(3) {
+        let started = Instant::now();
+        for _ in 0..config.tpm_iterations {
+            black_box(generate().expect("TPM randomness"));
+        }
+        samples.push(started.elapsed().as_nanos() as f64 / config.tpm_iterations as f64);
+    }
+
+    Some(Row {
+        name: "`generate` (TPM hybrid)",
+        output: "24-byte ID",
+        ns_per_id: median(&mut samples),
+    })
+}
+
+fn median(samples: &mut [f64]) -> f64 {
+    samples.sort_by(|left, right| left.partial_cmp(right).expect("no NaN samples"));
+    samples[samples.len() / 2]
+}
+
+/// Consume every encoded byte so the encoder's stores cannot be eliminated.
+#[inline(always)]
+fn consume_encoded(output: &[u8; ENCODED_LEN]) -> u8 {
+    output.iter().fold(0u8, |checksum, byte| checksum ^ byte)
+}
+
+fn print_row(row: &Row) {
+    println!(
+        "| {} | {} | {} | {} |",
+        row.name,
+        row.output,
+        format_ns(row.ns_per_id),
+        format_rate(row.ns_per_id)
+    );
+}
+
+fn format_ns(nanoseconds: f64) -> String {
+    if nanoseconds >= 1e6 {
+        format!("{:.2} ms", nanoseconds / 1e6)
+    } else if nanoseconds >= 1e3 {
+        format!("{:.2} us", nanoseconds / 1e3)
+    } else {
+        format!("{nanoseconds:.2} ns")
+    }
+}
+
+fn format_rate(nanoseconds: f64) -> String {
+    let operations = 1e9 / nanoseconds;
+    if operations >= 1e6 {
+        format!("{:.2} Mops/s", operations / 1e6)
+    } else if operations >= 1e3 {
+        format!("{:.2} kops/s", operations / 1e3)
+    } else {
+        format!("{operations:.2} ops/s")
+    }
+}
+
+fn format_count(count: usize) -> String {
+    let digits = count.to_string();
+    let mut output = String::with_capacity(digits.len() + digits.len() / 3);
+    for (index, digit) in digits.chars().enumerate() {
+        if index > 0 && (digits.len() - index) % 3 == 0 {
+            output.push(',');
+        }
+        output.push(digit);
+    }
+    output
+}

@@ -1,5 +1,10 @@
 # Node native benchmark
 
+> Rust is the primary optimization target. The Node binding is maintained for
+> compatibility, and this harness is retained for cross-runtime comparisons.
+> For native numbers, use [`../../benches/native.rs`](../../benches/native.rs)
+> (`cargo bench --bench native`).
+
 Compares the native RailID addon with `uuid` v4 and `nanoid` on the same
 Node.js process, and measures multi-thread scaling with `worker_threads`.
 It also covers the v2 variable-length formats (`v2.mjs`).

@@ -22,6 +22,10 @@ path = "src/lib.rs"
 name = "railid"
 path = "src/bin/railid.rs"
 
+[[bench]]
+name = "native"
+harness = false
+
 [features]
 default = []
 # TPM 2.0 hybrid profile. This enables the platform backend in `railid-tpm`.

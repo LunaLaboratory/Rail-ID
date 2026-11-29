@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- bench(native): add `benches/native.rs`, a dependency-free `harness = false`
+  benchmark for single-ID generation, encoding, batch generation, and thread
+  scaling. Reference Ryzen 5 8500G: 10.38 ns per OS-only `RailId`, 17.52 ns
+  including encoding, 8.26 ns/ID for `generate_many_encoded_batch`, and
+  5.12 ns/ID for `generate_many_encoded_into` at 1M IDs.
+- docs: Rust is the primary optimization target. The Node binding remains
+  supported and is maintained for compatibility; Node applications should use
+  the batch APIs for throughput.
 - perf(v1): the Windows single-ID clock uses `GetTickCount64` with a
   thread-local tick cache and a 100 ms wall-clock resync. Component timing:
   clock 49 -> 3-6 ns/op; the full core dropped from 72 to about 42 ns/op on a
