@@ -214,3 +214,15 @@ The security-relevant behavior is covered by:
   `RAILID_REQUIRE_TPM=1`.
 
 See [TESTING.md](TESTING.md) for commands and known gaps.
+
+## v3 security review
+
+The v3 C ABI and release preparation were reviewed adversarially:
+
+- [Initial review](SECURITY-REVIEW-v3.md): BLOCK (C ABI `isize::MAX` UB, version
+  bump, Linux clock id, CI/ABI/npm gaps).
+- [Re-audit](SECURITY-REVIEW-v3-reaudit.md): SHIP WITH FIXES (SONAME mismatch,
+  special-file output replacement).
+- [Final review](SECURITY-REVIEW-v3-final.md) and
+  [addendum](SECURITY-REVIEW-v3-final-addendum.md): SHIP after the output
+  TOCTOU fix. Remaining items are documented residuals, not release blockers.
