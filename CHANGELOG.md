@@ -21,6 +21,11 @@
 - feat(cli): `generate-many` streams contiguous encoded batches in chunks of
   1M IDs and adds `--raw` (32-byte records without separators) and
   `--output PATH`. The string-vector allocation per batch is gone.
+- fix(cli): `--output` writes through a same-directory temporary file and
+  re-checks the target before the rename. A target that changed type, was
+  replaced, or became a FIFO/device during generation is rejected; special
+  files are written directly. Generation/write failures leave the old target
+  untouched.
 - perf(clock): 64-bit Linux uses `CLOCK_MONOTONIC_COARSE` and macOS uses
   `mach_continuous_time` for the same 100 ms tick cache as Windows. Other
   platforms keep the `Instant` clock. The Unix paths are compile-checked for

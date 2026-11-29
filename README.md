@@ -392,8 +392,10 @@ separators, and `--output PATH` writes to a file instead of stdout. Regular
 file output is written to a temporary file in the same directory and renamed on
 success, so generation/write failures leave the existing target untouched; an
 existing target is replaced and a symlink is replaced rather than followed.
-FIFOs and device files are written directly instead of being replaced. The
-default binary has no TPM feature, so `generate` (without `--degraded`) returns
+FIFOs and device files are written directly instead of being replaced. Before
+the rename, the target is re-checked: if it changed type or was replaced during
+generation, the command fails and leaves it untouched. The default binary has
+no TPM feature, so `generate` (without `--degraded`) returns
 `TpmUnavailable`; build with `--features tpm` or install with
 `cargo install railid --features tpm` for the standard profile.
 

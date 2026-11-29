@@ -52,24 +52,47 @@ fn write_error(error: std::io::Error) -> String {
     format!("write failed: {error}")
 }
 
-/// FIFOs, character/block devices, and sockets must be written directly; an
-/// atomic rename would replace them with a regular file.
+/// FIFOs, character/block devices, sockets, and directories must be written
+/// directly or rejected; an atomic rename would replace them with a regular
+/// file.
 fn is_special_file(path: &Path) -> bool {
     let Ok(metadata) = std::fs::symlink_metadata(path) else {
         return false;
     };
     let file_type = metadata.file_type();
-    !file_type.is_file() && !file_type.is_symlink() && !file_type.is_dir()
+    !file_type.is_file() && !file_type.is_symlink()
 }
 
 struct TempOutput {
     temp: PathBuf,
     target: PathBuf,
+    existed: bool,
+    #[cfg_attr(not(unix), allow(dead_code))]
+    original: Option<(u64, u64)>,
     committed: bool,
 }
 
 impl TempOutput {
     fn create(target: &Path) -> Result<(Self, std::fs::File), String> {
+        let existing = std::fs::symlink_metadata(target).ok();
+        let existed = existing.is_some();
+        if let Some(metadata) = &existing {
+            let file_type = metadata.file_type();
+            if !file_type.is_file() && !file_type.is_symlink() {
+                return Err(format!(
+                    "{} is not a regular file or symlink",
+                    target.display()
+                ));
+            }
+        }
+        #[cfg(unix)]
+        let original = existing.as_ref().map(|metadata| {
+            use std::os::unix::fs::MetadataExt;
+            (metadata.dev(), metadata.ino())
+        });
+        #[cfg(not(unix))]
+        let original: Option<(u64, u64)> = None;
+
         let name = target
             .file_name()
             .and_then(|name| name.to_str())
@@ -85,15 +108,16 @@ impl TempOutput {
             ));
             match OpenOptions::new().write(true).create_new(true).open(&temp) {
                 Ok(file) => {
-                    if let Ok(metadata) = std::fs::metadata(target) {
-                        if metadata.is_file() {
-                            let _ = std::fs::set_permissions(&temp, metadata.permissions());
-                        }
+                    if let Some(metadata) = existing.as_ref().filter(|metadata| metadata.is_file())
+                    {
+                        let _ = std::fs::set_permissions(&temp, metadata.permissions());
                     }
                     return Ok((
                         Self {
                             temp,
                             target: target.to_owned(),
+                            existed,
+                            original,
                             committed: false,
                         },
                         file,
@@ -112,6 +136,41 @@ impl TempOutput {
     }
 
     fn commit(mut self) -> Result<(), String> {
+        match std::fs::symlink_metadata(&self.target) {
+            Ok(metadata) => {
+                let file_type = metadata.file_type();
+                if !file_type.is_file() && !file_type.is_symlink() {
+                    return Err(format!(
+                        "refusing to replace {}: it is no longer a regular file",
+                        self.target.display()
+                    ));
+                }
+                if !self.existed {
+                    return Err(format!(
+                        "refusing to replace {}: the target appeared during generation",
+                        self.target.display()
+                    ));
+                }
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::MetadataExt;
+                    if Some((metadata.dev(), metadata.ino())) != self.original {
+                        return Err(format!(
+                            "refusing to replace {}: the target changed during generation",
+                            self.target.display()
+                        ));
+                    }
+                }
+            }
+            Err(_) if self.existed => {
+                return Err(format!(
+                    "refusing to replace {}: the target disappeared during generation",
+                    self.target.display()
+                ));
+            }
+            Err(_) => {}
+        }
+
         std::fs::rename(&self.temp, &self.target)
             .map_err(|error| format!("cannot replace {}: {error}", self.target.display()))?;
         self.committed = true;
@@ -430,4 +489,74 @@ fn hex(bytes: &[u8]) -> String {
         let _ = write!(output, "{byte:02x}");
     }
     output
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    fn scratch_dir(label: &str) -> PathBuf {
+        let unique = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("clock")
+            .as_nanos();
+        std::env::temp_dir().join(format!("railid-{label}-{}-{unique}", std::process::id()))
+    }
+
+    #[test]
+    fn commit_refuses_a_target_that_appeared() {
+        let directory = scratch_dir("appeared");
+        std::fs::create_dir_all(&directory).expect("temp directory");
+        let target = directory.join("out");
+        let (temp, file) = TempOutput::create(&target).expect("temp output");
+        drop(file);
+
+        std::fs::write(&target, b"racer").expect("racer");
+        assert!(temp.commit().is_err());
+        assert_eq!(std::fs::read(&target).expect("target"), b"racer");
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn commit_refuses_a_fifo_replacement() {
+        use std::os::unix::fs::FileTypeExt;
+
+        let directory = scratch_dir("fifo");
+        std::fs::create_dir_all(&directory).expect("temp directory");
+        let target = directory.join("out");
+        let (temp, file) = TempOutput::create(&target).expect("temp output");
+        drop(file);
+
+        let status = std::process::Command::new("mkfifo")
+            .arg(&target)
+            .status()
+            .expect("mkfifo");
+        assert!(status.success());
+        assert!(temp.commit().is_err());
+        assert!(std::fs::symlink_metadata(&target)
+            .expect("fifo metadata")
+            .file_type()
+            .is_fifo());
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn commit_refuses_a_replaced_regular_target() {
+        let directory = scratch_dir("replaced");
+        std::fs::create_dir_all(&directory).expect("temp directory");
+        let target = directory.join("out");
+        std::fs::write(&target, b"old").expect("old target");
+        let (temp, file) = TempOutput::create(&target).expect("temp output");
+        drop(file);
+
+        let other = directory.join("other");
+        std::fs::write(&other, b"new").expect("new file");
+        std::fs::rename(&other, &target).expect("replace target");
+        assert!(temp.commit().is_err());
+        assert_eq!(std::fs::read(&target).expect("target"), b"new");
+        let _ = std::fs::remove_dir_all(&directory);
+    }
 }
