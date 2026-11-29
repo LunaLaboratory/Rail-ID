@@ -44,3 +44,9 @@ windows-sys = { version = "0.61", features = ["Win32_System_SystemInformation"] 
 [package.metadata.docs.rs]
 # Core docs must not require a TPM/TSS installation.
 no-default-features = true
+
+# The native benchmark is compared with the Node addon, which is built with
+# full LTO. Match that code generation so the two reports are comparable.
+[profile.bench]
+lto = "fat"
+codegen-units = 1

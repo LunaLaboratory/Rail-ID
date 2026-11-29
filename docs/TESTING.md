@@ -6,6 +6,7 @@
 |---|---|---|
 | Unit tests | `src/rand.rs`, `src/os_random.rs`, `src/clock.rs`, `src/fork.rs`, `src/tpm.rs` (Windows TBS only), `src/lib.rs`, `src/v2/` | bit reduction, buffer refills, fork invalidation, partial/empty responses, TBS wire format, time conversion, v2 formats and warnings |
 | Integration tests | `tests/conformance.rs`, `tests/v2.rs`, `tests/cli.rs` | v1 and v2 vectors, encode/decode, length/alphabet/padding, timestamp range, ordering, bulk, streaming, batch, warnings, CLI subcommands |
+| C ABI | `railid-capi/src/lib.rs` | buffer validation, status codes, batch layout, static metadata |
 | Doc tests | `src/lib.rs`, `src/v2/mod.rs` | public examples compile/run |
 | Node addon | `node/test.js` | v1/v2 generation, no-tpm entry, format warnings, limits |
 | Hardware checks | `tests/conformance.rs` + manual | real TPM generation and concurrent TPM access |
@@ -20,6 +21,7 @@ tests are opt-in.
 cargo test                                      # core, no TPM dependency
 cargo test --features tpm                       # core + TPM backend
 cargo test --manifest-path railid-tpm/Cargo.toml # backend unit tests (stub by default)
+cargo test --manifest-path railid-capi/Cargo.toml # C ABI tests
 cargo test --test fork -- --ignored             # manual fork regression test
 ```
 
@@ -99,14 +101,20 @@ native benchmark in [`../benches/native.rs`](../benches/native.rs):
 ```bash
 cargo bench --bench native
 cargo bench --bench native -- --quick
+cargo bench --bench native -- --single
 cargo bench --bench native --features tpm -- --tpm
 ```
 
-It reports single-ID generation, encoding, batch generation, and thread
-scaling. Results from the reference host are in
-[`../benches/results/`](../benches/results/). The Node harness and results are
-in [`../node/bench/`](../node/bench/); the Node binding is maintained for
-compatibility, not as the primary performance target. README figures are
+It reports single-ID generation, encoding, the encoder alone, batch generation,
+and thread scaling. The bench profile uses fat LTO to match the Node addon. On
+the reference Ryzen 5 8500G: 6.60 ns per OS-only `RailId`, 11.96 ns including
+encoding, and 3.05 ns/ID for `generate_many_encoded_into` at 1M IDs. Results
+from the reference host are in [`../benches/results/`](../benches/results/).
+The Node harness and results are in [`../node/bench/`](../node/bench/); the
+Node binding is maintained for compatibility, not as the primary performance
+target. A WSL2 Linux run (with the OS CSPRNG caveat) is recorded in
+[`../benches/results/20261130-linux-x86_64-wsl.md`](../benches/results/20261130-linux-x86_64-wsl.md);
+macOS is compile-checked for `aarch64-apple-darwin`. README figures are
 historical development measurements and should be re-run on the target
 hardware.
 

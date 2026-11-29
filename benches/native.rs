@@ -15,7 +15,7 @@ use std::time::Instant;
 
 use railid::{
     generate, generate_many_encoded_batch, generate_many_encoded_into, generate_os_only, Profile,
-    ENCODED_LEN,
+    RailId, BINARY_LEN, ENCODED_LEN,
 };
 
 #[derive(Clone, Copy)]
@@ -29,6 +29,7 @@ struct Config {
     thread_samples: usize,
     tpm_iterations: usize,
     include_tpm: bool,
+    single_only: bool,
 }
 
 impl Config {
@@ -43,6 +44,7 @@ impl Config {
             thread_samples: 5,
             tpm_iterations: 50,
             include_tpm: false,
+            single_only: false,
         }
     }
 
@@ -57,6 +59,7 @@ impl Config {
             thread_samples: 3,
             tpm_iterations: 10,
             include_tpm: false,
+            single_only: false,
         }
     }
 }
@@ -73,11 +76,14 @@ struct ThreadRow {
 }
 
 fn main() {
-    let mut config = Config::full();
+    let mut quick = false;
+    let mut include_tpm = false;
+    let mut single_only = false;
     for argument in std::env::args().skip(1) {
         match argument.as_str() {
-            "--quick" => config = Config::quick(),
-            "--tpm" => config.include_tpm = true,
+            "--quick" => quick = true,
+            "--tpm" => include_tpm = true,
+            "--single" => single_only = true,
             // Cargo passes its own harness flags to `harness = false` targets.
             "--bench" | "--test" => {}
             "-h" | "--help" => {
@@ -92,6 +98,14 @@ fn main() {
         }
     }
 
+    let mut config = if quick {
+        Config::quick()
+    } else {
+        Config::full()
+    };
+    config.include_tpm = include_tpm;
+    config.single_only = single_only;
+
     if cfg!(debug_assertions) {
         eprintln!("warning: this is a debug build; run with `cargo bench --bench native`");
     }
@@ -105,6 +119,7 @@ fn print_help() {
          Usage: cargo bench --bench native [--features tpm] -- [OPTIONS]\n\n\
          Options:\n  \
          --quick  fewer iterations and samples\n  \
+         --single  only the single-thread rows (useful with CPU pinning)\n  \
          --tpm    include the TPM hybrid single-ID row\n  \
          -h, --help  show this help"
     );
@@ -118,6 +133,7 @@ fn run(config: Config) {
 
     let single = bench_single(config);
     let encoded = bench_encoded(config);
+    let encode_only = bench_encode(config);
 
     println!("## Single-thread");
     println!();
@@ -125,7 +141,13 @@ fn run(config: Config) {
     println!("|---|---:|---:|---:|");
     print_row(&single);
     print_row(&encoded);
+    print_row(&encode_only);
     println!();
+
+    if config.single_only {
+        print_notes();
+        return;
+    }
 
     let (allocate, reuse) = bench_batch(config);
     println!("## Batch ({} IDs)", format_count(config.batch_ids));
@@ -173,10 +195,16 @@ fn run(config: Config) {
         }
     }
 
+    print_notes();
+}
+
+fn print_notes() {
     println!("## Notes");
     println!();
     println!("- Single-ID rows call the Rust API directly; they do not include N-API, a JavaScript string allocation, or the Node benchmark's ASCII copy.");
     println!("- Encoded rows consume every output byte into a checksum so the encoder's stores cannot be eliminated.");
+    println!("- The encode-only row includes a 24-byte `from_bytes` copy and the output checksum.");
+    println!("- The bench profile uses fat LTO and one codegen unit, matching the Node addon.");
     println!("- `generate_many_encoded_batch` includes the output allocation; `generate_many_encoded_into` writes into a caller-owned buffer.");
     println!(
         "- Thread scaling uses the single-ID API, with one thread-local 8 KiB OS pool per worker."
@@ -275,6 +303,46 @@ fn bench_encoded(config: Config) -> Row {
 
     Row {
         name: "`generate_os_only` + `encode_into`",
+        output: "32-byte string",
+        ns_per_id: median(&mut samples),
+    }
+}
+
+fn bench_encode(config: Config) -> Row {
+    // Runtime data prevents the compiler from folding the encoder; the
+    // checksum reads every output byte so the stores are live.
+    let inputs: Vec<[u8; BINARY_LEN]> = (0..1024u32)
+        .map(|index| {
+            let mut bytes = [0x5a; BINARY_LEN];
+            bytes[0] = index as u8;
+            bytes
+        })
+        .collect();
+    let mut output = [0u8; ENCODED_LEN];
+    let mut sink = 0u8;
+
+    for _ in 0..config.warmups {
+        for input in &inputs {
+            let id = RailId::from_bytes(*input);
+            id.encode_into(&mut output);
+            sink = sink.wrapping_add(consume_encoded(&output));
+        }
+    }
+
+    let mut samples = Vec::with_capacity(config.samples);
+    for _ in 0..config.samples {
+        let started = Instant::now();
+        for index in 0..config.single_iterations {
+            let id = RailId::from_bytes(inputs[index & 1023]);
+            id.encode_into(&mut output);
+            sink = sink.wrapping_add(consume_encoded(&output));
+        }
+        samples.push(started.elapsed().as_nanos() as f64 / config.single_iterations as f64);
+    }
+    black_box(sink);
+
+    Row {
+        name: "`encode_into` (varied input)",
         output: "32-byte string",
         ns_per_id: median(&mut samples),
     }

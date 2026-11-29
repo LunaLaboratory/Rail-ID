@@ -2,11 +2,27 @@
 
 ## Unreleased
 
-- bench(native): add `benches/native.rs`, a dependency-free `harness = false`
-  benchmark for single-ID generation, encoding, batch generation, and thread
-  scaling. Reference Ryzen 5 8500G: 10.38 ns per OS-only `RailId`, 17.52 ns
-  including encoding, 8.26 ns/ID for `generate_many_encoded_batch`, and
-  5.12 ns/ID for `generate_many_encoded_into` at 1M IDs.
+- feat(capi): add `railid-capi`, a `cdylib` C ABI with a caller-owned buffer
+  API, fixed status codes, static version/error strings, a fork-safe
+  `railid_reset_after_fork`, and a checked-in `railid.h`. The TPM profile
+  remains fail-closed.
+- feat(cli): `generate-many` streams contiguous encoded batches in chunks of
+  1M IDs and adds `--raw` (32-byte records without separators) and
+  `--output PATH`. The string-vector allocation per batch is gone.
+- perf(clock): 64-bit Linux uses `CLOCK_MONOTONIC_COARSE` and macOS uses
+  `mach_continuous_time` for the same 100 ms tick cache as Windows. Other
+  platforms keep the `Instant` clock. The Unix paths are compile-checked for
+  `x86_64-unknown-linux-gnu` and `aarch64-apple-darwin`.
+- perf(v1): SSSE3 Base64URL encoding was implemented and measured. For 32-byte
+  IDs the target-feature call and XMM save/restore cost more than the scalar
+  pair-table encoder (30-35 ns vs about 17.5 ns for generate+encode in the
+  non-LTO harness), so the scalar path remains the default.
+- bench(native): `benches/native.rs` now covers single-ID generation, encoding,
+  the encoder alone, batch generation, and thread scaling. The bench profile
+  uses fat LTO to match the Node addon. Reference Ryzen 5 8500G: 6.60 ns per
+  OS-only `RailId`, 11.96 ns including encoding, 6.93 ns/ID for
+  `generate_many_encoded_batch`, and 3.05 ns/ID for
+  `generate_many_encoded_into` at 1M IDs.
 - docs: Rust is the primary optimization target. The Node binding remains
   supported and is maintained for compatibility; Node applications should use
   the batch APIs for throughput.
@@ -22,9 +38,9 @@
   assemble the timestamp and random fields as three 64-bit stores. The
   `generate_os_only` path calls the fused packer directly instead of the
   profile dispatcher.
-- bench(node): the v1 OS-only single row measures 78.59 ns (down from 109.11 ns)
+- bench(node): the v1 OS-only single row measures 78.19 ns (down from 109.11 ns)
   on the reference Ryzen 5 8500G with one isolated physical core. See
-  `node/bench/results/20261130-windows-amd64-v1-optimized.md`.
+  `node/bench/results/20261130-windows-amd64-node-final.md`.
 - perf(v2): preset batches encode directly into the destination segment and
   reuse the value scratch buffer instead of zeroing it per ID. A/B against the
   2.1.0 path: B32 -7%, B192 -4%, B512 -6% after the direct-encode change;

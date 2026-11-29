@@ -93,6 +93,8 @@ See [`docs/BUILD.md`](docs/BUILD.md) for details.
 | `src/bulk.rs` | Supervisor bulk generation, streaming, encoded batches |
 | `src/v2/` | v2 formats, bit packing, generation, warnings |
 | `src/bin/railid.rs` | CLI |
+| `benches/native.rs` | Dependency-free native benchmark and recorded results |
+| `railid-capi/` | C ABI (`cdylib`), header, and tests |
 | `node/` | N-API addon and npm package |
 | `tests/conformance.rs` | Public-API conformance tests |
 | `tests/v2.rs` | v2 public-API conformance tests |
@@ -324,11 +326,21 @@ Benchmark figures are from the development workspace. The native benchmark is
 Node harness and result files are in [`node/bench/`](node/bench/README.md).
 The numbers are machine-dependent. Rust is the primary optimization target.
 
-On the reference Ryzen 5 8500G, the native benchmark currently measures
-10.38 ns per OS-only `RailId`, 17.52 ns including encoding, 8.26 ns/ID for
-`generate_many_encoded_batch`, and 5.12 ns/ID for
+On the reference Ryzen 5 8500G (bench profile with fat LTO), the native
+benchmark measures 6.60 ns per OS-only `RailId`, 11.96 ns including encoding,
+6.93 ns/ID for `generate_many_encoded_batch`, and 3.05 ns/ID for
 `generate_many_encoded_into` at 1M IDs. See
 [`benches/results/20261130-windows-amd64-native.md`](benches/results/20261130-windows-amd64-native.md).
+
+SSSE3 encoding was evaluated for v1. For 32-byte IDs the target-feature call
+and XMM save/restore cost more than the scalar pair-table encoder (30-35 ns vs
+about 17.5 ns for generate+encode in the non-LTO harness), so the scalar path
+remains the default. The single-ID tick cache uses `GetTickCount64` on Windows,
+`CLOCK_MONOTONIC_COARSE` on 64-bit Linux, and `mach_continuous_time` on macOS;
+other platforms keep the `Instant`-based clock. A WSL2 Linux run and its
+getrandom caveats are in
+[`benches/results/20261130-linux-x86_64-wsl.md`](benches/results/20261130-linux-x86_64-wsl.md);
+macOS is compile-checked for `aarch64-apple-darwin`.
 
 ## TPM requirements
 
@@ -368,16 +380,18 @@ performed.
 
 ```text
 railid generate [--degraded] [--bits N [--time PROFILE] [--time-bits N] [--no-time] [--force]]
-railid generate-many <count> [--degraded]
+railid generate-many <count> [--degraded] [--raw] [--output PATH]
 railid decode <id> [--bits N ...]
 railid inspect <id>
 ```
 
 `--degraded` prints a warning to stderr and uses OS randomness only. The
-`generate-many` command uses the same supervisor / TPM batching paths as
-`generate_many`. The default binary has no TPM feature, so `generate` (without
-`--degraded`) returns `TpmUnavailable`; build with `--features tpm` or install
-with `cargo install railid --features tpm` for the standard profile.
+`generate-many` command uses the parallel encoded batch path in chunks of one
+million IDs: one ID per line by default, `--raw` writes 32-byte records without
+separators, and `--output PATH` writes to a file instead of stdout. The default
+binary has no TPM feature, so `generate` (without `--degraded`) returns
+`TpmUnavailable`; build with `--features tpm` or install with
+`cargo install railid --features tpm` for the standard profile.
 
 `--bits` selects the v2 format. `--time` accepts `1d`, `1h`, `1s`, `100ms`,
 `10ms`, `1ms`, or `0.1ms`; `--time-bits` overrides the conventional width;
@@ -422,6 +436,22 @@ cargo bench --bench native
 cargo bench --bench native -- --quick
 cargo bench --bench native --features tpm -- --tpm
 ```
+
+## C ABI
+
+[`railid-capi/`](railid-capi/README.md) builds a C shared library with a small,
+fail-closed API in [`railid-capi/railid.h`](railid-capi/railid.h):
+
+```bash
+cargo build --manifest-path railid-capi/Cargo.toml --release
+cargo build --manifest-path railid-capi/Cargo.toml --release --features tpm
+```
+
+The functions write into caller-owned buffers and return status codes:
+`railid_generate_encoded`, `railid_generate_os_only_encoded`,
+`railid_generate_many_encoded`, `railid_reset_after_fork`, `railid_version`, and
+`railid_error_message`. The TPM profile never falls back to OS-only randomness.
+Generated buffers contain 32 ASCII bytes without a terminator.
 
 ## Testing
 

@@ -203,7 +203,7 @@ Node.js 22.22.1, `ondemand` governor, 34-40 °C during the 2026-11-29 run.
 
 Reported external host (Windows 11, Intel Core i5-1235U, Node.js 24.18.0):
 
-- [`results/20261129-windows-i5-1235u-report.md`](results/20261129-windows-i5-1235u-report.md) — consolidated report and v2 caveats
+- [`results/20261129-windows-i5-1235u-report.md`](results/20261129-windows-i5-1235u-report.md)  Econsolidated report and v2 caveats
 - [`results/20261129-windows-i5-1235u-native-vs-uuid-nanoid.md`](results/20261129-windows-i5-1235u-native-vs-uuid-nanoid.md)
 - [`results/20261129-windows-i5-1235u-multithread-scaling-summary.md`](results/20261129-windows-i5-1235u-multithread-scaling-summary.md)
 
@@ -215,21 +215,21 @@ multi-thread row (97.99 ns), so treat that single row as load-sensitive.
 
 Latest local results (v2, Windows x64):
 
-- [`results/20261129-windows-amd64-v2-encode-groups.md`](results/20261129-windows-amd64-v2-encode-groups.md) — 2.0.2 encode grouping
-- [`results/20261129-windows-amd64-v2-presets-force.md`](results/20261129-windows-amd64-v2-presets-force.md) — force path
-- [`results/20261129-windows-amd64-v2-presets-t2.md`](results/20261129-windows-amd64-v2-presets-t2.md) — after Tier 2
-- [`results/20261129-windows-amd64-v2-presets-t1.md`](results/20261129-windows-amd64-v2-presets-t1.md) — after Tier 1
+- [`results/20261129-windows-amd64-v2-encode-groups.md`](results/20261129-windows-amd64-v2-encode-groups.md)  E2.0.2 encode grouping
+- [`results/20261129-windows-amd64-v2-presets-force.md`](results/20261129-windows-amd64-v2-presets-force.md)  Eforce path
+- [`results/20261129-windows-amd64-v2-presets-t2.md`](results/20261129-windows-amd64-v2-presets-t2.md)  Eafter Tier 2
+- [`results/20261129-windows-amd64-v2-presets-t1.md`](results/20261129-windows-amd64-v2-presets-t1.md)  Eafter Tier 1
 - [`results/20261128-windows-amd64-v2-presets.md`](results/20261128-windows-amd64-v2-presets.md)
 - [`results/20261128-windows-amd64-multithread-scaling-v2.md`](results/20261128-windows-amd64-multithread-scaling-v2.md)
 - [`results/20261128-windows-amd64-native-vs-uuid-nanoid-after-hardening.md`](results/20261128-windows-amd64-native-vs-uuid-nanoid-after-hardening.md)
 
 Latest v1 results (2026-11-27):
 
-- [`results/20261130-windows-amd64-v1-baseline.md`](results/20261130-windows-amd64-v1-baseline.md) — current v1 baseline before the next optimization round
+- [`results/20261130-windows-amd64-v1-baseline.md`](results/20261130-windows-amd64-v1-baseline.md)  Ecurrent v1 baseline before the next optimization round
 - [`results/20261127-windows-amd64-native-vs-uuid-nanoid-final.md`](results/20261127-windows-amd64-native-vs-uuid-nanoid-final.md)
 - [`results/20261127-windows-amd64-multithread-scaling-final.md`](results/20261127-windows-amd64-multithread-scaling-final.md)
 - [`results/20261127-windows-amd64-batch-comparison-final.md`](results/20261127-windows-amd64-batch-comparison-final.md)
-- [`results/20261127-windows-amd64-nanoid-analysis.md`](results/20261127-windows-amd64-nanoid-analysis.md) — component cost breakdown
+- [`results/20261127-windows-amd64-nanoid-analysis.md`](results/20261127-windows-amd64-nanoid-analysis.md)  Ecomponent cost breakdown
 
 Previous run after Latin-1 N-API strings:
 
@@ -242,7 +242,7 @@ Previous run after OS pool / timestamp cache / Buffer API:
 - [`results/20261127-windows-amd64-native-vs-uuid-nanoid-optimized.md`](results/20261127-windows-amd64-native-vs-uuid-nanoid-optimized.md)
 - [`results/20261127-windows-amd64-multithread-scaling-optimized.md`](results/20261127-windows-amd64-multithread-scaling-optimized.md)
 - [`results/20261127-windows-amd64-batch-comparison-optimized.md`](results/20261127-windows-amd64-batch-comparison-optimized.md)
-- [`results/20261127-windows-amd64-nanoid-analysis.md`](results/20261127-windows-amd64-nanoid-analysis.md) — component cost breakdown
+- [`results/20261127-windows-amd64-nanoid-analysis.md`](results/20261127-windows-amd64-nanoid-analysis.md)  Ecomponent cost breakdown
 
 Previous clean run before these optimizations:
 
@@ -288,19 +288,21 @@ Latest run (2026-11-30):
 
 | Workload | Median/ID | Throughput |
 |---|---:|---:|
-| UUIDv4 (uuid) | 293.20 ns | 3.41 Mops/s |
-| NanoID 21 | 88.34 ns | 11.32 Mops/s |
-| RailID OS-only string | 78.59 ns | 12.72 Mops/s |
-| RailID OS-only Buffer | 628.72 ns | 1.59 Mops/s |
-| RailID TPM string | 4.87 ms | 205.38 ops/s |
-| RailID OS-only encoded batch | 9.51 ns | 105.11 Mops/s |
-| RailID OS-only encoded batch async | 16.91 ns | 59.12 Mops/s |
+| UUIDv4 (uuid) | 309.64 ns | 3.23 Mops/s |
+| NanoID 21 | 88.20 ns | 11.34 Mops/s |
+| RailID OS-only string | 78.19 ns | 12.79 Mops/s |
+| RailID OS-only Buffer | 643.69 ns | 1.55 Mops/s |
+| RailID TPM string | 4.89 ms | 204.61 ops/s |
+| RailID OS-only encoded batch | 10.60 ns | 94.34 Mops/s |
+| RailID OS-only encoded batch async | 14.31 ns | 69.87 Mops/s |
 
 The single-ID Buffer call allocates a Node Buffer per call and is therefore
 slower than the string path; use the batch APIs for throughput.
 
 The v1 fast path and the core-isolation measurement method are documented in
 [`results/20261130-windows-amd64-v1-optimized.md`](results/20261130-windows-amd64-v1-optimized.md).
+The final Node run after the encoder and clock work is
+[`results/20261130-windows-amd64-node-final.md`](results/20261130-windows-amd64-node-final.md).
 
 ## Multi-thread results
 
