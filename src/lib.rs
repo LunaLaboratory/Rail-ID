@@ -198,7 +198,7 @@ pub fn generate_with_source<S: RandomSource + ?Sized>(
         return Err(RailIdError::TimestampOutOfRange);
     }
 
-    let random = match profile {
+    match profile {
         Profile::TpmHybrid => {
             let mut tpm_random = [0u8; RANDOM_ACQUIRE_BYTES];
             source.fill_tpm(&mut tpm_random)?;
@@ -206,17 +206,15 @@ pub fn generate_with_source<S: RandomSource + ?Sized>(
             let mut os_random = [0u8; RANDOM_ACQUIRE_BYTES];
             source.fill_os(&mut os_random)?;
 
-            rand::combine_hybrid(&tpm_random, &os_random)
+            let random = rand::combine_hybrid(&tpm_random, &os_random);
+            RailId::from_parts(timestamp_ticks, random)
         }
         Profile::OsOnlyDegraded => {
             let mut os_random = [0u8; RANDOM_ACQUIRE_BYTES];
             source.fill_os(&mut os_random)?;
-
-            rand::combine_hybrid(&[0u8; RANDOM_ACQUIRE_BYTES], &os_random)
+            RailId::from_os_random(timestamp_ticks, &os_random)
         }
-    };
-
-    RailId::from_parts(timestamp_ticks, random)
+    }
 }
 
 /// Convert Unix milliseconds to 42-bit timestamp ticks.

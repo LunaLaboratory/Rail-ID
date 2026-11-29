@@ -55,8 +55,9 @@ pub struct Latin1RailId([u8; ENCODED_LEN]);
 
 impl Latin1RailId {
     fn from_id(id: RailId) -> Self {
-        let encoded = id.encode_array();
-        Self(*encoded.as_bytes())
+        let mut bytes = [0u8; ENCODED_LEN];
+        id.encode_into(&mut bytes);
+        Self(bytes)
     }
 }
 

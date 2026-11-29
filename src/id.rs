@@ -30,6 +30,21 @@ const _: () = assert!(RANDOM_ACQUIRE_BYTES * 8 == RANDOM_BITS as usize + 2);
 const BASE64URL_ALPHABET: &[u8; 64] =
     b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 
+/// Two Base64URL characters for each 12-bit value, packed low byte first.
+const PAIR_TABLE: [u16; 4096] = build_pair_table();
+
+const fn build_pair_table() -> [u16; 4096] {
+    let mut table = [0u16; 4096];
+    let mut value = 0usize;
+    while value < 4096 {
+        let first = BASE64URL_ALPHABET[value >> 6] as u16;
+        let second = BASE64URL_ALPHABET[value & 0x3f] as u16;
+        table[value] = first | (second << 8);
+        value += 1;
+    }
+    table
+}
+
 /// A fixed-size Base64URL encoding of a [`RailId`].
 ///
 /// This is stack-allocated and can be used without a heap allocation. It is
@@ -187,6 +202,37 @@ impl RailId {
         Ok(Self(bytes))
     }
 
+    /// Assemble a RailID from a 152-bit OS sample, reducing it to 150 bits.
+    ///
+    /// This is the OS-only counterpart of [`Self::from_parts`]; it skips the
+    /// zero TPM buffer and the intermediate reduced random buffer.
+    pub(crate) fn from_os_random(
+        timestamp_ticks: u64,
+        os_random: &[u8; RANDOM_ACQUIRE_BYTES],
+    ) -> Result<Self, RailIdError> {
+        if timestamp_ticks > TIMESTAMP_MAX {
+            return Err(RailIdError::TimestampOutOfRange);
+        }
+
+        let mut bytes = [0u8; BINARY_LEN];
+        bytes[0] = (timestamp_ticks >> 34) as u8;
+        bytes[1] = (timestamp_ticks >> 26) as u8;
+        bytes[2] = (timestamp_ticks >> 18) as u8;
+        bytes[3] = (timestamp_ticks >> 10) as u8;
+        bytes[4] = (timestamp_ticks >> 2) as u8;
+        bytes[5] = ((timestamp_ticks & 0x3) as u8) << 6;
+
+        let mut carry = os_random[0] & 0x03;
+        bytes[5] |= os_random[0] >> 2;
+        for index in 1..RANDOM_ACQUIRE_BYTES {
+            let mixed = os_random[index];
+            bytes[5 + index] = (mixed >> 2) | (carry << 6);
+            carry = mixed & 0x03;
+        }
+
+        Ok(Self(bytes))
+    }
+
     /// Wrap 24 raw bytes without validation.
     ///
     /// The caller is responsible for supplying bytes in the RailID v1 layout.
@@ -246,22 +292,25 @@ impl RailId {
         EncodedRailId(output)
     }
 
-    /// Encode directly into a destination of at least [`ENCODED_LEN`] bytes.
-    pub(crate) fn encode_into(&self, output: &mut [u8]) {
+    /// Encode into a destination of at least [`ENCODED_LEN`] bytes.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `output` is shorter than 32 bytes.
+    pub fn encode_into(&self, output: &mut [u8]) {
         debug_assert!(output.len() >= ENCODED_LEN);
         for group in 0..(BINARY_LEN / 3) {
             let source = group * 3;
             let target = group * 4;
-            let first = self.0[source];
-            let second = self.0[source + 1];
-            let third = self.0[source + 2];
-
-            output[target] = BASE64URL_ALPHABET[usize::from(first >> 2)];
-            output[target + 1] =
-                BASE64URL_ALPHABET[usize::from(((first & 0x03) << 4) | (second >> 4))];
-            output[target + 2] =
-                BASE64URL_ALPHABET[usize::from(((second & 0x0f) << 2) | (third >> 6))];
-            output[target + 3] = BASE64URL_ALPHABET[usize::from(third & 0x3f)];
+            let value = (u32::from(self.0[source]) << 16)
+                | (u32::from(self.0[source + 1]) << 8)
+                | u32::from(self.0[source + 2]);
+            let first_pair = PAIR_TABLE[(value >> 12) as usize].to_le_bytes();
+            let second_pair = PAIR_TABLE[(value & 0x0fff) as usize].to_le_bytes();
+            output[target] = first_pair[0];
+            output[target + 1] = first_pair[1];
+            output[target + 2] = second_pair[0];
+            output[target + 3] = second_pair[1];
         }
     }
 
@@ -392,4 +441,51 @@ pub fn timestamp(id: &RailId) -> u64 {
 #[must_use]
 pub fn random(id: &RailId) -> [u8; RANDOM_ACQUIRE_BYTES] {
     id.random()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::rand::combine_hybrid;
+
+    #[test]
+    fn os_reduction_matches_zero_tpm_hybrid() {
+        let ticks = 7;
+        let os = [
+            0x00, 0x01, 0x7f, 0x80, 0xaa, 0x55, 0xde, 0xad, 0xbe, 0xef, 0x10, 0x20, 0x30, 0x40,
+            0x50, 0x60, 0x70, 0x80, 0x90,
+        ];
+        let expected = RailId::from_parts(ticks, combine_hybrid(&[0u8; 19], &os)).unwrap();
+        let actual = RailId::from_os_random(ticks, &os).unwrap();
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn pair_table_encoding_matches_direct_lookup() {
+        for seed in 0u8..64 {
+            let mut bytes = [0u8; BINARY_LEN];
+            for (index, byte) in bytes.iter_mut().enumerate() {
+                *byte = seed.wrapping_mul(37).wrapping_add(index as u8);
+            }
+            let id = RailId::from_bytes(bytes);
+            let mut encoded = [0u8; ENCODED_LEN];
+            id.encode_into(&mut encoded);
+
+            let mut reference = [0u8; ENCODED_LEN];
+            for group in 0..(BINARY_LEN / 3) {
+                let source = group * 3;
+                let target = group * 4;
+                let first = bytes[source];
+                let second = bytes[source + 1];
+                let third = bytes[source + 2];
+                reference[target] = BASE64URL_ALPHABET[usize::from(first >> 2)];
+                reference[target + 1] =
+                    BASE64URL_ALPHABET[usize::from(((first & 0x03) << 4) | (second >> 4))];
+                reference[target + 2] =
+                    BASE64URL_ALPHABET[usize::from(((second & 0x0f) << 2) | (third >> 6))];
+                reference[target + 3] = BASE64URL_ALPHABET[usize::from(third & 0x3f)];
+            }
+            assert_eq!(encoded, reference, "seed {seed}");
+        }
+    }
 }
