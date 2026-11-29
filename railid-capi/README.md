@@ -79,5 +79,5 @@ the platform install name with the usual packaging tools.
 ## Version
 
 The C ABI follows `RAILID_ABI_VERSION` (`3`). Status codes are stable within
-that revision. The crate/package version (`3.0.0`) is available through
+that revision. The crate/package version (`3.1.0`) is available through
 `railid_version()`.

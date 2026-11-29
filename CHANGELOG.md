@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 3.1.0 - 2026-11-30
+
+- release: 3.1.0 adds the optional serde feature, property/fuzz coverage,
+  layout guards, and the Raspberry Pi 4 arm64 verification. The v1/v2 wire
+  formats and C ABI revision 3 are unchanged.
 - feat(serde): optional `serde` feature serializes `RailId` and
   `EncodedRailId` as their canonical 32-character strings and rejects malformed
   values on deserialization.
