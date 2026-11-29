@@ -198,6 +198,7 @@ Node.js 22.22.1, `ondemand` governor, 34-40 °C during the 2026-11-29 run.
 
 Reported external host (Windows 11, Intel Core i5-1235U, Node.js 24.18.0):
 
+- [`results/20261129-windows-i5-1235u-report.md`](results/20261129-windows-i5-1235u-report.md) — consolidated report and v2 caveats
 - [`results/20261129-windows-i5-1235u-native-vs-uuid-nanoid.md`](results/20261129-windows-i5-1235u-native-vs-uuid-nanoid.md)
 - [`results/20261129-windows-i5-1235u-multithread-scaling-summary.md`](results/20261129-windows-i5-1235u-multithread-scaling-summary.md)
 
