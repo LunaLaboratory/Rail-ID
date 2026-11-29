@@ -220,6 +220,7 @@ Latest local results (v2, Windows x64):
 
 Latest v1 results (2026-11-27):
 
+- [`results/20261130-windows-amd64-v1-baseline.md`](results/20261130-windows-amd64-v1-baseline.md) — current v1 baseline before the next optimization round
 - [`results/20261127-windows-amd64-native-vs-uuid-nanoid-final.md`](results/20261127-windows-amd64-native-vs-uuid-nanoid-final.md)
 - [`results/20261127-windows-amd64-multithread-scaling-final.md`](results/20261127-windows-amd64-multithread-scaling-final.md)
 - [`results/20261127-windows-amd64-batch-comparison-final.md`](results/20261127-windows-amd64-batch-comparison-final.md)
