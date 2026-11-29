@@ -115,8 +115,9 @@ cargo build --release --features tpm
 RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --features tpm
 ```
 
-`--features tpm` is the only optional feature. On Linux it requires the TSS
-development package.
+`--features tpm` and `--features serde` are optional. The TPM feature requires
+the TSS development package on Linux; `serde` only adds string
+Serialize/Deserialize support.
 
 ## CLI
 

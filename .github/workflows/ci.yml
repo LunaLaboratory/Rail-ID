@@ -75,7 +75,7 @@ jobs:
           toolchain: nightly
 
       - name: Install cargo-fuzz
-        run: cargo install cargo-fuzz --locked
+        run: cargo install cargo-fuzz --version 0.13.2 --locked
 
       - name: Fuzz decode targets
         run: |
@@ -596,6 +596,7 @@ jobs:
       - security
       - capi
       - cross-check
+      - fuzz
       - node-node-versions
       - node-package
     runs-on: ubuntu-22.04

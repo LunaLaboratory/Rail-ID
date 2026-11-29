@@ -47,15 +47,13 @@ proptest! {
     }
 
     #[test]
-    fn v2_presets_roundtrip(_ in 0u8..1) {
-        for preset in Preset::ALL {
-            let format = Format::preset(preset);
-            let id = generate_with_profile(&format, Profile::OsOnlyDegraded)
-                .expect("generate");
-            let encoded = id.encode();
-            let decoded = decode_v2(&format, &encoded).expect("decode");
-            prop_assert_eq!(decoded, id);
-        }
+    fn v2_preset_roundtrip(preset in prop::sample::select(&Preset::ALL[..])) {
+        let format = Format::preset(preset);
+        let id = generate_with_profile(&format, Profile::OsOnlyDegraded)
+            .expect("generate");
+        let encoded = id.encode();
+        let decoded = decode_v2(&format, &encoded).expect("decode");
+        prop_assert_eq!(decoded, id);
     }
 
     #[test]

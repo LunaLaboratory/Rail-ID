@@ -1,0 +1,33 @@
+Cross-architecture v1 known-vector transcript
+
+Hosts: Windows x86_64 and Raspberry Pi 4 arm64 (RailID v3.0.0).
+Commands per ID: `railid inspect <id>` followed by `railid decode <id>`.
+The complete output was byte-identical on both hosts.
+SHA-256 of the complete output: C7495CFF2B9065A5921DBC30A72C9D796D5D8D60720BF08B4E87B9DFC3DAD158
+
+--- begin transcript ---
+id:              AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+timestamp_ticks: 0
+unix_millis:     0
+random_hex:      00000000000000000000000000000000000000
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+id:              AAAAAABAAAAAAAAAAAAAAAAAAAAAAAAA
+timestamp_ticks: 1
+unix_millis:     100
+random_hex:      00000000000000000000000000000000000000
+AAAAAABAAAAAAAAAAAAAAAAAAAAAAAAA
+id:              _______AAAAAAAAAAAAAAAAAAAAAAAAA
+timestamp_ticks: 4398046511103
+unix_millis:     439804651110300
+random_hex:      00000000000000000000000000000000000000
+_______AAAAAAAAAAAAAAAAAAAAAAAAA
+id:              AAHW80VAAAAAAAAAAAAAAAAAAAAAAAAA
+timestamp_ticks: 123456789
+unix_millis:     12345678900
+random_hex:      00000000000000000000000000000000000000
+AAHW80VAAAAAAAAAAAAAAAAAAAAAAAAA
+id:              ________________________________
+timestamp_ticks: 4398046511103
+unix_millis:     439804651110300
+random_hex:      3fffffffffffffffffffffffffffffffffffff
+________________________________
