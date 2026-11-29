@@ -412,6 +412,7 @@ version = "2.1.0"
 dependencies = [
  "getrandom",
  "railid-tpm",
+ "windows-sys",
 ]
 
 [[package]]

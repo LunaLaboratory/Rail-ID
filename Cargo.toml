@@ -33,6 +33,10 @@ tpm = ["dep:railid-tpm", "railid-tpm/linux", "railid-tpm/windows"]
 getrandom = "0.4"
 railid-tpm = { version = "2.0", path = "railid-tpm", optional = true }
 
+[target.'cfg(windows)'.dependencies]
+# Coarse monotonic counter for the single-ID tick clock.
+windows-sys = { version = "0.61", features = ["Win32_System_SystemInformation"] }
+
 [package.metadata.docs.rs]
 # Core docs must not require a TPM/TSS installation.
 no-default-features = true
