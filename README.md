@@ -465,15 +465,18 @@ cargo build --manifest-path railid-capi/Cargo.toml --release --features tpm
 
 The functions write into caller-owned buffers and return status codes:
 `railid_generate_encoded`, `railid_generate_os_only_encoded`,
+`railid_v4_generate_encoded`, `railid_v4_generate_os_only_encoded`,
 `railid_generate_many_encoded`, `railid_reset_after_fork`, `railid_version`,
-`railid_error_message`, and `railid_abi_version`. A batch needs
-`count * 32` bytes (`count == 0` accepts `NULL`); requests above `isize::MAX`
-and short buffers are rejected before writing. The TPM profile never falls back
-to OS-only randomness. Check `railid_abi_version()` (`RAILID_ABI_VERSION`,
-currently `3`) at load time. Linux/macOS builds use unversioned library names
-that match their SONAME/install name, so a normal `-lrailid` link loads without
-a manual symlink. Generated buffers contain 32 ASCII bytes without a
-terminator; on a non-OK return, bytes already written are partial.
+`railid_error_message`, and `railid_abi_version`. The v1 functions produce
+32 encoded bytes; the v4 functions produce 21 (`RAILID_V4_ENCODED_LEN`). A
+batch needs `count * 32` bytes (`count == 0` accepts `NULL`); requests above
+`isize::MAX` and short buffers are rejected before writing. The v4 TPM profile
+and the v1 TPM profile never fall back to OS-only randomness. Check
+`railid_abi_version()` (`RAILID_ABI_VERSION`, currently `4`) at load time.
+Linux/macOS builds use unversioned library names that match their
+SONAME/install name, so a normal `-lrailid` link loads without a manual symlink.
+Generated buffers contain ASCII Base64URL without a terminator; on a non-OK
+return, bytes already written are partial.
 
 ## Testing
 

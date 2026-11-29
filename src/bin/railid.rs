@@ -13,22 +13,29 @@ const USAGE: &str = "\
 railid - RailID generator and decoder
 
 Usage:
-  railid generate [options]       Generate an ID
+  railid generate [options]       Generate a v1 ID (32 characters)
+  railid generate --v4 [--degraded]
+                                  Generate a v4 ID (21 characters)
   railid generate-many <count> [--degraded] [--raw] [--output PATH]
-                                 Generate a batch (lines by default)
-  railid decode <id> [options]    Validate and print a canonical ID
-  railid inspect <id>             Show timestamp and random fields (v1)
+                                  Generate a v1 batch (lines by default)
+  railid decode [--v4] <id> [options]
+                                  Validate and print a canonical ID
+  railid inspect [--v4] <id>      Show timestamp and random fields
   railid --version                Show the RailID version
   railid --help                   Show this help
 
 v1 options:
   --degraded, --os-only           OS randomness only (NOT the TPM profile)
 
+v4 options:
+  --v4                            Use the native 126-bit, 21-character format
+  --degraded, --os-only           OS randomness only (NOT the TPM profile)
+
 generate-many options:
   --raw                           Write 32-byte records without newlines
   --output PATH                   Write to PATH instead of stdout
 
-v2 options (require --bits):
+v2 options (require --bits, not valid with --v4):
   --bits N                        Total length in bits, 16..1024
   --time PROFILE                  1d, 1h, 1s, 100ms, 10ms, 1ms, 0.1ms
   --time-bits N                   Timestamp width in bits (with --time)
@@ -194,6 +201,7 @@ struct V2Options {
 
 struct GenerateOptions {
     degraded: bool,
+    v4: bool,
     v2: Option<V2Options>,
 }
 
@@ -201,6 +209,17 @@ fn run(args: &[String]) -> Result<(), String> {
     match args.first().map(String::as_str) {
         Some("generate" | "gen") => {
             let options = parse_generate(&args[1..])?;
+            if options.v4 {
+                let id = if options.degraded {
+                    eprintln!("warning: degraded profile: OS CSPRNG only, TPM not used");
+                    railid::v4::Id126::generate_os_only()
+                } else {
+                    railid::v4::Id126::generate(Profile::TpmHybrid)
+                }
+                .map_err(|error| format!("generation failed: {error}"))?;
+                println!("{id}");
+                return Ok(());
+            }
             if let Some(v2) = options.v2 {
                 let format = Format::build(v2.bits, v2.selection, v2.force)
                     .map_err(|error| format!("invalid v2 format: {error}"))?;
@@ -312,10 +331,20 @@ fn run(args: &[String]) -> Result<(), String> {
             Ok(())
         }
         Some("decode") => {
-            let input = args
-                .get(1)
-                .ok_or("usage: railid decode <id> [--bits N ...]")?;
-            if let Some(v2) = parse_v2(&args[2..])? {
+            let (v4, remaining) = split_v4(&args[1..]);
+            let input = remaining
+                .first()
+                .ok_or("usage: railid decode [--v4] <id> [--bits N ...]")?;
+            if v4 {
+                if remaining.len() > 1 {
+                    return Err("--v4 cannot be combined with v2 options".to_owned());
+                }
+                let id = railid::v4::Id126::decode(input)
+                    .map_err(|error| format!("decode failed: {error}"))?;
+                println!("{id}");
+                return Ok(());
+            }
+            if let Some(v2) = parse_v2(&remaining[1..])? {
                 let format = Format::build(v2.bits, v2.selection, v2.force)
                     .map_err(|error| format!("invalid v2 format: {error}"))?;
                 print_warnings(&format);
@@ -330,7 +359,19 @@ fn run(args: &[String]) -> Result<(), String> {
             Ok(())
         }
         Some("inspect") => {
-            let input = args.get(1).ok_or("usage: railid inspect <id>")?;
+            let (v4, remaining) = split_v4(&args[1..]);
+            let input = remaining
+                .first()
+                .ok_or("usage: railid inspect [--v4] <id>")?;
+            if v4 {
+                if remaining.len() > 1 {
+                    return Err("inspect --v4 accepts only one ID".to_owned());
+                }
+                let id = railid::v4::Id126::decode(input)
+                    .map_err(|error| format!("decode failed: {error}"))?;
+                print_v4_inspection(&id);
+                return Ok(());
+            }
             let id = RailId::decode(input).map_err(|error| format!("decode failed: {error}"))?;
             print_inspection(&id);
             Ok(())
@@ -349,12 +390,17 @@ fn run(args: &[String]) -> Result<(), String> {
 
 fn parse_generate(arguments: &[String]) -> Result<GenerateOptions, String> {
     let mut degraded = false;
+    let mut v4 = false;
     let mut v2_arguments = Vec::new();
     let mut index = 0;
     while index < arguments.len() {
         match arguments[index].as_str() {
             "--degraded" | "--os-only" => {
                 degraded = true;
+                index += 1;
+            }
+            "--v4" => {
+                v4 = true;
                 index += 1;
             }
             flag if flag.starts_with("--") && is_v2_flag(flag) => {
@@ -374,7 +420,10 @@ fn parse_generate(arguments: &[String]) -> Result<GenerateOptions, String> {
     }
 
     let v2 = parse_v2(&v2_arguments)?;
-    Ok(GenerateOptions { degraded, v2 })
+    if v4 && v2.is_some() {
+        return Err("--v4 cannot be combined with --bits or v2 options".to_owned());
+    }
+    Ok(GenerateOptions { degraded, v4, v2 })
 }
 
 fn is_v2_flag(flag: &str) -> bool {
@@ -480,6 +529,27 @@ fn print_inspection(id: &RailId) {
     println!("timestamp_ticks: {}", id.timestamp());
     println!("unix_millis:     {}", id.timestamp_millis());
     println!("random_hex:      {}", hex(&id.random()));
+}
+
+fn print_v4_inspection(id: &railid::v4::Id126) {
+    println!("id:              {id}");
+    println!("timestamp_days:  {}", id.timestamp_days());
+    println!("unix_seconds:    {}", id.timestamp_unix_seconds());
+    println!("unix_millis:     {}", id.timestamp_unix_millis());
+    println!("random_hex:      {}", hex(&id.random()));
+}
+
+fn split_v4(arguments: &[String]) -> (bool, Vec<String>) {
+    let mut v4 = false;
+    let mut remaining = Vec::with_capacity(arguments.len());
+    for argument in arguments {
+        if argument == "--v4" {
+            v4 = true;
+        } else {
+            remaining.push(argument.clone());
+        }
+    }
+    (v4, remaining)
 }
 
 fn hex(bytes: &[u8]) -> String {
