@@ -196,6 +196,17 @@ Raspberry Pi 4 (arm64):
 Raspberry Pi 4 Model B Rev 1.5 (4 GB), Ubuntu 26.04.1, Cortex-A72 at 1.8 GHz,
 Node.js 22.22.1, `ondemand` governor, 34-40 °C during the 2026-11-29 run.
 
+Reported external host (Windows 11, Intel Core i5-1235U, Node.js 24.18.0):
+
+- [`results/20261129-windows-i5-1235u-native-vs-uuid-nanoid.md`](results/20261129-windows-i5-1235u-native-vs-uuid-nanoid.md)
+- [`results/20261129-windows-i5-1235u-multithread-scaling-summary.md`](results/20261129-windows-i5-1235u-multithread-scaling-summary.md)
+
+This is a 15 W mobile CPU (2 P-cores + 8 E-cores). RailID OS-only measured
+507.88 ns single and 57.02 ns in the encoded batch (async: 46.40 ns); the
+TPM row was 10.59 ms. OS-only multi-thread scaling was 8.43x at 12 workers.
+The NanoID single-process row (476.77 ns) is much slower than its 1-worker
+multi-thread row (97.99 ns), so treat that single row as load-sensitive.
+
 Latest local results (v2, Windows x64):
 
 - [`results/20261129-windows-amd64-v2-encode-groups.md`](results/20261129-windows-amd64-v2-encode-groups.md) — 2.0.2 encode grouping
