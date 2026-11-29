@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- perf(v1): the Windows single-ID clock uses `GetTickCount64` with a
+  thread-local tick cache and a 100 ms wall-clock resync. Component timing:
+  clock 49 -> 3-6 ns/op; the full core dropped from 72 to about 42 ns/op on a
+  loaded host.
+- perf(v1): fuse the OS-only reduction and packing in
+  `RailId::from_os_random`, and encode through a 4096-entry pair table directly
+  into the Node binding's 32-byte Latin-1 buffer. A/B against the fast-clock
+  build: length-only 1.141x, forced ASCII copy 1.088x.
+- perf(v1): reduce the 152-bit OS sample to 150 bits with three word loads and
+  assemble the timestamp and random fields as three 64-bit stores. The
+  `generate_os_only` path calls the fused packer directly instead of the
+  profile dispatcher.
+- bench(node): the v1 OS-only single row measures 78.59 ns (down from 109.11 ns)
+  on the reference Ryzen 5 8500G with one isolated physical core. See
+  `node/bench/results/20261130-windows-amd64-v1-optimized.md`.
 - perf(v2): preset batches encode directly into the destination segment and
   reuse the value scratch buffer instead of zeroing it per ID. A/B against the
   2.1.0 path: B32 -7%, B192 -4%, B512 -6% after the direct-encode change;

@@ -279,20 +279,23 @@ pooled; that explains much of the UUID/NanoID gap in this benchmark.
 
 ## Single-process results
 
-Latest run (2026-11-28):
+Latest run (2026-11-30):
 
 | Workload | Median/ID | Throughput |
 |---|---:|---:|
-| UUIDv4 (uuid) | 275.57 ns | 3.63 Mops/s |
-| NanoID 21 | 81.03 ns | 12.34 Mops/s |
-| RailID OS-only string | 129.17 ns | 7.74 Mops/s |
-| RailID OS-only Buffer | 705.33 ns | 1.42 Mops/s |
-| RailID TPM string | 4.66 ms | 214.42 ops/s |
-| RailID OS-only encoded batch | 10.51 ns | 95.14 Mops/s |
-| RailID OS-only encoded batch async | 14.88 ns | 67.22 Mops/s |
+| UUIDv4 (uuid) | 293.20 ns | 3.41 Mops/s |
+| NanoID 21 | 88.34 ns | 11.32 Mops/s |
+| RailID OS-only string | 78.59 ns | 12.72 Mops/s |
+| RailID OS-only Buffer | 628.72 ns | 1.59 Mops/s |
+| RailID TPM string | 4.87 ms | 205.38 ops/s |
+| RailID OS-only encoded batch | 9.51 ns | 105.11 Mops/s |
+| RailID OS-only encoded batch async | 16.91 ns | 59.12 Mops/s |
 
 The single-ID Buffer call allocates a Node Buffer per call and is therefore
 slower than the string path; use the batch APIs for throughput.
+
+The v1 fast path and the core-isolation measurement method are documented in
+[`results/20261130-windows-amd64-v1-optimized.md`](results/20261130-windows-amd64-v1-optimized.md).
 
 ## Multi-thread results
 

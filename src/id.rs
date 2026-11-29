@@ -214,21 +214,46 @@ impl RailId {
             return Err(RailIdError::TimestampOutOfRange);
         }
 
-        let mut bytes = [0u8; BINARY_LEN];
-        bytes[0] = (timestamp_ticks >> 34) as u8;
-        bytes[1] = (timestamp_ticks >> 26) as u8;
-        bytes[2] = (timestamp_ticks >> 18) as u8;
-        bytes[3] = (timestamp_ticks >> 10) as u8;
-        bytes[4] = (timestamp_ticks >> 2) as u8;
-        bytes[5] = ((timestamp_ticks & 0x3) as u8) << 6;
+        // Shift the 152-bit OS sample right by two bits. A word-wise shift
+        // matches the byte loop: each 64-bit word takes the low two bits of
+        // the word above it.
+        let head = u64::from_be_bytes([
+            os_random[0],
+            os_random[1],
+            os_random[2],
+            os_random[3],
+            os_random[4],
+            os_random[5],
+            os_random[6],
+            os_random[7],
+        ]);
+        let middle = u64::from_be_bytes([
+            os_random[8],
+            os_random[9],
+            os_random[10],
+            os_random[11],
+            os_random[12],
+            os_random[13],
+            os_random[14],
+            os_random[15],
+        ]);
+        let tail = u32::from_be_bytes([0, os_random[16], os_random[17], os_random[18]]);
 
-        let mut carry = os_random[0] & 0x03;
-        bytes[5] |= os_random[0] >> 2;
-        for index in 1..RANDOM_ACQUIRE_BYTES {
-            let mixed = os_random[index];
-            bytes[5 + index] = (mixed >> 2) | (carry << 6);
-            carry = mixed & 0x03;
-        }
+        let first = head >> 2;
+        let second = (middle >> 2) | ((head & 0x03) << 62);
+        let third = (tail >> 2) | (((middle & 0x03) as u32) << 22);
+
+        // The first six bytes hold the 42-bit timestamp plus the leading six
+        // random bits; the next two bytes are the first two reduced random
+        // bytes. Assemble all 24 bytes as three big-endian words.
+        let leads = (timestamp_ticks << 22)
+            | ((first >> 56) << 16)
+            | (((first >> 48) & 0xff) << 8)
+            | ((first >> 40) & 0xff);
+        let mut bytes = [0u8; BINARY_LEN];
+        bytes[0..8].copy_from_slice(&leads.to_be_bytes());
+        bytes[8..16].copy_from_slice(&((first << 24) | (second >> 40)).to_be_bytes());
+        bytes[16..24].copy_from_slice(&((second << 24) | u64::from(third)).to_be_bytes());
 
         Ok(Self(bytes))
     }
@@ -451,6 +476,18 @@ mod tests {
     #[test]
     fn os_reduction_matches_zero_tpm_hybrid() {
         let ticks = 7;
+        for seed in 0u8..32 {
+            let mut os = [0u8; RANDOM_ACQUIRE_BYTES];
+            for (index, byte) in os.iter_mut().enumerate() {
+                *byte = seed
+                    .wrapping_mul(37)
+                    .wrapping_add((index as u8).wrapping_mul(11));
+            }
+            let expected = RailId::from_parts(ticks, combine_hybrid(&[0u8; 19], &os)).unwrap();
+            let actual = RailId::from_os_random(ticks, &os).unwrap();
+            assert_eq!(actual, expected, "seed {seed}");
+        }
+
         let os = [
             0x00, 0x01, 0x7f, 0x80, 0xaa, 0x55, 0xde, 0xad, 0xbe, 0xef, 0x10, 0x20, 0x30, 0x40,
             0x50, 0x60, 0x70, 0x80, 0x90,

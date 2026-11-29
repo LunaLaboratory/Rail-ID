@@ -159,7 +159,11 @@ pub fn generate_with_profile(profile: Profile) -> Result<RailId, RailIdError> {
 ///
 /// See [`generate`].
 pub fn generate_os_only() -> Result<RailId, RailIdError> {
-    generate_with_profile(Profile::OsOnlyDegraded)
+    let ticks = clock::current_ticks()?;
+    let mut source = SystemRandomSource;
+    let mut os_random = [0u8; RANDOM_ACQUIRE_BYTES];
+    source.fill_os(&mut os_random)?;
+    RailId::from_os_random(ticks, &os_random)
 }
 
 /// Generate a RailID using a caller-supplied time.
