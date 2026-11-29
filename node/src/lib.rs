@@ -128,6 +128,28 @@ fn encoded_buffer(env: &Env, id: RailId) -> Result<Buffer> {
     BufferSlice::copy_from(env, encoded.as_bytes())?.into_buffer(env)
 }
 
+fn v4_error(error: railid::v4::Error) -> napi::Error {
+    napi::Error::from_reason(error.to_string())
+}
+
+/// Generate one 126-bit v4 RailID with the TPM hybrid profile.
+///
+/// The result is 21 characters of unpadded Base64URL. The profile is
+/// fail-closed: generation fails with `TpmUnavailable` rather than falling
+/// back to the OS CSPRNG.
+#[napi]
+pub fn generate_v4() -> Result<Latin1Fixed<21>> {
+    let id = railid::v4::Id126::generate(Profile::TpmHybrid).map_err(v4_error)?;
+    Ok(Latin1Fixed(*id.encode_array().as_bytes()))
+}
+
+/// Generate one 126-bit v4 RailID with the explicitly degraded OS-only profile.
+#[napi]
+pub fn generate_v4_os_only() -> Result<Latin1Fixed<21>> {
+    let id = railid::v4::Id126::generate_os_only().map_err(v4_error)?;
+    Ok(Latin1Fixed(*id.encode_array().as_bytes()))
+}
+
 /// Generate `count` IDs as a JavaScript string array.
 #[napi]
 pub fn generate_many(count: u32, os_only: Option<bool>) -> Result<Vec<Latin1RailId>> {
