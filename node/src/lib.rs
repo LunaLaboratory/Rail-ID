@@ -150,6 +150,42 @@ pub fn generate_v4_os_only() -> Result<Latin1Fixed<21>> {
     Ok(Latin1Fixed(*id.encode_array().as_bytes()))
 }
 
+/// Generate one 126-bit v4 RailID as 21 ASCII bytes with the TPM hybrid profile.
+#[napi]
+pub fn generate_v4_buffer(env: Env) -> Result<Buffer> {
+    let id = railid::v4::Id126::generate(Profile::TpmHybrid).map_err(v4_error)?;
+    BufferSlice::copy_from(&env, id.encode_array().as_bytes())?.into_buffer(&env)
+}
+
+/// Generate one 126-bit v4 RailID as 21 ASCII bytes with the OS-only profile.
+#[napi]
+pub fn generate_v4_buffer_os_only(env: Env) -> Result<Buffer> {
+    let id = railid::v4::Id126::generate_os_only().map_err(v4_error)?;
+    BufferSlice::copy_from(&env, id.encode_array().as_bytes())?.into_buffer(&env)
+}
+
+/// Generate `count` v4 IDs as one contiguous Base64URL Buffer (`count * 21`).
+///
+/// The TPM hybrid profile is fail-closed, and the batch is capped at 1,024 IDs
+/// because TPM access is synchronous.
+#[napi]
+pub fn generate_v4_many_encoded(count: u32) -> Result<Buffer> {
+    let count = check_count(count, MAX_ENCODED_BATCH_IDS.min(MAX_TPM_BATCH_IDS))?;
+    railid::v4::generate_many_encoded(count, Profile::TpmHybrid)
+        .map(Buffer::from)
+        .map_err(v4_error)
+}
+
+/// Generate `count` v4 IDs as one contiguous Base64URL Buffer (`count * 21`)
+/// with the explicitly degraded OS-only profile.
+#[napi]
+pub fn generate_v4_many_encoded_os_only(count: u32) -> Result<Buffer> {
+    let count = check_count(count, MAX_ENCODED_BATCH_IDS)?;
+    railid::v4::generate_many_encoded(count, Profile::OsOnlyDegraded)
+        .map(Buffer::from)
+        .map_err(v4_error)
+}
+
 /// Generate `count` IDs as a JavaScript string array.
 #[napi]
 pub fn generate_many(count: u32, os_only: Option<bool>) -> Result<Vec<Latin1RailId>> {

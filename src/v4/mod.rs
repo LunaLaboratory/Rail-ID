@@ -34,10 +34,12 @@
 //! [`Profile::TpmHybrid`]: crate::Profile::TpmHybrid
 //! [`Profile::OsOnlyDegraded`]: crate::Profile::OsOnlyDegraded
 
+mod batch;
 mod error;
 mod generate;
 mod id;
 
+pub use batch::{generate_many_encoded, generate_many_encoded_into};
 pub use error::Error;
 pub use id::{
     decode, EncodedId126, Id126, BINARY_LEN, BITS, ENCODED_LEN, EPOCH_UNIX_MILLIS,

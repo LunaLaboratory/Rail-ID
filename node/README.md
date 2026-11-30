@@ -93,6 +93,10 @@ still never falls back implicitly.
 | `generateOsOnlyBuffer()` | `Buffer` | OS-only as 32 ASCII bytes, no JS string |
 | `generateV4()` | `string` | 126-bit v4; TPM hybrid profile, fails closed |
 | `generateV4OsOnly()` | `string` | 126-bit v4; explicit degraded OS-only profile |
+| `generateV4Buffer()` | `Buffer` | 126-bit v4; TPM profile as 21 ASCII bytes |
+| `generateV4BufferOsOnly()` | `Buffer` | 126-bit v4; OS-only as 21 ASCII bytes |
+| `generateV4ManyEncoded(count)` | `Buffer` | 126-bit v4; TPM profile; `count * 21` bytes |
+| `generateV4ManyEncodedOsOnly(count)` | `Buffer` | 126-bit v4; OS-only; `count * 21` bytes |
 | `generateMany(count, osOnly?)` | `string[]` | Sync; `osOnly` defaults to `false` |
 | `generateManyEncoded(count, osOnly?)` | `Buffer` | Sync; `count * 32` bytes |
 | `generateManyAsync(count, osOnly?)` | `Promise<string[]>` | Bulk work off the JS thread |
@@ -120,7 +124,7 @@ call; for throughput use `generateManyEncoded()` or
 ## RailID v4 (126-bit)
 
 v4 is a distinct 126-bit format that encodes to exactly 21 characters of
-unpadded Base64URL. It is a single-string API for now:
+unpadded Base64URL. It has single-value, Buffer, and contiguous batch APIs:
 
 ```js
 const railid = require('@neko-makura/railid');
@@ -131,16 +135,30 @@ console.log(id); // 21 characters
 
 // Explicit degraded OS-only profile.
 const osId = railid.generateV4OsOnly();
+
+// The Buffer contains the 21 encoded ASCII bytes, not the raw 16-byte value.
+const encoded = railid.generateV4BufferOsOnly();
+
+// One contiguous Buffer with no separators: count * 21 bytes.
+const batch = railid.generateV4ManyEncodedOsOnly(1000);
+for (let i = 0; i < 1000; i++) {
+  const value = batch.toString('ascii', i * 21, (i + 1) * 21);
+}
 ```
 
-- `generateV4()` uses the TPM hybrid profile, which is fail-closed: if no TPM
-  or TSS transport is available it throws `TpmUnavailable` and never silently
-  uses the OS CSPRNG.
-- `generateV4OsOnly()` is the explicit OS-only opt-in. The `no-tpm` entry
-  point maps `generateV4()` to it.
+- `generateV4()` and `generateV4ManyEncoded()` use the TPM hybrid profile,
+  which is fail-closed: if no TPM or TSS transport is available they throw
+  `TpmUnavailable` and never silently use the OS CSPRNG.
+- `generateV4OsOnly()`, `generateV4BufferOsOnly()`, and
+  `generateV4ManyEncodedOsOnly()` are the explicit OS-only opt-ins. The
+  `no-tpm` entry point maps `generateV4`, `generateV4Buffer`, and
+  `generateV4ManyEncoded` to them.
+- A v4 batch samples the UTC day once, so every ID in one call carries the
+  same day. `count == 0` returns an empty Buffer.
+- v4 batch limits match v1: 1,024 IDs for the TPM profile and 1,000,000 IDs
+  for OS-only. Counts above the limit are rejected before allocation.
 - The v1 192-bit API above is unchanged: `generate()` and `generateOsOnly()`
   still return 32-character v1 IDs. v4 does **not** reuse those names.
-- There is no v4 Buffer or batch API yet; those are planned for v4.2.0.
 
 ## RailID v2
 

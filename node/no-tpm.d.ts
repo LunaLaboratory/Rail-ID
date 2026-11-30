@@ -21,6 +21,21 @@ export declare function generateV4(): string;
 /** Same as `generateV4()`; kept for symmetry. */
 export declare function generateV4OsOnly(): string;
 
+/** Generate one 126-bit v4 RailID as 21 ASCII bytes with the OS-only profile. */
+export declare function generateV4Buffer(): Buffer;
+
+/** Same as `generateV4Buffer()`; kept for symmetry. */
+export declare function generateV4BufferOsOnly(): Buffer;
+
+/**
+ * Generate `count` v4 IDs as one contiguous `count * 21` Buffer with the
+ * OS-only profile. Capped at 1,000,000 IDs.
+ */
+export declare function generateV4ManyEncoded(count: number): Buffer;
+
+/** Same as `generateV4ManyEncoded()`; kept for symmetry. */
+export declare function generateV4ManyEncodedOsOnly(count: number): Buffer;
+
 /** Generate `count` IDs synchronously as strings. */
 export declare function generateMany(count: number): string[];
 

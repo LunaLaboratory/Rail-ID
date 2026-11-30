@@ -13,6 +13,8 @@ pub enum Error {
     InvalidLength,
     /// The input is not canonical unpadded Base64URL.
     InvalidEncoding,
+    /// A requested batch size cannot be represented in memory.
+    CapacityOverflow,
     /// The operating system CSPRNG failed.
     OsRandomFailure,
     /// No usable TPM 2.0 device or TSS transport was available.
@@ -27,6 +29,7 @@ impl fmt::Display for Error {
             Self::TimestampOutOfRange => "timestamp is outside the 24-bit day range",
             Self::InvalidLength => "RailID v4 must be exactly 21 characters",
             Self::InvalidEncoding => "invalid unpadded Base64URL encoding",
+            Self::CapacityOverflow => "requested RailID v4 batch is too large",
             Self::OsRandomFailure => "operating system CSPRNG failed",
             Self::TpmUnavailable => "TPM 2.0 is unavailable",
             Self::TpmRandomFailure => "TPM 2.0 random generation failed",
