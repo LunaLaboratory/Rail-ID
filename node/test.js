@@ -459,22 +459,29 @@ async function main() {
       resolve();
     }, 0);
   });
-  const pending = railid.generateV4ManyEncodedAsync(1_024).then(
+  // Attach both handlers immediately: a rejection must not become an
+  // unhandled rejection while the timer is awaited on a TPM-less host.
+  const outcome = railid.generateV4ManyEncodedAsync(1_024).then(
     (buffer) => {
       settled = true;
-      return buffer;
+      return { buffer };
     },
     (error) => {
       settled = true;
-      throw error;
+      return { error };
     }
   );
-  assert.equal(typeof pending.then, 'function', 'v4 async returns a Promise');
+  assert.equal(typeof outcome.then, 'function', 'v4 async returns a Promise');
   await timer;
   assert.equal(timerFired, true);
-  try {
-    const buffer = await pending;
-    assert.equal(buffer.length, 1_024 * 21);
+  const result = await outcome;
+  if (result.error) {
+    if (result.error.code !== 'TpmUnavailable') {
+      throw result.error;
+    }
+    tpmNote = `TPM async unavailable: ${result.error.message}`;
+  } else {
+    assert.equal(result.buffer.length, 1_024 * 21);
     if (railid.backend() === 'tpm') {
       assert.equal(
         firedBeforeSettlement,
@@ -482,11 +489,6 @@ async function main() {
         'timer must run before a 1,024-ID TPM batch resolves'
       );
     }
-  } catch (error) {
-    if (error.code !== 'TpmUnavailable') {
-      throw error;
-    }
-    tpmNote = `TPM async unavailable: ${error.message}`;
   }
 
   console.log(`railid ${railid.version()} (${railid.backend()} backend)`);
