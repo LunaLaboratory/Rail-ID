@@ -10,6 +10,10 @@
 //! always stays serialized because the TPM is a single device and must remain
 //! fail-closed.
 //!
+//! TPM batches read up to [`TPM_CHUNK_BYTES`] (four 13-byte random fields) per
+//! `TPM2_GetRandom` call and stage the response before consuming any OS bytes,
+//! so a failed chunk returns the mapped error without an OS-only fallback.
+//!
 //! A worker panic is contained and reported as [`Error::WorkerFailure`]; it
 //! never unwinds across the public batch API. Builds with `panic = "abort"`
 //! cannot catch a panic and terminate instead.
@@ -24,6 +28,13 @@ use crate::{Profile, RandomSource, SystemRandomSource};
 // v4-specific: avoid thread-startup regressions on medium batches.
 const V4_PARALLEL_MIN_IDS: usize = 64 * 1024;
 const V4_MIN_IDS_PER_WORKER: usize = 16 * 1024;
+
+/// TPM bytes acquired per `TPM2_GetRandom` call in a v4 batch: four 13-byte
+/// random fields. This is under the 64-byte TPM response limit and wastes no
+/// bytes for a full chunk.
+const TPM_CHUNK_BYTES: usize = 4 * RANDOM_BYTES;
+/// IDs serviced by one full [`TPM_CHUNK_BYTES`] read.
+const TPM_CHUNK_IDS: usize = TPM_CHUNK_BYTES / RANDOM_BYTES;
 
 /// Worker policy for an explicit CPU count. Pure so the boundaries can be
 /// tested on any host, including a 1-vCPU machine.
@@ -121,7 +132,7 @@ fn fill_encoded<S: RandomSource + ?Sized>(
 ) -> Result<(), Error> {
     match profile {
         Profile::OsOnlyDegraded => fill_os_encoded(count, days, source, output),
-        Profile::TpmHybrid => fill_serial(count, profile, days, source, output),
+        Profile::TpmHybrid => fill_tpm_encoded(count, days, source, output),
     }
 }
 
@@ -229,8 +240,53 @@ fn fill_os_segment_from<S: RandomSource + ?Sized>(
     Ok(())
 }
 
-/// Fill a batch on the calling thread. Used for every TPM batch and for OS-only
-/// batches too small to justify workers.
+/// Fill a TPM-hybrid batch on the calling thread, reading up to
+/// [`TPM_CHUNK_BYTES`] (four IDs) per TPM command.
+///
+/// The TPM read for a chunk completes before any OS bytes for that chunk are
+/// acquired. A TPM failure therefore returns the mapped error with no OS-only
+/// fallback and without consuming OS entropy for the failed chunk; only fully
+/// written 21-byte segments precede the failure.
+fn fill_tpm_encoded<S: RandomSource + ?Sized>(
+    count: usize,
+    days: u32,
+    source: &mut S,
+    output: &mut [u8],
+) -> Result<(), Error> {
+    // Checked so a count near `usize::MAX` cannot wrap in a debug build. The
+    // public entry points reject that case before reaching this helper.
+    debug_assert_eq!(count.checked_mul(ENCODED_LEN), Some(output.len()));
+
+    let mut tpm = [0u8; TPM_CHUNK_BYTES];
+    // Chunk boundaries follow the output, so the buffer stays contiguous and
+    // 21-byte strided. The final chunk is short: `remaining * 13` bytes.
+    for chunk in output.chunks_mut(TPM_CHUNK_IDS * ENCODED_LEN) {
+        let chunk_ids = chunk.len() / ENCODED_LEN;
+        let tpm_bytes = chunk_ids * RANDOM_BYTES;
+        source
+            .fill_tpm(&mut tpm[..tpm_bytes])
+            .map_err(source_error)?;
+
+        for (index, segment) in chunk.chunks_exact_mut(ENCODED_LEN).enumerate() {
+            let start = index * RANDOM_BYTES;
+            let mut random = [0u8; RANDOM_BYTES];
+            random.copy_from_slice(&tpm[start..start + RANDOM_BYTES]);
+
+            let mut os = [0u8; RANDOM_BYTES];
+            source.fill_os(&mut os).map_err(source_error)?;
+            for (value, mask) in random.iter_mut().zip(os) {
+                *value ^= mask;
+            }
+
+            let id = Id126::from_parts(days, random)?;
+            segment.copy_from_slice(id.encode_array().as_bytes());
+        }
+    }
+    Ok(())
+}
+
+/// Fill a batch on the calling thread. Used for OS-only batches too small to
+/// justify workers.
 fn fill_serial<S: RandomSource + ?Sized>(
     count: usize,
     profile: Profile,
@@ -576,5 +632,156 @@ mod tests {
             Err(Error::TpmUnavailable)
         );
         assert!(output.iter().all(|&byte| byte == 0));
+    }
+
+    /// Deterministic entropy source for the TPM batch tests.
+    ///
+    /// The TPM and OS halves use independent xorshift64* states, so neither
+    /// stream repeats with a short period. Call counts and TPM read lengths are
+    /// recorded so the batching contract can be asserted exactly.
+    struct CounterSource {
+        tpm_state: u64,
+        os_state: u64,
+        tpm_calls: usize,
+        os_calls: usize,
+        tpm_reads: Vec<usize>,
+        fail_on_tpm_call: Option<usize>,
+    }
+
+    impl CounterSource {
+        fn new() -> Self {
+            Self {
+                tpm_state: 0x9E37_79B9_7F4A_7C15,
+                os_state: 0xD1B5_4A32_D192_ED03,
+                tpm_calls: 0,
+                os_calls: 0,
+                tpm_reads: Vec::new(),
+                fail_on_tpm_call: None,
+            }
+        }
+
+        fn fill_stream(state: &mut u64, out: &mut [u8]) {
+            for byte in out {
+                *state ^= *state >> 12;
+                *state ^= *state << 25;
+                *state ^= *state >> 27;
+                *byte = (state.wrapping_mul(0x2545_F491_4F6C_DD1D) >> 56) as u8;
+            }
+        }
+    }
+
+    impl RandomSource for CounterSource {
+        fn fill_tpm(&mut self, out: &mut [u8]) -> Result<(), RailIdError> {
+            self.tpm_calls += 1;
+            self.tpm_reads.push(out.len());
+            if self.fail_on_tpm_call == Some(self.tpm_calls) {
+                return Err(RailIdError::TpmRandomFailure);
+            }
+            Self::fill_stream(&mut self.tpm_state, out);
+            Ok(())
+        }
+
+        fn fill_os(&mut self, out: &mut [u8]) -> Result<(), RailIdError> {
+            self.os_calls += 1;
+            Self::fill_stream(&mut self.os_state, out);
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn tpm_batch_reads_four_ids_per_command() {
+        for &count in &[1usize, 2, 3, 4, 5, 10, 1024] {
+            const DAYS: u32 = 777;
+            let mut source = CounterSource::new();
+            let mut output = vec![0u8; count * ENCODED_LEN];
+            fill_encoded(count, Profile::TpmHybrid, DAYS, &mut source, &mut output).unwrap();
+
+            assert_eq!(
+                source.tpm_calls,
+                count.div_ceil(TPM_CHUNK_IDS),
+                "count={count}"
+            );
+            assert_eq!(source.os_calls, count, "count={count}");
+            assert_eq!(source.tpm_reads.len(), source.tpm_calls);
+            for (index, &len) in source.tpm_reads.iter().enumerate() {
+                let ids = if index + 1 == source.tpm_reads.len() {
+                    count - index * TPM_CHUNK_IDS
+                } else {
+                    TPM_CHUNK_IDS
+                };
+                assert_eq!(len, ids * RANDOM_BYTES, "count={count} read={index}");
+            }
+
+            assert_eq!(assert_well_formed(&output, count), DAYS);
+        }
+    }
+
+    #[test]
+    fn tpm_batch_random_field_is_tpm_xor_os_masked() {
+        const COUNT: usize = 10;
+        const DAYS: u32 = 42;
+        let mut source = CounterSource::new();
+        let mut output = vec![0u8; COUNT * ENCODED_LEN];
+        fill_tpm_encoded(COUNT, DAYS, &mut source, &mut output).unwrap();
+
+        // Replay the same deterministic streams in the same call order and
+        // check the per-ID XOR and the 102-bit mask.
+        let mut replay = CounterSource::new();
+        let mut tpm = [0u8; TPM_CHUNK_BYTES];
+        let mut seen = 0;
+        for chunk in output.chunks(TPM_CHUNK_IDS * ENCODED_LEN) {
+            let ids = chunk.len() / ENCODED_LEN;
+            replay.fill_tpm(&mut tpm[..ids * RANDOM_BYTES]).unwrap();
+            for (index, segment) in chunk.chunks_exact(ENCODED_LEN).enumerate() {
+                let mut os = [0u8; RANDOM_BYTES];
+                replay.fill_os(&mut os).unwrap();
+
+                let mut expected = [0u8; RANDOM_BYTES];
+                for (offset, value) in expected.iter_mut().enumerate() {
+                    let start = index * RANDOM_BYTES;
+                    *value = tpm[start + offset] ^ os[offset];
+                }
+                expected[0] &= 0x3f;
+
+                let id = Id126::decode(std::str::from_utf8(segment).unwrap()).unwrap();
+                assert_eq!(id.timestamp_days(), DAYS);
+                assert_eq!(id.random(), expected, "id {seen}");
+                seen += 1;
+            }
+        }
+        assert_eq!(seen, COUNT);
+    }
+
+    #[test]
+    fn tpm_failure_skips_the_failed_chunk_os_bytes() {
+        const COUNT: usize = 5;
+        const DAYS: u32 = 3;
+        for &fail_call in &[1usize, 2] {
+            let mut source = CounterSource::new();
+            source.fail_on_tpm_call = Some(fail_call);
+            let mut output = vec![0u8; COUNT * ENCODED_LEN];
+
+            assert_eq!(
+                fill_encoded(COUNT, Profile::TpmHybrid, DAYS, &mut source, &mut output),
+                Err(Error::TpmRandomFailure),
+                "fail_call={fail_call}"
+            );
+
+            // No OS bytes are consumed for the failed (and later) chunks.
+            let completed = (fail_call - 1) * TPM_CHUNK_IDS;
+            assert_eq!(source.tpm_calls, fail_call, "fail_call={fail_call}");
+            assert_eq!(source.os_calls, completed, "fail_call={fail_call}");
+
+            for segment in output[..completed * ENCODED_LEN].chunks_exact(ENCODED_LEN) {
+                let text = std::str::from_utf8(segment).unwrap();
+                assert_eq!(Id126::decode(text).unwrap().timestamp_days(), DAYS);
+            }
+            assert!(
+                output[completed * ENCODED_LEN..]
+                    .iter()
+                    .all(|&byte| byte == 0),
+                "fail_call={fail_call}"
+            );
+        }
     }
 }

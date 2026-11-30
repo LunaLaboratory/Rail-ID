@@ -119,6 +119,10 @@ The 150-bit model above describes the 192-bit v1 format. v4-126 is a separate
 - `Profile::TpmHybrid` remains fail-closed: TPM and OS bytes are XORed, and a
   TPM failure is returned rather than falling back to OS-only. Compromise of
   either source alone does not make the output predictable.
+- Bulk v4 TPM batches read up to 52 bytes (four 13-byte fields) per
+  `TPM2_GetRandom` command, reducing the command count without changing the
+  64-byte TPM response limit. The bytes are staged before the OS CSPRNG is
+  consulted, so a failed read never falls back to OS-only entropy.
 - Bulk OS-only v4 generation consumes exactly 13 bytes per ID from a bounded
   8 KiB per-worker pool, or directly from the OS when fork-safe registration is
   unavailable.

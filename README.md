@@ -302,7 +302,9 @@ count (`os_worker_count`). That cap is the smaller of
 `available_parallelism`, the Windows process affinity mask, and a Linux cgroup
 CPU quota. `RAILID_MAX_WORKERS` (read once at first use) can lower it further:
 `1` forces the serial path, while unset, empty, or invalid values keep the
-automatic cap. TPM batches stay serialized and fail-closed.
+automatic cap. TPM batches stay serialized and fail-closed: each
+`TPM2_GetRandom` command supplies up to 52 bytes (four 13-byte random fields),
+so a 1,024-ID batch issues 256 TPM commands instead of one per ID.
 A worker panic is returned as `WorkerFailure` instead of unwinding into the
 host. The `no-tpm` entry maps those names to the OS-only
 variants. C ABI revision 4 exposes `railid_v4_generate_encoded` and

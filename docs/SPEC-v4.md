@@ -45,7 +45,8 @@ bit 125                     bit 102 bit 101                       bit 0
   `n² / 2^103`.
 - The standard profile is TPM 2.0 hybrid (TPM XOR OS), fail-closed. The
   explicitly degraded OS-only profile uses the OS CSPRNG only. There is no
-  silent fallback.
+  silent fallback. v4 TPM batches read up to 52 bytes per `TPM2_GetRandom`
+  command and remain serialized.
 
 ## Encoding
 
@@ -104,7 +105,12 @@ per 16,384 IDs, capped by the host's available parallelism and by the number of
 a cgroup CPU quota does. The opt-in `RAILID_MAX_WORKERS` environment variable
 (read once per process) lowers the cap further: `1` forces the serial path, and
 unset, empty, or invalid values keep the automatic cap. Values are clamped to
-`1..=effective_cpus`. TPM batches stay serialized and fail-closed.
+`1..=effective_cpus`. TPM batches stay serialized and fail-closed. A v4 TPM
+batch reads up to 52 bytes (four 13-byte random fields) per
+`TPM2_GetRandom` command and stages the response before acquiring any OS
+bytes, so the TPM read limit of 64 bytes is respected, no bytes are wasted for
+a full chunk, and a failed chunk returns the mapped error without an OS-only
+fallback. The final chunk reads `remaining * 13` bytes.
 
 `generate_many_encoded_into` may leave partially written output if a worker
 fails or panics. Fully written 21-byte segments are well-formed; an unfinished
