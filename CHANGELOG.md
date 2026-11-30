@@ -2,6 +2,28 @@
 
 ## Unreleased
 
+## 4.3.0 - 2026-11-30
+
+- feat(node): add `generateV4ManyEncodedAsync` and
+  `generateV4ManyEncodedOsOnlyAsync`, which run the batch on a libuv worker
+  thread and resolve to a Buffer.
+- feat(node): add `generateV4ManyEncodedInto` and
+  `generateV4ManyEncodedOsOnlyInto` for caller-owned buffers. This avoids a
+  21 MB allocation per batch; the buffer length must be a multiple of 21 and
+  the TPM/OS-only caps still apply.
+- feat(node): report allocating v4 batch Buffers to V8's external-memory
+  accounting and subtract the size in a finalizer, so repeated 1M-ID batches
+  trigger GC instead of growing RSS. The 40 x 1M test peaked around 102 MB
+  instead of the previous ~891 MB.
+- perf(v4): add a checked-in `cargo bench --bench v4` harness covering single
+  generation, serial vs parallel batches, and allocating vs caller-owned
+  buffers.
+- perf(v4): add `RAILID_MAX_WORKERS` (once per process, clamped to the
+  platform cap) and use Windows affinity plus Linux cgroup CPU quota to bound
+  scoped workers. The 64K/16K policy is unchanged.
+- fix(v4): use checked multiplication in the batch debug assertions.
+- docs: document the new APIs, worker cap, and benchmark profile caveats.
+
 ## 4.2.2 - 2026-11-30
 
 - fix(v4): contain batch worker panics and return `Error::WorkerFailure`
