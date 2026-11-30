@@ -97,6 +97,10 @@ still never falls back implicitly.
 | `generateV4BufferOsOnly()` | `Buffer` | 126-bit v4; OS-only as 21 ASCII bytes |
 | `generateV4ManyEncoded(count)` | `Buffer` | 126-bit v4; TPM profile; `count * 21` bytes |
 | `generateV4ManyEncodedOsOnly(count)` | `Buffer` | 126-bit v4; OS-only; `count * 21` bytes |
+| `generateV4ManyEncodedAsync(count)` | `Promise<Buffer>` | 126-bit v4; TPM profile; off the JS thread |
+| `generateV4ManyEncodedOsOnlyAsync(count)` | `Promise<Buffer>` | 126-bit v4; OS-only; off the JS thread |
+| `generateV4ManyEncodedInto(buffer)` | `void` | 126-bit v4; TPM profile; writes `buffer` (multiple of 21) |
+| `generateV4ManyEncodedOsOnlyInto(buffer)` | `void` | 126-bit v4; OS-only; writes `buffer` |
 | `generateMany(count, osOnly?)` | `string[]` | Sync; `osOnly` defaults to `false` |
 | `generateManyEncoded(count, osOnly?)` | `Buffer` | Sync; `count * 32` bytes |
 | `generateManyAsync(count, osOnly?)` | `Promise<string[]>` | Bulk work off the JS thread |
@@ -118,7 +122,9 @@ Limits:
 Counts above the limit are rejected before allocation. Every batch `count`
 must be a safe integer in `0..4294967295`; fractional, negative, `NaN`,
 `Infinity`, and out-of-range values throw instead of wrapping. v2 batches use
-the same caps (1,024 TPM / 1,000,000 OS-only).
+the same caps (1,024 TPM / 1,000,000 OS-only), as do the v4 async batches. The
+v4 `*Into` functions derive their count from the buffer length, require an
+exact multiple of 21, and apply the same caps before writing.
 
 ## Errors
 
@@ -133,6 +139,7 @@ Native N-API failures are mapped once at the JavaScript boundary to a stable
 | `TimestampOutOfRange` | A timestamp does not fit the requested field |
 | `InvalidInput` | Invalid count, format, length, or encoding |
 | `CapacityOverflow` | A batch cannot be represented in memory |
+| `WorkerFailure` | A libuv worker thread panicked during an async batch |
 
 `generate()` / `generateV4()` and the TPM batch APIs throw `TpmUnavailable`
 rather than falling back to OS randomness. The `no-tpm` entry point intentionally
@@ -166,21 +173,42 @@ const batch = railid.generateV4ManyEncodedOsOnly(1000);
 for (let i = 0; i < 1000; i++) {
   const value = batch.toString('ascii', i * 21, (i + 1) * 21);
 }
+
+// Off the JS thread: resolves to the same contiguous Buffer.
+const asyncBatch = await railid.generateV4ManyEncodedOsOnlyAsync(100_000);
+
+// Caller-owned buffer: no 21 MB allocation per call. The length must be an
+// exact multiple of 21 and determines the count.
+const target = Buffer.allocUnsafe(100_000 * 21);
+railid.generateV4ManyEncodedOsOnlyInto(target);
 ```
 
 - `generateV4()` and `generateV4ManyEncoded()` use the TPM hybrid profile,
   which is fail-closed: if no TPM or TSS transport is available they throw
   `TpmUnavailable` and never silently use the OS CSPRNG.
-- `generateV4OsOnly()`, `generateV4BufferOsOnly()`, and
-  `generateV4ManyEncodedOsOnly()` are the explicit OS-only opt-ins. The
-  `no-tpm` entry point maps `generateV4`, `generateV4Buffer`, and
-  `generateV4ManyEncoded` to them.
+- `generateV4OsOnly()`, `generateV4BufferOsOnly()`,
+  `generateV4ManyEncodedOsOnly()`, and the corresponding `*Async`/`*Into`
+  functions are the explicit OS-only opt-ins. The `no-tpm` entry point maps
+  the unsuffixed `generateV4`, `generateV4Buffer`, `generateV4ManyEncoded`,
+  `generateV4ManyEncodedAsync`, and `generateV4ManyEncodedInto` to them.
 - A v4 batch samples the UTC day once, so every ID in one call carries the
-  same day. `count == 0` returns an empty Buffer.
+  same day. `count == 0` returns an empty Buffer (or writes nothing).
 - v4 batch limits match v1: 1,024 IDs for the TPM profile and 1,000,000 IDs
-  for OS-only. Counts above the limit are rejected before allocation.
-- v4 has no asynchronous batch API yet; use the synchronous encoded batches,
-  or `@neko-makura/railid/no-tpm` for OS-only workloads.
+  for OS-only. Counts above the limit are rejected before allocation and
+  before a TPM is touched.
+- `generateV4ManyEncodedAsync()` and `generateV4ManyEncodedOsOnlyAsync()` run
+  the same batch on a libuv worker thread and resolve to one Buffer. Worker
+  panics are converted to an error instead of unwinding across FFI.
+- `generateV4ManyEncodedInto(buffer)` and
+  `generateV4ManyEncodedOsOnlyInto(buffer)` write into a Buffer the caller
+  owns. The length must be an exact multiple of 21; it is validated before
+  writing, so a misaligned or over-limit buffer is never partially filled.
+  These functions are the recommended high-throughput path: a 1,000,000-ID
+  batch avoids a 21 MB external allocation and the associated GC churn.
+- Batch Buffers returned by the allocating APIs are registered with V8's
+  external-memory accounting, so repeated batches trigger GC instead of
+  growing RSS silently. `*Into` avoids that accounting entirely because the
+  caller owns the storage.
 - Errors from v4 APIs carry the stable `code` values documented under
   [Errors](#errors), including `TpmUnavailable` and `InvalidInput`.
 - The v1 192-bit API above is unchanged: `generate()` and `generateOsOnly()`
@@ -242,9 +270,15 @@ const buffer = railid.generateV2ManyEncoded({ bits: 192 }, 1000); // 32,000 byte
   `generateV2Many`, and `generateV2ManyEncoded` with the OS-only profile.
   Batch encoded buffers use `count * formatV2(format).encodedLen` bytes.
 
-## Caller-provided buffer API (design, not shipped)
+## Caller-provided buffer APIs
 
-A zero-allocation single-ID API would look like:
+The shipped batch form is `generateV4ManyEncodedInto(buffer)` (and its
+`OsOnly` counterpart): the caller owns the storage, the buffer length must be a
+multiple of 21, and nothing is allocated per call. Prefer it for sustained
+throughput; see [RailID v4](#railid-v4-126-bit).
+
+A zero-allocation **single-ID** API with an explicit offset is still not
+shipped. It would look like:
 
 ```ts
 generateInto(target: Buffer, offset?: number): number;
@@ -256,11 +290,11 @@ generateOsOnlyInto(target: Buffer, offset?: number): number;
 - It performs no allocation and no JS string creation.
 - It is synchronous only.
 
-This is **not shipped** because N-API buffers can be shared with other JS
-execution contexts, and napi-rs documents mutable `Buffer` access as an aliasing
-hazard. Shipping it safely needs an exclusive-ownership guarantee, a rejection
-of `SharedArrayBuffer`-backed buffers, or a custom writer object. Until then,
-use the batch APIs.
+That single-ID form is **not shipped** because N-API buffers can be shared
+with other JS execution contexts, and napi-rs documents mutable `Buffer` access
+as an aliasing hazard. Shipping it safely needs an exclusive-ownership
+guarantee, a rejection of `SharedArrayBuffer`-backed buffers, or a custom
+writer object. Until then, use the batch APIs.
 
 ## Linux and TPM
 

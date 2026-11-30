@@ -4,7 +4,9 @@
 //! APIs. Bulk work runs on the libuv thread pool through `AsyncTask`, while
 //! the TPM backend remains serialized by its process-wide mutex.
 
-use napi::bindgen_prelude::{AsyncTask, Buffer, BufferSlice, Result, ToNapiValue, TypeName};
+use napi::bindgen_prelude::{
+    AsyncTask, Buffer, BufferSlice, JsObjectValue, Object, Result, ToNapiValue, TypeName,
+};
 use napi::{sys, Env, Task, ValueType};
 use napi_derive::napi;
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -19,6 +21,8 @@ const MAX_ENCODED_BATCH_IDS: u32 = 1_000_000;
 const MAX_STRING_BATCH_IDS: u32 = 100_000;
 /// TPM calls are synchronous and serialized, so keep Node-side TPM batches short.
 const MAX_TPM_BATCH_IDS: u32 = 1_024;
+/// Encoded v4 stride: 126 bits as 21 unpadded Base64URL characters.
+const V4_ENCODED_LEN: usize = railid::v4::ENCODED_LEN;
 
 fn batch_limit(os_only: Option<bool>, maximum: u32) -> u32 {
     if os_only.unwrap_or(false) {
@@ -46,6 +50,59 @@ fn profile(os_only: Option<bool>) -> Profile {
         Profile::OsOnlyDegraded
     } else {
         Profile::TpmHybrid
+    }
+}
+
+/// A batch Buffer whose external allocation is reported to V8.
+///
+/// napi-rs creates an owned batch Buffer with `napi_create_external_buffer`:
+/// the bytes live in Rust and are released by the buffer's finalizer, but the
+/// allocation is invisible to V8's external-memory accounting. A 21 MB v4
+/// batch therefore adds no GC pressure, so a loop of batches grows RSS without
+/// a major collection. This wrapper adjusts the counter when the buffer is
+/// handed to JavaScript and attaches a finalizer to that same JS object to
+/// subtract it again, so the count is neither double-counted nor leaked.
+///
+/// `Buffer::from` is used on purpose: `Env::create_buffer_with_data` already
+/// adjusts external memory inside napi-rs and would double-count here.
+pub struct AccountedBuffer(Buffer);
+
+impl AccountedBuffer {
+    /// Report `len` bytes and arrange for the matching subtraction.
+    fn register(env: &Env, raw: sys::napi_value, len: usize) -> Result<()> {
+        env.adjust_external_memory(len as i64)?;
+        let mut object = Object::from_raw(env.raw(), raw);
+        if let Err(error) = object.add_finalizer((), len as i64, |context| {
+            // The environment may already be shutting down; a failed
+            // subtraction only affects bookkeeping at process exit.
+            let _ = context.env.adjust_external_memory(-context.hint);
+        }) {
+            let _ = env.adjust_external_memory(-(len as i64));
+            return Err(error);
+        }
+        Ok(())
+    }
+}
+
+impl TypeName for AccountedBuffer {
+    fn type_name() -> &'static str {
+        Buffer::type_name()
+    }
+
+    fn value_type() -> ValueType {
+        Buffer::value_type()
+    }
+}
+
+impl ToNapiValue for AccountedBuffer {
+    unsafe fn to_napi_value(env: sys::napi_env, value: Self) -> Result<sys::napi_value> {
+        let len = value.0.len();
+        let raw = unsafe { Buffer::to_napi_value(env, value.0)? };
+        if len == 0 {
+            return Ok(raw);
+        }
+        AccountedBuffer::register(&Env::from_raw(env), raw, len)?;
+        Ok(raw)
     }
 }
 
@@ -171,20 +228,85 @@ pub fn generate_v4_buffer_os_only(env: Env) -> Result<Buffer> {
 /// The TPM hybrid profile is fail-closed, and the batch is capped at 1,024 IDs
 /// because TPM access is synchronous.
 #[napi(catch_unwind)]
-pub fn generate_v4_many_encoded(count: u32) -> Result<Buffer> {
+pub fn generate_v4_many_encoded(count: u32) -> Result<AccountedBuffer> {
     let count = check_count(count, MAX_ENCODED_BATCH_IDS.min(MAX_TPM_BATCH_IDS))?;
     railid::v4::generate_many_encoded(count, Profile::TpmHybrid)
-        .map(Buffer::from)
+        .map(|bytes| AccountedBuffer(Buffer::from(bytes)))
         .map_err(v4_error)
 }
 
 /// Generate `count` v4 IDs as one contiguous Base64URL Buffer (`count * 21`)
 /// with the explicitly degraded OS-only profile.
 #[napi(catch_unwind)]
-pub fn generate_v4_many_encoded_os_only(count: u32) -> Result<Buffer> {
+pub fn generate_v4_many_encoded_os_only(count: u32) -> Result<AccountedBuffer> {
     let count = check_count(count, MAX_ENCODED_BATCH_IDS)?;
     railid::v4::generate_many_encoded(count, Profile::OsOnlyDegraded)
-        .map(Buffer::from)
+        .map(|bytes| AccountedBuffer(Buffer::from(bytes)))
+        .map_err(v4_error)
+}
+
+/// Generate `count` v4 IDs asynchronously with the TPM hybrid profile.
+///
+/// The batch runs on a libuv worker thread and resolves to one contiguous
+/// `count * 21` Buffer. TPM access is still serialized by its process-wide
+/// mutex, and the batch is capped at 1,024 IDs.
+#[napi(catch_unwind)]
+pub fn generate_v4_many_encoded_async(count: u32) -> Result<AsyncTask<GenerateV4ManyEncodedTask>> {
+    let count = check_count(count, MAX_ENCODED_BATCH_IDS.min(MAX_TPM_BATCH_IDS))?;
+    Ok(AsyncTask::new(GenerateV4ManyEncodedTask {
+        count,
+        profile: Profile::TpmHybrid,
+    }))
+}
+
+/// Generate `count` v4 IDs asynchronously with the OS-only profile.
+///
+/// The batch runs on a libuv worker thread and resolves to one contiguous
+/// `count * 21` Buffer. Capped at 1,000,000 IDs.
+#[napi(catch_unwind)]
+pub fn generate_v4_many_encoded_os_only_async(
+    count: u32,
+) -> Result<AsyncTask<GenerateV4ManyEncodedTask>> {
+    let count = check_count(count, MAX_ENCODED_BATCH_IDS)?;
+    Ok(AsyncTask::new(GenerateV4ManyEncodedTask {
+        count,
+        profile: Profile::OsOnlyDegraded,
+    }))
+}
+
+/// Derive and validate a v4 batch count from a caller-provided Buffer.
+fn v4_into_count(buffer: &Buffer, maximum: u32) -> Result<u32> {
+    if !buffer.len().is_multiple_of(V4_ENCODED_LEN) {
+        return Err(napi::Error::from_reason(
+            "buffer length must be a multiple of 21",
+        ));
+    }
+    let count = u32::try_from(buffer.len() / V4_ENCODED_LEN)
+        .map_err(|_| napi::Error::from_reason("buffer is too large"))?;
+    check_count(count, maximum)?;
+    Ok(count)
+}
+
+/// Generate v4 IDs with the TPM hybrid profile into a caller-provided Buffer.
+///
+/// The buffer length must be an exact multiple of 21, which determines the
+/// count; the TPM hybrid profile is fail-closed and capped at 1,024 IDs.
+#[napi(catch_unwind)]
+pub fn generate_v4_many_encoded_into(mut buffer: Buffer) -> Result<()> {
+    let max = MAX_ENCODED_BATCH_IDS.min(MAX_TPM_BATCH_IDS);
+    let count = v4_into_count(&buffer, max)?;
+    railid::v4::generate_many_encoded_into(count as usize, Profile::TpmHybrid, &mut buffer)
+        .map_err(v4_error)
+}
+
+/// Generate v4 IDs with the OS-only profile into a caller-provided Buffer.
+///
+/// The buffer length must be an exact multiple of 21, which determines the
+/// count. Capped at 1,000,000 IDs.
+#[napi(catch_unwind)]
+pub fn generate_v4_many_encoded_os_only_into(mut buffer: Buffer) -> Result<()> {
+    let count = v4_into_count(&buffer, MAX_ENCODED_BATCH_IDS)?;
+    railid::v4::generate_many_encoded_into(count as usize, Profile::OsOnlyDegraded, &mut buffer)
         .map_err(v4_error)
 }
 
@@ -337,6 +459,26 @@ impl Task for GenerateManyEncodedTask {
 
     fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
         Ok(Buffer::from(output))
+    }
+}
+
+pub struct GenerateV4ManyEncodedTask {
+    count: usize,
+    profile: Profile,
+}
+
+impl Task for GenerateV4ManyEncodedTask {
+    type Output = Vec<u8>;
+    type JsValue = AccountedBuffer;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        guard_worker(|| {
+            railid::v4::generate_many_encoded(self.count, self.profile).map_err(v4_error)
+        })
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
+        Ok(AccountedBuffer(Buffer::from(output)))
     }
 }
 
@@ -702,14 +844,7 @@ fn unpack_v2_packed(packed: u32) -> (u32, u32, Option<u32>, Option<u32>, bool, b
 
 fn v2_packed_id(packed: u32) -> Result<railid::v2::Id> {
     let (total_bits, mode, tick, timestamp_bits, force, degraded) = unpack_v2_packed(packed);
-    let format = v2_format_from(
-        total_bits,
-        mode,
-        tick,
-        timestamp_bits,
-        Some(force),
-        true,
-    )?;
+    let format = v2_format_from(total_bits, mode, tick, timestamp_bits, Some(force), true)?;
     let profile = if degraded {
         Profile::OsOnlyDegraded
     } else {

@@ -68,6 +68,8 @@ async function main() {
       ['v1 async encoded', () => railid.generateManyEncodedAsync(count, true)],
       ['v4 os-only', () => railid.generateV4ManyEncodedOsOnly(count)],
       ['v4 tpm', () => railid.generateV4ManyEncoded(count)],
+      ['v4 async os-only', () => railid.generateV4ManyEncodedOsOnlyAsync(count)],
+      ['v4 async tpm', () => railid.generateV4ManyEncodedAsync(count)],
     ]) {
       assertCode(fn, 'InvalidInput', `${label} count ${count}`);
     }
@@ -137,6 +139,66 @@ async function main() {
     /exceeds binding limit/
   );
 
+  // v4 async batches resolve to one contiguous Buffer, including counts above
+  // the old 65,536-ID parallel threshold.
+  const v4AsyncSmall = await railid.generateV4ManyEncodedOsOnlyAsync(8);
+  assert.ok(Buffer.isBuffer(v4AsyncSmall));
+  assert.equal(v4AsyncSmall.length, 8 * 21);
+  const v4AsyncLarge = await railid.generateV4ManyEncodedOsOnlyAsync(70_000);
+  assert.equal(v4AsyncLarge.length, 70_000 * 21);
+  for (const index of [0, 1, 69_999]) {
+    const value = v4AsyncLarge.toString('ascii', index * 21, (index + 1) * 21);
+    assert.match(value, /^[A-Za-z0-9_-]{21}$/);
+  }
+
+  // Caller-provided buffers are filled exactly, never reallocated.
+  const v4Into = Buffer.alloc(64 * 21, 0);
+  assert.equal(railid.generateV4ManyEncodedOsOnlyInto(v4Into), undefined);
+  assert.equal(v4Into.length, 64 * 21);
+  for (let index = 0; index < 64; index++) {
+    const value = v4Into.toString('ascii', index * 21, (index + 1) * 21);
+    assert.match(value, /^[A-Za-z0-9_-]{21}$/);
+  }
+  // Zero count is a no-op and does not touch a TPM.
+  const v4IntoEmpty = Buffer.alloc(0);
+  assert.equal(railid.generateV4ManyEncodedInto(v4IntoEmpty), undefined);
+  assert.equal(railid.generateV4ManyEncodedOsOnlyInto(v4IntoEmpty), undefined);
+  assert.equal(v4IntoEmpty.length, 0);
+  // Misaligned and over-limit buffers are rejected before any write.
+  assertCode(
+    () => railid.generateV4ManyEncodedOsOnlyInto(Buffer.alloc(20)),
+    'InvalidInput',
+    'v4 into misaligned 20'
+  );
+  assertCode(
+    () => railid.generateV4ManyEncodedOsOnlyInto(Buffer.alloc(22)),
+    'InvalidInput',
+    'v4 into misaligned 22'
+  );
+  assertCode(
+    () => railid.generateV4ManyEncodedOsOnlyInto(Buffer.allocUnsafe(1_000_001 * 21)),
+    'InvalidInput',
+    'v4 into OS-only cap'
+  );
+  assertCode(
+    () => railid.generateV4ManyEncodedInto(Buffer.alloc(1_025 * 21)),
+    'InvalidInput',
+    'v4 into TPM cap'
+  );
+  assertCode(
+    () => railid.generateV4ManyEncodedOsOnlyInto('not a buffer'),
+    'InvalidInput',
+    'v4 into type'
+  );
+  // Validation must not write to a rejected buffer.
+  const rejected = Buffer.alloc(20, 0x7f);
+  assertCode(
+    () => railid.generateV4ManyEncodedOsOnlyInto(rejected),
+    'InvalidInput',
+    'v4 into leaves rejected buffer untouched'
+  );
+  assert.ok(rejected.every((byte) => byte === 0x7f));
+
   // TPM-less entry point: every generator must use the OS-only profile and
   // must ignore the default entry point's fail-closed behavior.
   const noTpm = require('./no-tpm');
@@ -162,6 +224,32 @@ async function main() {
   );
   assert.throws(
     () => noTpm.generateV4ManyEncoded(1_000_001),
+    /exceeds binding limit/
+  );
+  // The unsuffixed async/into helpers map to the OS-only variants, so the
+  // 1,000,000-ID OS-only cap applies instead of the 1,024-ID TPM cap.
+  const noTpmV4Async = await noTpm.generateV4ManyEncodedAsync(2_048);
+  assert.equal(noTpmV4Async.length, 2_048 * 21);
+  const noTpmV4AsyncOsOnly = await noTpm.generateV4ManyEncodedOsOnlyAsync(2_048);
+  assert.equal(noTpmV4AsyncOsOnly.length, 2_048 * 21);
+  const noTpmV4Into = Buffer.alloc(2_048 * 21, 0);
+  assert.equal(noTpm.generateV4ManyEncodedInto(noTpmV4Into), undefined);
+  assert.match(
+    noTpmV4Into.toString('ascii', 0, 21),
+    /^[A-Za-z0-9_-]{21}$/
+  );
+  const noTpmV4IntoOsOnly = Buffer.alloc(2_048 * 21, 0);
+  assert.equal(noTpm.generateV4ManyEncodedOsOnlyInto(noTpmV4IntoOsOnly), undefined);
+  assert.match(
+    noTpmV4IntoOsOnly.toString('ascii', 2_047 * 21, 2_048 * 21),
+    /^[A-Za-z0-9_-]{21}$/
+  );
+  assert.throws(
+    () => noTpm.generateV4ManyEncodedInto(Buffer.alloc(20)),
+    /multiple of 21/
+  );
+  assert.throws(
+    () => noTpm.generateV4ManyEncodedInto(Buffer.allocUnsafe(1_000_001 * 21)),
     /exceeds binding limit/
   );
   assert.equal(noTpm.generateMany(8).length, 8);
@@ -342,6 +430,9 @@ async function main() {
     assert.equal(tpmV4Buffer.length, 21);
     const tpmV4Batch = railid.generateV4ManyEncoded(4);
     assert.equal(tpmV4Batch.length, 4 * 21);
+    const tpmV4Into = Buffer.alloc(4 * 21, 0);
+    assert.equal(railid.generateV4ManyEncodedInto(tpmV4Into), undefined);
+    assert.match(tpmV4Into.toString('ascii', 0, 21), /^[A-Za-z0-9_-]{21}$/);
     tpmNote = 'TPM profile OK';
   } catch (error) {
     if (process.env.RAILID_REQUIRE_TPM === '1') {
@@ -353,6 +444,49 @@ async function main() {
       assert.equal(error.code, 'TpmUnavailable');
     }
     tpmNote = `TPM profile unavailable: ${error.message}`;
+  }
+
+  // The async v4 batch must not block the event loop. Start a timer, then
+  // launch a 1,024-ID TPM batch (the cap). On a TPM-less host the promise
+  // rejects, but it must still be a Promise and let the timer run.
+  let settled = false;
+  let timerFired = false;
+  let firedBeforeSettlement = false;
+  const timer = new Promise((resolve) => {
+    setTimeout(() => {
+      timerFired = true;
+      firedBeforeSettlement = !settled;
+      resolve();
+    }, 0);
+  });
+  const pending = railid.generateV4ManyEncodedAsync(1_024).then(
+    (buffer) => {
+      settled = true;
+      return buffer;
+    },
+    (error) => {
+      settled = true;
+      throw error;
+    }
+  );
+  assert.equal(typeof pending.then, 'function', 'v4 async returns a Promise');
+  await timer;
+  assert.equal(timerFired, true);
+  try {
+    const buffer = await pending;
+    assert.equal(buffer.length, 1_024 * 21);
+    if (railid.backend() === 'tpm') {
+      assert.equal(
+        firedBeforeSettlement,
+        true,
+        'timer must run before a 1,024-ID TPM batch resolves'
+      );
+    }
+  } catch (error) {
+    if (error.code !== 'TpmUnavailable') {
+      throw error;
+    }
+    tpmNote = `TPM async unavailable: ${error.message}`;
   }
 
   console.log(`railid ${railid.version()} (${railid.backend()} backend)`);
