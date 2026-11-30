@@ -5,19 +5,15 @@ on:
     branches: [main]
     tags: ["v*"]
   pull_request:
-  workflow_dispatch:
-    inputs:
-      tag:
-        description: "Release tag to publish (for example v4.2.1)"
-        required: true
-      run_id:
-        description: "Tag CI run that produced the railid-npm-package artifact"
-        required: true
 
 jobs:
   test:
     name: ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
+    # macOS runner acquisition can fail through no fault of the change. Keep
+    # the job visible, but do not let it block a release; Linux and Windows
+    # remain required.
+    continue-on-error: ${{ matrix.os == 'macos-latest' }}
     strategy:
       fail-fast: false
       matrix:
@@ -99,6 +95,7 @@ jobs:
   capi:
     name: C ABI (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.os == 'macos-latest' }}
     strategy:
       fail-fast: false
       matrix:
@@ -610,6 +607,9 @@ jobs:
       - node-node-versions
       - node-package
     runs-on: ubuntu-22.04
+    # The environment is restricted to v* tags in the repository settings. A
+    # branch dispatch or a workflow edited on a branch cannot deploy here.
+    environment: npm-release
     permissions:
       contents: read
       id-token: write
@@ -629,48 +629,21 @@ jobs:
           node-version: "24"
           registry-url: "https://registry.npmjs.org"
 
-      - name: Inspect package
-        run: ls -l pkg
-
-      - name: Publish with provenance
-        run: npm publish ./pkg/*.tgz --access public --provenance
-
-  # Retry publishing an already-built tag package without re-running the whole
-  # matrix (for example when a macOS runner is unavailable). This lives in the
-  # same workflow file so npm trusted publishing still matches it.
-  npm-publish-manual:
-    name: npm publish (manual retry)
-    if: github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-22.04
-    permissions:
-      contents: read
-      actions: read
-      id-token: write
-    steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: railid-npm-package
-          path: pkg
-          run-id: ${{ inputs.run_id }}
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
-        with:
-          node-version: "24"
-          registry-url: "https://registry.npmjs.org"
-
-      - name: Verify tarball version
-        env:
-          TAG: ${{ inputs.tag }}
+      - name: Check whether the version is already published
+        id: published
         run: |
           set -eu
-          expected="${TAG#v}"
-          actual=$(tar -xOf pkg/*.tgz package/package.json | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>console.log(JSON.parse(s).version))")
-          echo "tarball version: $actual"
-          test "$actual" = "$expected"
+          version=$(node -p "require('./node/package.json').version")
+          if npm view "@neko-makura/railid@$version" version >/dev/null 2>&1; then
+            echo "already=true" >> "$GITHUB_OUTPUT"
+            echo "version $version is already published; skipping"
+          else
+            echo "already=false" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Inspect package
         run: ls -l pkg
 
       - name: Publish with provenance
+        if: steps.published.outputs.already != 'true'
         run: npm publish ./pkg/*.tgz --access public --provenance
