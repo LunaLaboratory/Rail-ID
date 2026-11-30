@@ -122,9 +122,11 @@ The 150-bit model above describes the 192-bit v1 format. v4-126 is a separate
 - Bulk OS-only v4 generation consumes exactly 13 bytes per ID from a bounded
   8 KiB per-worker pool, or directly from the OS when fork-safe registration is
   unavailable.
-- The v4 day comes from the wall clock (`SystemTime`), not the monotonic tick
-  clock. A backwards clock step can move the v4 day backwards; v4 makes no
-  monotonic guarantee.
+- The v4 day comes from the cached 100 ms wall-clock tick. The clock keeps a
+  monotonic floor, so a backwards clock step does not move the day backwards
+  while the process/thread-local cache persists; after a fork or in a fresh
+  process the floor is gone. The full 24-bit day range is reachable because the
+  42-bit v1 tick limit is not applied to the v4 day path.
 
 ## Failure behavior
 

@@ -241,15 +241,25 @@ pub fn timestamp_ticks_from_unix_millis(unix_millis: u64) -> Result<u64, RailIdE
 }
 
 pub(crate) fn ticks_from_system_time(now: SystemTime) -> Result<u64, RailIdError> {
+    let ticks = ticks_from_system_time_raw(now)?;
+    if ticks > TIMESTAMP_MAX {
+        Err(RailIdError::TimestampOutOfRange)
+    } else {
+        Ok(ticks)
+    }
+}
+
+/// Convert a system time to full 100 ms ticks since the Unix epoch.
+///
+/// Unlike [`ticks_from_system_time`], this applies no 42-bit v1 field limit.
+/// The v4 day path uses it so the full 24-bit day range is reachable; the v1
+/// public entry points still reject timestamps above 42 bits.
+pub(crate) fn ticks_from_system_time_raw(now: SystemTime) -> Result<u64, RailIdError> {
     let elapsed = now
         .duration_since(UNIX_EPOCH)
         .map_err(|_| RailIdError::TimestampOutOfRange)?;
     let ticks = elapsed.as_millis() / 100;
-    if ticks > u128::from(TIMESTAMP_MAX) {
-        Err(RailIdError::TimestampOutOfRange)
-    } else {
-        Ok(ticks as u64)
-    }
+    u64::try_from(ticks).map_err(|_| RailIdError::TimestampOutOfRange)
 }
 
 #[cfg(test)]

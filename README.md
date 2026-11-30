@@ -280,7 +280,7 @@ format and API; v4 does not add a second 192-bit API.
 |---|---|
 | Layout | 24-bit UTC day + 102-bit random |
 | Epoch | 2020-01-01T00:00:00Z |
-| Day source | Wall clock (`SystemTime`); a backwards step can move the day backwards |
+| Day source | Cached 100 ms wall-clock tick with a monotonic floor |
 | Range | `0..=16_777_215` days, all reachable; out of range is an error |
 | Encoding | 21 unpadded Base64URL characters |
 | Collision | `n² / 2^103` per UTC day |

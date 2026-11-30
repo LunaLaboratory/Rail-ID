@@ -25,9 +25,12 @@ bit 125                     bit 102 bit 101                       bit 0
 
 - Epoch: `2020-01-01T00:00:00Z` (Unix seconds `1_577_836_800`).
 - Unit: whole UTC days. `0` is 2020-01-01; the day changes at 00:00 UTC.
-- Source: the wall clock (`SystemTime`), truncated to whole UTC days. The full
-  24-bit range is reachable. A backwards clock step can move the day backwards;
-  v4 makes no monotonic guarantee.
+- Source: the cached 100 ms wall-clock tick, truncated to whole UTC days. The
+  clock keeps a monotonic floor while its process/thread-local cache persists,
+  so a backwards clock step does not move the day backwards during that window;
+  a fresh process (or the child after a fork) can observe a corrected clock.
+  The full 24-bit range is reachable because the 42-bit v1 tick limit is not
+  applied to the v4 day path.
 - Range: `0..=16_777_215` (`0x00FF_FFFF`), about 45,900 years.
 - Generation before the epoch or above the maximum returns
   `TimestampOutOfRange`; the value is never clamped.

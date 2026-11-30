@@ -50,9 +50,9 @@ fn os_worker_count(count: usize) -> usize {
 /// Generate `count` encoded RailID v4 values into a caller-provided buffer.
 ///
 /// `output` must be exactly `count * 21` bytes. The day is sampled once from
-/// the wall clock, so every ID in a batch carries the same UTC day. The TPM
-/// profile remains fail-closed and never falls back to the OS CSPRNG; TPM
-/// batches are serialized.
+/// the cached 100 ms wall-clock tick, so every ID in a batch carries the same
+/// UTC day. The TPM profile remains fail-closed and never falls back to the OS
+/// CSPRNG; TPM batches are serialized.
 ///
 /// `count == 0` is a no-op and requires an empty `output`.
 ///
