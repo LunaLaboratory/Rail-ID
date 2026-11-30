@@ -15,6 +15,8 @@ module.exports = {
   // The v4 default profile is fail-closed too; this entry point is the
   // explicit OS-only opt-in.
   generateV4: core.generateV4OsOnly,
+  generateV4Buffer: core.generateV4BufferOsOnly,
+  generateV4ManyEncoded: (count) => core.generateV4ManyEncodedOsOnly(count),
   // The `osOnly` argument is accepted for signature compatibility and always
   // resolves to the OS-only profile.
   generateMany: (count) => core.generateMany(count, true),

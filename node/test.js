@@ -62,6 +62,30 @@ async function main() {
   assert.match(v4OsId, /^[A-Za-z0-9_-]{21}$/);
   assert.equal(Buffer.byteLength(v4OsId, 'latin1'), 21);
 
+  // v4 buffers contain the 21 encoded ASCII bytes, not the raw 16-byte value.
+  const v4OsBuffer = railid.generateV4BufferOsOnly();
+  assert.ok(Buffer.isBuffer(v4OsBuffer));
+  assert.equal(v4OsBuffer.length, 21);
+  assert.match(v4OsBuffer.toString('ascii'), /^[A-Za-z0-9_-]{21}$/);
+
+  // v4 batches use a fixed 21-byte stride with no separators.
+  assert.equal(railid.generateV4ManyEncodedOsOnly(0).length, 0);
+  const v4Batch = railid.generateV4ManyEncodedOsOnly(64);
+  assert.ok(Buffer.isBuffer(v4Batch));
+  assert.equal(v4Batch.length, 64 * 21);
+  for (let index = 0; index < 64; index++) {
+    const encoded = v4Batch.toString('ascii', index * 21, (index + 1) * 21);
+    assert.match(encoded, /^[A-Za-z0-9_-]{21}$/);
+  }
+  assert.throws(
+    () => railid.generateV4ManyEncoded(1_025),
+    /exceeds binding limit/
+  );
+  assert.throws(
+    () => railid.generateV4ManyEncodedOsOnly(1_000_001),
+    /exceeds binding limit/
+  );
+
   // TPM-less entry point: every generator must use the OS-only profile and
   // must ignore the default entry point's fail-closed behavior.
   const noTpm = require('./no-tpm');
@@ -77,6 +101,18 @@ async function main() {
   assert.equal(noTpm.generateV4, railid.generateV4OsOnly);
   assert.match(noTpm.generateV4(), /^[A-Za-z0-9_-]{21}$/);
   assert.match(noTpm.generateV4OsOnly(), /^[A-Za-z0-9_-]{21}$/);
+  assert.equal(noTpm.generateV4Buffer, railid.generateV4BufferOsOnly);
+  assert.equal(noTpm.generateV4Buffer().length, 21);
+  assert.equal(noTpm.generateV4ManyEncoded(2_048).length, 2_048 * 21);
+  assert.equal(noTpm.generateV4ManyEncoded(0).length, 0);
+  assert.equal(
+    noTpm.generateV4ManyEncodedOsOnly,
+    railid.generateV4ManyEncodedOsOnly
+  );
+  assert.throws(
+    () => noTpm.generateV4ManyEncoded(1_000_001),
+    /exceeds binding limit/
+  );
   assert.equal(noTpm.generateMany(8).length, 8);
   assert.equal(noTpm.generateManyEncoded(8).length, 8 * 32);
   assert.equal((await noTpm.generateManyAsync(8)).length, 8);
@@ -213,6 +249,11 @@ async function main() {
     assert.equal(tpmAsync.length, 2);
     const tpmV4 = railid.generateV4();
     assert.match(tpmV4, /^[A-Za-z0-9_-]{21}$/);
+    const tpmV4Buffer = railid.generateV4Buffer();
+    assert.ok(Buffer.isBuffer(tpmV4Buffer));
+    assert.equal(tpmV4Buffer.length, 21);
+    const tpmV4Batch = railid.generateV4ManyEncoded(4);
+    assert.equal(tpmV4Batch.length, 4 * 21);
     tpmNote = 'TPM profile OK';
   } catch (error) {
     if (process.env.RAILID_REQUIRE_TPM === '1') {
