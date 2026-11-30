@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+## 4.2.0 - 2026-11-30
+
+- feat(v4): add `v4::generate_many_encoded_into` and
+  `v4::generate_many_encoded` for contiguous 21-byte v4 records. The day is
+  sampled once per batch; the TPM profile remains fail-closed.
+- feat(node): add `generateV4Buffer`, `generateV4BufferOsOnly`,
+  `generateV4ManyEncoded`, and `generateV4ManyEncodedOsOnly`. The default
+  entry uses TPM; the no-tpm entry maps the unsuffixed names to OS-only.
+  Limits are 1,024 TPM and 1,000,000 OS-only IDs.
+- The v4 C ABI/CLI are unchanged (ABI 4); npm is version-synced at 4.2.0.
+
 ## 4.1.0 - 2026-11-30
 
 - feat(capi): add v4 126-bit single-value entry points

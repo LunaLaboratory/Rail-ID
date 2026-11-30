@@ -121,6 +121,7 @@ fn v4_error_code(error: railid::v4::Error) -> i32 {
     match error {
         Error::TimestampOutOfRange => RAILID_ERROR_TIMESTAMP_OUT_OF_RANGE,
         Error::InvalidLength | Error::InvalidEncoding => RAILID_ERROR_INVALID_INPUT,
+        Error::CapacityOverflow => RAILID_ERROR_CAPACITY_OVERFLOW,
         Error::OsRandomFailure => RAILID_ERROR_OS_RANDOM_FAILURE,
         Error::TpmUnavailable => RAILID_ERROR_TPM_UNAVAILABLE,
         Error::TpmRandomFailure => RAILID_ERROR_TPM_RANDOM_FAILURE,
