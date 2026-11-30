@@ -115,7 +115,29 @@ Limits:
 - OS-only encoded: 1,000,000 IDs
 - TPM: 1,024 IDs
 
-Counts above the limit are rejected before allocation.
+Counts above the limit are rejected before allocation. Every batch `count`
+must be a safe integer in `0..4294967295`; fractional, negative, `NaN`,
+`Infinity`, and out-of-range values throw instead of wrapping. v2 batches use
+the same caps (1,024 TPM / 1,000,000 OS-only).
+
+## Errors
+
+Native N-API failures are mapped once at the JavaScript boundary to a stable
+`error.code`, so callers do not need to parse messages:
+
+| `error.code` | Meaning |
+|---|---|
+| `TpmUnavailable` | The fail-closed TPM hybrid profile has no usable TPM |
+| `TpmRandomFailure` | The TPM was reached but returned no random bytes |
+| `OsRandomFailure` | The operating system CSPRNG failed |
+| `TimestampOutOfRange` | A timestamp does not fit the requested field |
+| `InvalidInput` | Invalid count, format, length, or encoding |
+| `CapacityOverflow` | A batch cannot be represented in memory |
+
+`generate()` / `generateV4()` and the TPM batch APIs throw `TpmUnavailable`
+rather than falling back to OS randomness. The `no-tpm` entry point intentionally
+uses the OS-only profile, so it does not produce that error.
+
 
 `generateBuffer()` avoids the JS string but still allocates a Node Buffer per
 call; for throughput use `generateManyEncoded()` or
@@ -157,6 +179,10 @@ for (let i = 0; i < 1000; i++) {
   same day. `count == 0` returns an empty Buffer.
 - v4 batch limits match v1: 1,024 IDs for the TPM profile and 1,000,000 IDs
   for OS-only. Counts above the limit are rejected before allocation.
+- v4 has no asynchronous batch API yet; use the synchronous encoded batches,
+  or `@neko-makura/railid/no-tpm` for OS-only workloads.
+- Errors from v4 APIs carry the stable `code` values documented under
+  [Errors](#errors), including `TpmUnavailable` and `InvalidInput`.
 - The v1 192-bit API above is unchanged: `generate()` and `generateOsOnly()`
   still return 32-character v1 IDs. v4 does **not** reuse those names.
 
@@ -208,6 +234,9 @@ const buffer = railid.generateV2ManyEncoded({ bits: 192 }, 1000); // 32,000 byte
   emit the format warnings once per call.
 - The v2 epoch is `2020-01-01T00:00:00Z`. Timestamps are returned as decimal
   strings to preserve 64-bit ticks and 128-bit microsecond values.
+- `generateV2Many` and `generateV2ManyEncoded` reject counts above 1,024 (TPM)
+  or 1,000,000 (OS-only) before allocating. Errors use the stable codes in
+  [Errors](#errors); invalid formats and lengths report `InvalidInput`.
 - v2 is not wire-compatible with v1. See `docs/SPEC-v2.md` in the repository.
 - The `no-tpm` entry point exposes `generateV2`, `generateV2Buffer`,
   `generateV2Many`, and `generateV2ManyEncoded` with the OS-only profile.

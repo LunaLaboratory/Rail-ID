@@ -56,6 +56,18 @@ pub const RAILID_V4_ENCODED_LEN: usize = 21;
 /// when an exported signature or the status-code contract changes.
 pub const RAILID_ABI_VERSION: u32 = 4;
 
+/// Largest TPM-hybrid batch accepted by [`railid_generate_many_encoded`].
+pub const RAILID_MAX_TPM_BATCH_IDS: usize = 1_024;
+/// Largest OS-only batch accepted by [`railid_generate_many_encoded`].
+pub const RAILID_MAX_OS_ONLY_BATCH_IDS: usize = 1_000_000;
+
+fn batch_limit(profile: Profile) -> usize {
+    match profile {
+        Profile::TpmHybrid => RAILID_MAX_TPM_BATCH_IDS,
+        Profile::OsOnlyDegraded => RAILID_MAX_OS_ONLY_BATCH_IDS,
+    }
+}
+
 fn error_code(error: RailIdError) -> i32 {
     match error {
         RailIdError::TimestampOutOfRange => RAILID_ERROR_TIMESTAMP_OUT_OF_RANGE,
@@ -189,6 +201,11 @@ unsafe fn v4_generate_encoded(profile: Profile, out: *mut u8, len: usize) -> i32
 /// `profile` is [`RAILID_PROFILE_TPM_HYBRID`] or [`RAILID_PROFILE_OS_ONLY`].
 /// The output is one contiguous block with no separators or terminators.
 ///
+/// A zero `count` is always a successful no-op, even when `out` is null and
+/// `profile` is invalid. Non-zero batches are capped at
+/// [`RAILID_MAX_TPM_BATCH_IDS`] (TPM) or [`RAILID_MAX_OS_ONLY_BATCH_IDS`]
+/// (OS-only); larger requests return [`RAILID_ERROR_CAPACITY_OVERFLOW`].
+///
 /// # Safety
 ///
 /// `out` must point to at least `count * 32` writable bytes, and `len` must be
@@ -200,13 +217,18 @@ pub unsafe extern "C" fn railid_generate_many_encoded(
     out: *mut u8,
     len: usize,
 ) -> i32 {
+    // The documented contract makes count == 0 a no-op regardless of the other
+    // arguments, so check it before validating the profile or pointer.
+    if count == 0 {
+        return RAILID_OK;
+    }
     let profile = match profile {
         RAILID_PROFILE_TPM_HYBRID => Profile::TpmHybrid,
         RAILID_PROFILE_OS_ONLY => Profile::OsOnlyDegraded,
         _ => return RAILID_ERROR_INVALID_PROFILE,
     };
-    if count == 0 {
-        return RAILID_OK;
+    if count > batch_limit(profile) {
+        return RAILID_ERROR_CAPACITY_OVERFLOW;
     }
     if out.is_null() {
         return RAILID_ERROR_NULL_POINTER;
@@ -459,9 +481,121 @@ mod tests {
     }
 
     #[test]
+    fn zero_count_is_a_noop_even_with_an_invalid_profile() {
+        let code = unsafe { railid_generate_many_encoded(7, 0, std::ptr::null_mut(), 0) };
+        assert_eq!(code, RAILID_OK);
+    }
+
+    #[test]
+    fn batch_caps_are_enforced() {
+        let mut output = [0u8; ENCODED_LEN];
+
+        assert_eq!(
+            unsafe {
+                railid_generate_many_encoded(
+                    RAILID_PROFILE_OS_ONLY,
+                    RAILID_MAX_OS_ONLY_BATCH_IDS + 1,
+                    output.as_mut_ptr(),
+                    output.len(),
+                )
+            },
+            RAILID_ERROR_CAPACITY_OVERFLOW
+        );
+        assert_eq!(
+            unsafe {
+                railid_generate_many_encoded(
+                    RAILID_PROFILE_TPM_HYBRID,
+                    RAILID_MAX_TPM_BATCH_IDS + 1,
+                    output.as_mut_ptr(),
+                    output.len(),
+                )
+            },
+            RAILID_ERROR_CAPACITY_OVERFLOW
+        );
+
+        // Just below the cap is not a capacity error (it fails later only
+        // because this test's output buffer is intentionally too small).
+        assert_eq!(
+            unsafe {
+                railid_generate_many_encoded(
+                    RAILID_PROFILE_TPM_HYBRID,
+                    RAILID_MAX_TPM_BATCH_IDS,
+                    output.as_mut_ptr(),
+                    output.len(),
+                )
+            },
+            RAILID_ERROR_BUFFER_TOO_SMALL
+        );
+    }
+
+    #[test]
     fn abi_version_is_four() {
         assert_eq!(railid_abi_version(), ABI_VERSION);
         assert_eq!(RAILID_ABI_VERSION, ABI_VERSION);
+    }
+
+    #[test]
+    fn header_constants_match_implementation() {
+        let header = include_str!("../railid.h");
+
+        for (name, value) in [
+            ("RAILID_ABI_VERSION", format!("{}u", RAILID_ABI_VERSION)),
+            (
+                "RAILID_V4_ENCODED_LEN",
+                format!("{}u", RAILID_V4_ENCODED_LEN),
+            ),
+            (
+                "RAILID_MAX_TPM_BATCH_IDS",
+                format!("{}u", RAILID_MAX_TPM_BATCH_IDS),
+            ),
+            (
+                "RAILID_MAX_OS_ONLY_BATCH_IDS",
+                format!("{}u", RAILID_MAX_OS_ONLY_BATCH_IDS),
+            ),
+            (
+                "RAILID_ERROR_NULL_POINTER",
+                format!("({RAILID_ERROR_NULL_POINTER})"),
+            ),
+            (
+                "RAILID_ERROR_BUFFER_TOO_SMALL",
+                format!("({RAILID_ERROR_BUFFER_TOO_SMALL})"),
+            ),
+            (
+                "RAILID_ERROR_TPM_UNAVAILABLE",
+                format!("({RAILID_ERROR_TPM_UNAVAILABLE})"),
+            ),
+            (
+                "RAILID_ERROR_CAPACITY_OVERFLOW",
+                format!("({RAILID_ERROR_CAPACITY_OVERFLOW})"),
+            ),
+            (
+                "RAILID_ERROR_INVALID_PROFILE",
+                format!("({RAILID_ERROR_INVALID_PROFILE})"),
+            ),
+        ] {
+            let expected = format!("#define {name} {value}");
+            assert!(
+                header.contains(&expected),
+                "railid.h is missing {expected:?}"
+            );
+        }
+
+        for symbol in [
+            "railid_generate_encoded",
+            "railid_generate_os_only_encoded",
+            "railid_v4_generate_encoded",
+            "railid_v4_generate_os_only_encoded",
+            "railid_generate_many_encoded",
+            "railid_reset_after_fork",
+            "railid_version",
+            "railid_error_message",
+            "railid_abi_version",
+        ] {
+            assert!(
+                header.contains(&format!("{symbol}(")),
+                "railid.h is missing the declaration for {symbol}"
+            );
+        }
     }
 
     #[test]

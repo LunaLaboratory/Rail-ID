@@ -65,6 +65,13 @@ if (!binding) {
   throw error;
 }
 
+const {
+  checkCount,
+  batchLimit,
+  stringBatchLimit,
+  wrap,
+} = require('./errors.js');
+
 const v2 = require('./v2.js')(binding);
 const publicBinding = { ...binding };
 
@@ -88,27 +95,62 @@ for (const key of Object.keys(publicBinding)) {
 }
 
 const V1_ENCODED_LEN = 32;
-const V1_OS_LIMIT = 1_000_000;
-const V1_TPM_LIMIT = 1_024;
+
+function generateMany(count, osOnly) {
+  const degraded = Boolean(osOnly);
+  checkCount(count, stringBatchLimit(degraded));
+  return binding.generateMany(count, degraded);
+}
+
+function generateManyAsync(count, osOnly) {
+  const degraded = Boolean(osOnly);
+  checkCount(count, stringBatchLimit(degraded));
+  return binding.generateManyAsync(count, degraded);
+}
 
 function generateManyEncoded(count, osOnly) {
-  if (!Number.isInteger(count) || count < 0 || count > 0xffffffff) {
-    throw new TypeError('count must be an integer between 0 and 4294967295');
-  }
-  const limit = osOnly ? V1_OS_LIMIT : V1_TPM_LIMIT;
-  if (count > limit) {
-    throw new Error(`count ${count} exceeds binding limit ${limit}`);
-  }
+  const degraded = Boolean(osOnly);
+  checkCount(count, batchLimit(degraded));
   const buffer = Buffer.allocUnsafe(count * V1_ENCODED_LEN);
-  binding.generateManyEncodedInto(buffer, Boolean(osOnly));
+  binding.generateManyEncodedInto(buffer, degraded);
   return buffer;
 }
 
-module.exports = {
+function generateManyEncodedAsync(count, osOnly) {
+  const degraded = Boolean(osOnly);
+  checkCount(count, batchLimit(degraded));
+  return binding.generateManyEncodedAsync(count, degraded);
+}
+
+function generateV4ManyEncoded(count) {
+  checkCount(count, batchLimit(false));
+  return binding.generateV4ManyEncoded(count);
+}
+
+function generateV4ManyEncodedOsOnly(count) {
+  checkCount(count, batchLimit(true));
+  return binding.generateV4ManyEncodedOsOnly(count);
+}
+
+const api = {
   ...publicBinding,
+  generateMany,
+  generateManyAsync,
   generateManyEncoded,
+  generateManyEncodedAsync,
+  generateV4ManyEncoded,
+  generateV4ManyEncodedOsOnly,
   // `backend` is the backend compiled into the loaded binary. A TPM build can
   // still return TpmUnavailable at runtime when no TPM device is present.
   backend: () => backend,
   ...v2,
 };
+
+// Map native errors to stable `code` values once, at the public boundary.
+for (const [key, value] of Object.entries(api)) {
+  if (typeof value === 'function') {
+    api[key] = wrap(value);
+  }
+}
+
+module.exports = api;

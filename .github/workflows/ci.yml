@@ -134,9 +134,21 @@ jobs:
         run: |
           set -euo pipefail
           library=railid-capi/target/release/librailid.so
-          count=$(nm -D --defined-only "$library" | grep -cE ' T railid_(abi_version|error_message|generate_encoded|generate_many_encoded|generate_os_only_encoded|reset_after_fork|version)$')
-          test "$count" -eq 7
+          count=$(nm -D --defined-only "$library" | grep -cE ' T railid_(abi_version|error_message|generate_encoded|generate_many_encoded|generate_os_only_encoded|reset_after_fork|version|v4_generate_encoded|v4_generate_os_only_encoded)$')
+          test "$count" -eq 9
           readelf -d "$library" | grep -q 'SONAME.*\[librailid.so\]'
+
+      - name: Check header as C and C++ (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          gcc -std=c11 -x c -fsyntax-only -Irailid-capi railid-capi/railid.h
+          g++ -std=c++17 -x c++ -fsyntax-only -Irailid-capi railid-capi/railid.h
+
+      - name: C smoke test (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
           cat > /tmp/railid_smoke.c <<'EOF'
           #include <stdio.h>
           #include "railid.h"
@@ -164,9 +176,15 @@ jobs:
           output=$(/tmp/railid_smoke)
           test "${#output}" -eq 32
 
-      - name: Check install name (macOS)
+      - name: Check install name and versions (macOS)
         if: runner.os == 'macOS'
-        run: otool -D railid-capi/target/release/librailid.dylib | grep -q 'librailid.dylib'
+        shell: bash
+        run: |
+          set -euo pipefail
+          library=railid-capi/target/release/librailid.dylib
+          otool -D "$library" | grep -q 'librailid.dylib'
+          expected=$(sed -n 's/^version = "\(.*\)"/\1/p' railid-capi/Cargo.toml | head -n1)
+          otool -L "$library" | grep -q "compatibility version 4.0.0, current version ${expected}"
 
       - name: C smoke test (macOS)
         if: runner.os == 'macOS'
@@ -199,6 +217,67 @@ jobs:
             -Wl,-rpath,"$PWD/railid-capi/target/release"
           output=$(/tmp/railid_smoke)
           test "${#output}" -eq 32
+
+      - name: C smoke test (Windows MSVC)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          $vsPath = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $vsPath) { throw 'Visual Studio C++ tools not found' }
+          $vcvars = Join-Path $vsPath 'VC\Auxiliary\Build\vcvars64.bat'
+          $release = Join-Path $PWD 'railid-capi\target\release'
+          $import = Join-Path $release 'railid.dll.lib'
+          if (-not (Test-Path $import)) { $import = Join-Path $release 'railid.lib' }
+          if (-not (Test-Path $import)) { throw "import library not found under $release" }
+          $source = @'
+          #include <stdio.h>
+          #include "railid.h"
+
+          static int valid_v4(const unsigned char *id) {
+              for (size_t i = 0; i < RAILID_V4_ENCODED_LEN; i++) {
+                  unsigned char c = id[i];
+                  if (!((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
+                        (c >= '0' && c <= '9') || c == '-' || c == '_')) {
+                      return 0;
+                  }
+              }
+              return 1;
+          }
+
+          int main(void) {
+              unsigned char id[RAILID_V4_ENCODED_LEN];
+              if (railid_abi_version() != RAILID_ABI_VERSION) return 1;
+              if (railid_version()[0] == '\0') return 2;
+              int32_t status = railid_v4_generate_encoded(id, sizeof(id));
+              if (status != RAILID_OK && status != RAILID_ERROR_TPM_UNAVAILABLE) {
+                  fprintf(stderr, "%s\n", railid_error_message(status));
+                  return 3;
+              }
+              if (status == RAILID_OK && !valid_v4(id)) return 4;
+              if (railid_v4_generate_os_only_encoded(id, sizeof(id)) != RAILID_OK) return 5;
+              if (!valid_v4(id)) return 6;
+              fwrite(id, 1, sizeof(id), stdout);
+              return 0;
+          }
+          '@
+          $cfile = Join-Path $env:RUNNER_TEMP 'railid_smoke.c'
+          Set-Content -Path $cfile -Value $source -Encoding ascii
+          $bat = @"
+          @echo off
+          call "$vcvars" >nul
+          cl /nologo /W4 /I"$PWD\railid-capi" "%RUNNER_TEMP%\railid_smoke.c" /Fe:"%RUNNER_TEMP%\railid_smoke.exe" /link "$import"
+          "@
+          $batfile = Join-Path $env:RUNNER_TEMP 'build_railid_smoke.bat'
+          Set-Content -Path $batfile -Value $bat -Encoding ascii
+          cmd /c $batfile
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $env:PATH = "$release;$env:PATH"
+          $out = Join-Path $env:RUNNER_TEMP 'railid_smoke.bin'
+          $process = Start-Process -FilePath "$env:RUNNER_TEMP\railid_smoke.exe" `
+            -NoNewWindow -Wait -PassThru -RedirectStandardOutput $out
+          if ($process.ExitCode -ne 0) { exit $process.ExitCode }
+          if ((Get-Item $out).Length -ne 21) { throw "expected 21 bytes, got $((Get-Item $out).Length)" }
 
   cross-check:
     name: 32-bit check

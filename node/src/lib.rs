@@ -7,11 +7,13 @@
 use napi::bindgen_prelude::{AsyncTask, Buffer, BufferSlice, Result, ToNapiValue, TypeName};
 use napi::{sys, Env, Task, ValueType};
 use napi_derive::napi;
+use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::ptr;
 
 use railid::{Profile, RailId, RailIdError, ENCODED_LEN};
 
-/// Hard cap for encoded batches returned through N-API (32 MiB at 1M IDs).
+/// Hard cap for encoded batches returned through N-API: 32 MB at 1M v1 IDs
+/// (32-byte stride) or 21 MB at 1M v4 IDs (21-byte stride).
 const MAX_ENCODED_BATCH_IDS: u32 = 1_000_000;
 /// Hard cap for owned JS String arrays (roughly 10-25 MiB at 100k IDs).
 const MAX_STRING_BATCH_IDS: u32 = 100_000;
@@ -168,7 +170,7 @@ pub fn generate_v4_buffer_os_only(env: Env) -> Result<Buffer> {
 ///
 /// The TPM hybrid profile is fail-closed, and the batch is capped at 1,024 IDs
 /// because TPM access is synchronous.
-#[napi]
+#[napi(catch_unwind)]
 pub fn generate_v4_many_encoded(count: u32) -> Result<Buffer> {
     let count = check_count(count, MAX_ENCODED_BATCH_IDS.min(MAX_TPM_BATCH_IDS))?;
     railid::v4::generate_many_encoded(count, Profile::TpmHybrid)
@@ -178,7 +180,7 @@ pub fn generate_v4_many_encoded(count: u32) -> Result<Buffer> {
 
 /// Generate `count` v4 IDs as one contiguous Base64URL Buffer (`count * 21`)
 /// with the explicitly degraded OS-only profile.
-#[napi]
+#[napi(catch_unwind)]
 pub fn generate_v4_many_encoded_os_only(count: u32) -> Result<Buffer> {
     let count = check_count(count, MAX_ENCODED_BATCH_IDS)?;
     railid::v4::generate_many_encoded(count, Profile::OsOnlyDegraded)
@@ -187,7 +189,7 @@ pub fn generate_v4_many_encoded_os_only(count: u32) -> Result<Buffer> {
 }
 
 /// Generate `count` IDs as a JavaScript string array.
-#[napi]
+#[napi(catch_unwind)]
 pub fn generate_many(count: u32, os_only: Option<bool>) -> Result<Vec<Latin1RailId>> {
     let count = check_count(count, batch_limit(os_only, MAX_STRING_BATCH_IDS))?;
     railid::generate_many(count, profile(os_only))
@@ -196,7 +198,7 @@ pub fn generate_many(count: u32, os_only: Option<bool>) -> Result<Vec<Latin1Rail
 }
 
 /// Generate `count` IDs as one contiguous Base64URL Buffer (`count * 32` bytes).
-#[napi]
+#[napi(catch_unwind)]
 pub fn generate_many_encoded(count: u32, os_only: Option<bool>) -> Result<Buffer> {
     let count = check_count(count, batch_limit(os_only, MAX_ENCODED_BATCH_IDS))?;
     railid::generate_many_encoded_batch(count, profile(os_only))
@@ -205,7 +207,7 @@ pub fn generate_many_encoded(count: u32, os_only: Option<bool>) -> Result<Buffer
 }
 
 /// Generate `count` IDs into a caller-provided Buffer (`count * 32` bytes).
-#[napi]
+#[napi(catch_unwind)]
 pub fn generate_many_encoded_into(mut buffer: Buffer, os_only: Option<bool>) -> Result<()> {
     if !buffer.len().is_multiple_of(ENCODED_LEN) {
         return Err(napi::Error::from_reason(
@@ -220,7 +222,7 @@ pub fn generate_many_encoded_into(mut buffer: Buffer, os_only: Option<bool>) -> 
 }
 
 /// Generate `count` IDs asynchronously as a JavaScript string array.
-#[napi]
+#[napi(catch_unwind)]
 pub fn generate_many_async(
     count: u32,
     os_only: Option<bool>,
@@ -233,7 +235,7 @@ pub fn generate_many_async(
 }
 
 /// Generate `count` IDs asynchronously as one contiguous Base64URL Buffer.
-#[napi]
+#[napi(catch_unwind)]
 pub fn generate_many_encoded_async(
     count: u32,
     os_only: Option<bool>,
@@ -288,14 +290,27 @@ pub struct GenerateManyTask {
     profile: Profile,
 }
 
+/// A panic in a libuv worker would otherwise unwind across `extern "C"` and
+/// abort the process; `#[napi(catch_unwind)]` only covers the JS-thread entry.
+fn guard_worker<T>(work: impl FnOnce() -> Result<T>) -> Result<T> {
+    match catch_unwind(AssertUnwindSafe(work)) {
+        Ok(result) => result,
+        Err(_) => Err(napi::Error::from_reason(
+            "panic while generating a batch on the worker thread",
+        )),
+    }
+}
+
 impl Task for GenerateManyTask {
     type Output = Vec<Latin1RailId>;
     type JsValue = Vec<Latin1RailId>;
 
     fn compute(&mut self) -> Result<Self::Output> {
-        railid::generate_many(self.count, self.profile)
-            .map(|ids| ids.into_iter().map(Latin1RailId::from_id).collect())
-            .map_err(to_napi_error)
+        guard_worker(|| {
+            railid::generate_many(self.count, self.profile)
+                .map(|ids| ids.into_iter().map(Latin1RailId::from_id).collect())
+                .map_err(to_napi_error)
+        })
     }
 
     fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
@@ -313,9 +328,11 @@ impl Task for GenerateManyEncodedTask {
     type JsValue = Buffer;
 
     fn compute(&mut self) -> Result<Self::Output> {
-        railid::generate_many_encoded_batch(self.count, self.profile)
-            .map(|batch| batch.into_bytes())
-            .map_err(to_napi_error)
+        guard_worker(|| {
+            railid::generate_many_encoded_batch(self.count, self.profile)
+                .map(|batch| batch.into_bytes())
+                .map_err(to_napi_error)
+        })
     }
 
     fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
@@ -582,7 +599,7 @@ pub fn v2_generate(
 }
 
 /// Generate `count` v2 values as a string array.
-#[napi]
+#[napi(catch_unwind)]
 pub fn v2_generate_many(
     total_bits: u32,
     mode: u32,
@@ -593,7 +610,9 @@ pub fn v2_generate_many(
     degraded: Option<bool>,
 ) -> Result<Latin1V2Batch> {
     let format = v2_format_from(total_bits, mode, tick, timestamp_bits, force, true)?;
-    let profile = if degraded.unwrap_or(false) {
+    let degraded = degraded.unwrap_or(false);
+    check_count(count, batch_limit(Some(degraded), MAX_ENCODED_BATCH_IDS))?;
+    let profile = if degraded {
         Profile::OsOnlyDegraded
     } else {
         Profile::TpmHybrid
@@ -604,7 +623,7 @@ pub fn v2_generate_many(
 }
 
 /// Generate `count` v2 values as one contiguous Buffer (`count * encoded_len`).
-#[napi]
+#[napi(catch_unwind)]
 pub fn v2_generate_many_encoded(
     total_bits: u32,
     mode: u32,
@@ -615,7 +634,9 @@ pub fn v2_generate_many_encoded(
     degraded: Option<bool>,
 ) -> Result<Buffer> {
     let format = v2_format_from(total_bits, mode, tick, timestamp_bits, force, true)?;
-    let profile = if degraded.unwrap_or(false) {
+    let degraded = degraded.unwrap_or(false);
+    check_count(count, batch_limit(Some(degraded), MAX_ENCODED_BATCH_IDS))?;
+    let profile = if degraded {
         Profile::OsOnlyDegraded
     } else {
         Profile::TpmHybrid
@@ -627,7 +648,7 @@ pub fn v2_generate_many_encoded(
 
 /// Generate `count` v2 values into a caller-provided Buffer.
 #[allow(clippy::too_many_arguments)]
-#[napi]
+#[napi(catch_unwind)]
 pub fn v2_generate_many_encoded_into(
     total_bits: u32,
     mode: u32,
@@ -639,6 +660,8 @@ pub fn v2_generate_many_encoded_into(
     mut buffer: Buffer,
 ) -> Result<()> {
     let format = v2_format_from(total_bits, mode, tick, timestamp_bits, force, true)?;
+    let degraded = degraded.unwrap_or(false);
+    check_count(count, batch_limit(Some(degraded), MAX_ENCODED_BATCH_IDS))?;
     let expected = (count as usize)
         .checked_mul(format.encoded_len())
         .ok_or_else(|| napi::Error::from_reason("buffer is too large"))?;
@@ -647,7 +670,7 @@ pub fn v2_generate_many_encoded_into(
             "buffer length must be count * encodedLen",
         ));
     }
-    let profile = if degraded.unwrap_or(false) {
+    let profile = if degraded {
         Profile::OsOnlyDegraded
     } else {
         Profile::TpmHybrid
