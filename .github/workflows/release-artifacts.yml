@@ -49,7 +49,8 @@ jobs:
         run: |
           set -euo pipefail
           version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n1)
-          name="railid-capi-${{ matrix.name }}-v${version}"
+          compact="${version//./}"
+          name="railid-capi-${{ matrix.name }}-v${compact}"
           mkdir -p pkg
           cp railid-capi/target/release/librailid.so \
              railid-capi/railid.h \
@@ -63,7 +64,8 @@ jobs:
         shell: pwsh
         run: |
           $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"').Matches.Groups[1].Value
-          $name = "railid-capi-${{ matrix.name }}-v$version"
+          $compact = $version -replace '\.', ''
+          $name = "railid-capi-${{ matrix.name }}-v$compact"
           New-Item -ItemType Directory -Force pkg | Out-Null
           Copy-Item -Path @(
             'railid-capi/target/release/railid.dll',
