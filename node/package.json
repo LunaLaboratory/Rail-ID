@@ -28,6 +28,7 @@
   "files": [
     "index.js",
     "index.d.ts",
+    "errors.js",
     "no-tpm.js",
     "no-tpm.d.ts",
     "v2.js",

@@ -3,6 +3,17 @@
 const assert = require('node:assert');
 const railid = require('./index');
 
+function assertCode(fn, code, label) {
+  assert.throws(
+    fn,
+    (error) => {
+      assert.equal(error.code, code, `${label}: ${error.message}`);
+      return true;
+    },
+    label
+  );
+}
+
 async function main() {
   assert.match(railid.version(), /^\d+\.\d+\.\d+/);
   assert.ok(['tpm', 'os-only'].includes(railid.backend()));
@@ -45,15 +56,55 @@ async function main() {
   assert.ok(Buffer.isBuffer(asyncBatch));
   assert.equal(asyncBatch.length, 8 * 32);
 
-  assert.throws(() => railid.decode('not-a-railid'), /Error/);
-  assert.throws(
-    () => railid.generateManyEncoded(0xffffffff, true),
-    /exceeds binding limit/
+  assertCode(() => railid.decode('not-a-railid'), 'InvalidInput', 'decode');
+
+  // Count validation: N-API `u32` would silently wrap these values.
+  const badCounts = [2 ** 32, 2 ** 32 + 1, 1.5, -1, NaN, Infinity];
+  for (const count of badCounts) {
+    for (const [label, fn] of [
+      ['v1 strings', () => railid.generateMany(count, true)],
+      ['v1 encoded', () => railid.generateManyEncoded(count, true)],
+      ['v1 async strings', () => railid.generateManyAsync(count, true)],
+      ['v1 async encoded', () => railid.generateManyEncodedAsync(count, true)],
+      ['v4 os-only', () => railid.generateV4ManyEncodedOsOnly(count)],
+      ['v4 tpm', () => railid.generateV4ManyEncoded(count)],
+    ]) {
+      assertCode(fn, 'InvalidInput', `${label} count ${count}`);
+    }
+  }
+
+  // Documented caps are enforced before allocation and before touching a TPM.
+  assertCode(
+    () => railid.generateMany(1_025),
+    'InvalidInput',
+    'v1 TPM string cap'
   );
-  assert.throws(
-    () => railid.generateMany(0xffffffff, true),
-    /exceeds binding limit/
+  assertCode(
+    () => railid.generateManyEncoded(1_025),
+    'InvalidInput',
+    'v1 TPM encoded cap'
   );
+  assertCode(
+    () => railid.generateManyEncoded(1_000_001, true),
+    'InvalidInput',
+    'v1 OS-only encoded cap'
+  );
+  assertCode(
+    () => railid.generateMany(100_001, true),
+    'InvalidInput',
+    'v1 OS-only string cap'
+  );
+  assertCode(
+    () => railid.generateV4ManyEncoded(1_025),
+    'InvalidInput',
+    'v4 TPM cap'
+  );
+  assertCode(
+    () => railid.generateV4ManyEncodedOsOnly(1_000_001),
+    'InvalidInput',
+    'v4 OS-only cap'
+  );
+
 
   // RailID v4: the native 126-bit format is a separate 21-character string
   // API. v1 `generate()`/`generateOsOnly()` remain the 192-bit API.
@@ -185,6 +236,33 @@ async function main() {
   assert.equal(noTpm.generateV2ManyEncoded({ bits: 512 }, 0).length, 0);
   assert.throws(() => noTpm.generateV2Many({ bits: 192 }, -1), /count/);
   assert.throws(() => noTpm.generateV2Many({ bits: 192 }, 1.5), /count/);
+  for (const count of badCounts) {
+    assertCode(
+      () => noTpm.generateV2Many({ bits: 192 }, count),
+      'InvalidInput',
+      `v2 strings count ${count}`
+    );
+    assertCode(
+      () => noTpm.generateV2ManyEncoded({ bits: 192 }, count),
+      'InvalidInput',
+      `v2 encoded count ${count}`
+    );
+  }
+  assertCode(
+    () => railid.generateV2Many({ bits: 32 }, 1_025),
+    'InvalidInput',
+    'v2 TPM cap'
+  );
+  assertCode(
+    () => noTpm.generateV2Many({ bits: 32 }, 1_000_001),
+    'InvalidInput',
+    'v2 OS-only string cap'
+  );
+  assertCode(
+    () => noTpm.generateV2ManyEncoded({ bits: 32 }, 1_000_001),
+    'InvalidInput',
+    'v2 OS-only encoded cap'
+  );
   assert.strictEqual(
     railid.decodeV2(noTpm.generateV2({ bits: 126 }), { bits: 126 }).timestampMs,
     null
@@ -213,6 +291,16 @@ async function main() {
 
   assert.throws(() => railid.formatV2({ bits: 128 }), /invalid v2 format/);
   assert.throws(() => railid.decodeV2(v2id, { bits: 256 }), /length/);
+  assertCode(
+    () => railid.formatV2({ bits: 128 }),
+    'InvalidInput',
+    'v2 format error code'
+  );
+  assertCode(
+    () => railid.decodeV2(v2id, { bits: 256 }),
+    'InvalidInput',
+    'v2 decode error code'
+  );
   assert.throws(
     () => railid.formatV2({ bits: 192, time: { tick: '1s' }, force: true }),
     /bits is required/
@@ -258,6 +346,11 @@ async function main() {
   } catch (error) {
     if (process.env.RAILID_REQUIRE_TPM === '1') {
       throw error;
+    }
+    // A missing TPM must be programmatically distinguishable from other
+    // runtime failures without parsing free-form text.
+    if (/TPM 2\.0 is unavailable/.test(error.message)) {
+      assert.equal(error.code, 'TpmUnavailable');
     }
     tpmNote = `TPM profile unavailable: ${error.message}`;
   }

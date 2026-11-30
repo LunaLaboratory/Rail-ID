@@ -17,6 +17,10 @@ extern "C" {
 #define RAILID_PROFILE_TPM_HYBRID 0u
 #define RAILID_PROFILE_OS_ONLY 1u
 
+/* Batch caps enforced by railid_generate_many_encoded. */
+#define RAILID_MAX_TPM_BATCH_IDS 1024u
+#define RAILID_MAX_OS_ONLY_BATCH_IDS 1000000u
+
 /* C ABI revision, independent of the crate version. */
 #define RAILID_ABI_VERSION 4u
 
@@ -58,9 +62,11 @@ int32_t railid_v4_generate_os_only_encoded(uint8_t *out, size_t len);
 /*
  * Generate `count` IDs into one contiguous block (`count * 32` bytes, no
  * separators). `profile` is RAILID_PROFILE_TPM_HYBRID or
- * RAILID_PROFILE_OS_ONLY. `count * 32` must not exceed `isize::MAX`;
- * larger requests return RAILID_ERROR_CAPACITY_OVERFLOW. With `count == 0`
- * the function is a no-op and accepts a NULL output pointer.
+ * RAILID_PROFILE_OS_ONLY. `count == 0` is always a successful no-op, even
+ * with a NULL pointer and an invalid profile. Non-zero batches are capped at
+ * RAILID_MAX_TPM_BATCH_IDS (TPM) or RAILID_MAX_OS_ONLY_BATCH_IDS (OS-only);
+ * larger requests return RAILID_ERROR_CAPACITY_OVERFLOW. `count * 32` must
+ * also not exceed `isize::MAX`.
  *
  * On a non-OK return, any bytes already written to `out` are partial and must
  * not be used. Panics are caught only when the library is built with

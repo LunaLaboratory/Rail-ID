@@ -1,6 +1,6 @@
-import type { DecodedRailId } from "./index";
+import type { DecodedRailId, RailIdError, RailIdErrorCode } from "./index";
 
-export type { DecodedRailId };
+export type { DecodedRailId, RailIdError, RailIdErrorCode };
 export type Backend = "os-only";
 
 /** Generate one RailID with the explicitly degraded OS-only profile. */
@@ -64,7 +64,7 @@ export type { V2Decoded, V2Format, V2FormatInfo };
 /** Generate one OS-only v2 value. */
 export declare function generateV2(format: V2Format): string;
 
-/** Generate one OS-only v2 value as 32-171 ASCII bytes. */
+/** Generate one OS-only v2 value as 3-171 ASCII bytes. */
 export declare function generateV2Buffer(format: V2Format): Buffer;
 
 /** Generate `count` OS-only v2 values as a string array. */

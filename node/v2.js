@@ -1,5 +1,7 @@
 'use strict';
 
+const { checkCount, batchLimit } = require('./errors.js');
+
 const TICKS = ['1d', '1h', '1s', '100ms', '10ms', '1ms', '0.1ms'];
 
 function tickIndex(name) {
@@ -182,33 +184,23 @@ module.exports = function createV2(binding) {
     return binding.v2GenerateBufferPacked(entry.key | (profile === 'os-only' ? 1 << 24 : 0));
   }
 
-  function batchCount(count) {
-    if (!Number.isInteger(count) || count < 0 || count > 0xFFFFFFFF) {
-      throw new TypeError('count must be an integer between 0 and 4294967295');
-    }
-    return count;
-  }
-
   function generateV2Many(format, count, profile) {
-    batchCount(count);
+    const degraded = profile === 'os-only';
+    checkCount(count, batchLimit(degraded));
     const args = toNativeArguments(format);
     const entry = cachedInfo(args);
     emitWarnings(entry.commands);
-    return binding.v2GenerateMany(...args, count, profile === 'os-only');
+    return binding.v2GenerateMany(...args, count, degraded);
   }
 
   function generateV2ManyEncoded(format, count, profile) {
-    batchCount(count);
+    const degraded = profile === 'os-only';
+    checkCount(count, batchLimit(degraded));
     const args = toNativeArguments(format);
     const entry = cachedInfo(args);
     emitWarnings(entry.commands);
     const buffer = Buffer.allocUnsafe(count * entry.info.encodedLen);
-    binding.v2GenerateManyEncodedInto(
-      ...args,
-      count,
-      profile === 'os-only',
-      buffer
-    );
+    binding.v2GenerateManyEncodedInto(...args, count, degraded, buffer);
     return buffer;
   }
 

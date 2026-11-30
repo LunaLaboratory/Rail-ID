@@ -1,5 +1,26 @@
 export type Backend = "tpm" | "os-only";
 
+/**
+ * Stable `error.code` values set by the bindings. Native N-API failures are
+ * mapped to these codes at the JavaScript boundary; `TpmUnavailable` is the
+ * fail-closed signal from the TPM hybrid profile.
+ */
+export type RailIdErrorCode =
+  | "TpmUnavailable"
+  | "TpmRandomFailure"
+  | "OsRandomFailure"
+  | "TimestampOutOfRange"
+  | "InvalidInput"
+  | "CapacityOverflow";
+
+/**
+ * Errors thrown by the bindings carry one of the {@link RailIdErrorCode}
+ * values in `code`.
+ */
+export interface RailIdError extends Error {
+  code: RailIdErrorCode;
+}
+
 export interface DecodedRailId {
   /** Unix timestamp in milliseconds. */
   timestampMs: number;
@@ -39,16 +60,19 @@ export declare function generateV4BufferOsOnly(): Buffer;
 /**
  * Generate `count` v4 IDs as one contiguous `count * 21` Buffer with the TPM
  * hybrid profile. Capped at 1,024 IDs and fails closed without a TPM.
+ * Counts are validated before allocation; invalid counts throw `InvalidInput`.
+ * v4 has no asynchronous batch API yet.
  */
 export declare function generateV4ManyEncoded(count: number): Buffer;
 
 /**
  * Generate `count` v4 IDs as one contiguous `count * 21` Buffer with the
- * explicitly degraded OS-only profile. Capped at 1,000,000 IDs.
+ * explicitly degraded OS-only profile. Capped at 1,000,000 IDs. Invalid
+ * counts throw `InvalidInput`.
  */
 export declare function generateV4ManyEncodedOsOnly(count: number): Buffer;
 
-/** Generate `count` IDs synchronously as strings. */
+/** Generate `count` IDs synchronously as strings. OS-only strings cap at 100,000. */
 export declare function generateMany(count: number, osOnly?: boolean): string[];
 
 /** Generate `count` IDs synchronously as one contiguous `count * 32` Buffer. */
@@ -121,7 +145,7 @@ export declare function generateV2(format: V2Format): string;
 /** Generate one v2 value as 3-171 ASCII bytes. */
 export declare function generateV2Buffer(format: V2Format): Buffer;
 
-/** Generate `count` v2 values as a string array. */
+/** Generate `count` v2 values as a string array. Capped at 1,024 (TPM) or 1,000,000 (OS-only). */
 export declare function generateV2Many(format: V2Format, count: number): string[];
 
 /** Generate `count` v2 values as one contiguous `count * encodedLen` Buffer. */
