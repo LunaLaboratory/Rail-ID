@@ -4,8 +4,9 @@
 //! ID. The encoded output is contiguous: `count` segments of exactly
 //! [`ENCODED_LEN`] ASCII Base64URL bytes with no separators.
 //!
-//! Large OS-only batches are split across scoped worker threads (see
-//! [`crate::bulk_worker_count`]); small OS-only batches stay sequential, and
+//! Large OS-only batches (at least 64K IDs) are split across scoped worker
+//! threads, using up to one worker per 16K IDs and bounded by
+//! [`crate::bulk_worker_count`]. Smaller OS-only batches stay sequential, and
 //! the TPM profile always stays serialized because the TPM is a single device
 //! and must remain fail-closed.
 
@@ -13,6 +14,18 @@ use crate::v4::error::Error;
 use crate::v4::generate::{current_days, source_error};
 use crate::v4::id::{Id126, ENCODED_LEN, RANDOM_BYTES};
 use crate::{Profile, RandomSource, SystemRandomSource};
+
+// v4-specific: avoid thread-startup regressions on medium batches.
+const V4_PARALLEL_MIN_IDS: usize = 64 * 1024;
+const V4_MIN_IDS_PER_WORKER: usize = 16 * 1024;
+
+fn os_worker_count(count: usize) -> usize {
+    if count < V4_PARALLEL_MIN_IDS {
+        return 1;
+    }
+    let by_work = count / V4_MIN_IDS_PER_WORKER;
+    crate::bulk_worker_count(count).min(by_work).max(1)
+}
 
 /// Generate `count` encoded RailID v4 values into a caller-provided buffer.
 ///
@@ -91,8 +104,9 @@ fn fill_encoded<S: RandomSource + ?Sized>(
     }
 }
 
-/// Generate an OS-only batch, splitting it across scoped workers when the
-/// batch is large enough. Small batches keep the serial per-ID path.
+/// Generate an OS-only batch, splitting it across scoped workers for large
+/// batches (at least 64K IDs, up to one worker per 16K IDs). Small batches keep
+/// the serial per-ID path.
 fn fill_os_encoded<S: RandomSource + ?Sized>(
     count: usize,
     days: u32,
@@ -101,7 +115,7 @@ fn fill_os_encoded<S: RandomSource + ?Sized>(
 ) -> Result<(), Error> {
     debug_assert_eq!(output.len(), count * ENCODED_LEN);
 
-    let workers = crate::bulk_worker_count(count);
+    let workers = os_worker_count(count);
     if workers <= 1 {
         return fill_serial(count, Profile::OsOnlyDegraded, days, source, output);
     }
@@ -259,10 +273,20 @@ mod tests {
     }
 
     #[test]
+    fn os_worker_count_avoids_over_threading_medium_batches() {
+        assert_eq!(os_worker_count(32_000), 1);
+        assert!(os_worker_count(64 * 1024) > 1);
+
+        let workers = os_worker_count(1_000_000);
+        assert!(workers > 1);
+        assert!(workers <= crate::bulk_worker_count(1_000_000));
+    }
+
+    #[test]
     fn large_parallel_batch_is_well_formed_and_unique() {
-        // Crosses the 4_096-ID threshold, so this uses scoped workers.
-        const COUNT: usize = 20_000;
-        assert!(crate::bulk_worker_count(COUNT) > 1);
+        // Crosses the 64K-ID parallel threshold.
+        const COUNT: usize = 70_000;
+        assert!(os_worker_count(COUNT) > 1);
 
         let batch = generate_many_encoded(COUNT, Profile::OsOnlyDegraded).unwrap();
         assert_eq!(batch.len(), COUNT * ENCODED_LEN);
@@ -298,10 +322,10 @@ mod tests {
 
     #[test]
     fn tpm_batch_is_fail_closed_across_multiple_worker_chunks() {
-        // 8_192 would span several OS-only workers, but TPM work stays serial
+        // 70_000 would span several OS-only workers, but TPM work stays serial
         // and leaves the buffer untouched after the first failure.
-        const COUNT: usize = 8_192;
-        assert!(crate::bulk_worker_count(COUNT) > 1);
+        const COUNT: usize = 70_000;
+        assert!(os_worker_count(COUNT) > 1);
 
         let mut output = vec![0u8; COUNT * ENCODED_LEN];
         let mut source = UnavailableTpm;
