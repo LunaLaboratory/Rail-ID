@@ -5,10 +5,16 @@
 //! [`ENCODED_LEN`] ASCII Base64URL bytes with no separators.
 //!
 //! Large OS-only batches (at least 64K IDs) are split across scoped worker
-//! threads, using up to one worker per 16K IDs and bounded by
-//! [`crate::bulk_worker_count`]. Smaller OS-only batches stay sequential, and
-//! the TPM profile always stays serialized because the TPM is a single device
-//! and must remain fail-closed.
+//! threads, using up to one worker per 16K IDs and bounded by the available
+//! parallelism. Smaller OS-only batches stay sequential, and the TPM profile
+//! always stays serialized because the TPM is a single device and must remain
+//! fail-closed.
+//!
+//! A worker panic is contained and reported as [`Error::WorkerFailure`]; it
+//! never unwinds across the public batch API. Builds with `panic = "abort"`
+//! cannot catch a panic and terminate instead.
+
+use std::panic::{catch_unwind, AssertUnwindSafe};
 
 use crate::v4::error::Error;
 use crate::v4::generate::{current_days, source_error};
@@ -19,32 +25,50 @@ use crate::{Profile, RandomSource, SystemRandomSource};
 const V4_PARALLEL_MIN_IDS: usize = 64 * 1024;
 const V4_MIN_IDS_PER_WORKER: usize = 16 * 1024;
 
-fn os_worker_count(count: usize) -> usize {
+/// Worker policy for an explicit CPU count. Pure so the boundaries can be
+/// tested on any host, including a 1-vCPU machine.
+fn os_worker_count_with_cpus(count: usize, cpus: usize) -> usize {
     if count < V4_PARALLEL_MIN_IDS {
         return 1;
     }
     let by_work = count / V4_MIN_IDS_PER_WORKER;
-    crate::bulk_worker_count(count).min(by_work).max(1)
+    cpus.max(1).min(by_work).max(1)
+}
+
+fn os_worker_count(count: usize) -> usize {
+    #[cfg(test)]
+    if let Some(cpus) = test_hooks::worker_cpus() {
+        return os_worker_count_with_cpus(count, cpus);
+    }
+
+    let cpus = std::thread::available_parallelism()
+        .map(|count| count.get())
+        .unwrap_or(1);
+    os_worker_count_with_cpus(count, cpus)
 }
 
 /// Generate `count` encoded RailID v4 values into a caller-provided buffer.
 ///
 /// `output` must be exactly `count * 21` bytes. The day is sampled once from
-/// the existing fork-safe clock, so every ID in a batch carries the same UTC
-/// day. The TPM profile remains fail-closed and never falls back to the OS
-/// CSPRNG; TPM batches are serialized.
+/// the wall clock, so every ID in a batch carries the same UTC day. The TPM
+/// profile remains fail-closed and never falls back to the OS CSPRNG; TPM
+/// batches are serialized.
 ///
 /// `count == 0` is a no-op and requires an empty `output`.
 ///
-/// If a worker fails, `output` may be only partially written. Use
-/// [`generate_many_encoded`] when a failed batch must not leave partial data
-/// behind: the allocating variant drops its buffer instead of returning it.
+/// If a worker fails or panics, `output` may be only partially written. Fully
+/// written 21-byte segments are well-formed; bytes in an unfinished segment
+/// are not meaningful. Use [`generate_many_encoded`] when a failed batch must
+/// not leave partial data behind: the allocating variant drops its buffer
+/// instead of returning it. A worker panic is returned as
+/// [`Error::WorkerFailure`] and is not rethrown.
 ///
 /// # Errors
 ///
 /// Returns [`Error::CapacityOverflow`] if `count * 21` overflows `usize`,
 /// [`Error::InvalidLength`] when `output` is not exactly `count * 21` bytes,
-/// and propagates timestamp or entropy failures.
+/// [`Error::WorkerFailure`] when a worker panicked, and propagates timestamp
+/// or entropy failures.
 pub fn generate_many_encoded_into(
     count: usize,
     profile: Profile,
@@ -113,9 +137,23 @@ fn fill_os_encoded<S: RandomSource + ?Sized>(
     source: &mut S,
     output: &mut [u8],
 ) -> Result<(), Error> {
+    fill_os_encoded_split(count, os_worker_count(count), days, source, output)
+}
+
+/// Generate an OS-only batch with an explicit worker count.
+///
+/// `workers` is clamped to `1..=count`. Tests use this to exercise the
+/// parallel path deterministically, independent of the host CPU count.
+fn fill_os_encoded_split<S: RandomSource + ?Sized>(
+    count: usize,
+    workers: usize,
+    days: u32,
+    source: &mut S,
+    output: &mut [u8],
+) -> Result<(), Error> {
     debug_assert_eq!(output.len(), count * ENCODED_LEN);
 
-    let workers = os_worker_count(count);
+    let workers = workers.clamp(1, count.max(1));
     if workers <= 1 {
         return fill_serial(count, Profile::OsOnlyDegraded, days, source, output);
     }
@@ -124,26 +162,65 @@ fn fill_os_encoded<S: RandomSource + ?Sized>(
     let chunk_bytes = chunk_ids
         .checked_mul(ENCODED_LEN)
         .ok_or(Error::CapacityOverflow)?;
-    std::thread::scope(|scope| {
-        let mut handles = Vec::with_capacity(workers);
-        for segment in output.chunks_mut(chunk_bytes) {
-            handles.push(scope.spawn(move || fill_os_segment(days, segment)));
-        }
-
-        for handle in handles {
-            match handle.join() {
-                Ok(result) => result?,
-                Err(payload) => std::panic::resume_unwind(payload),
+    let outcome = catch_unwind(AssertUnwindSafe(|| {
+        std::thread::scope(|scope| {
+            let mut handles = Vec::with_capacity(workers);
+            for (index, segment) in output.chunks_mut(chunk_bytes).enumerate() {
+                handles.push(scope.spawn(move || fill_os_segment(index, days, segment)));
             }
-        }
-        Ok(())
-    })
+
+            // Join every worker so an error in one segment does not leave the
+            // others unjoined. Preserve the first error; a panic only becomes
+            // `WorkerFailure` when no worker returned an error.
+            let mut first_error = None;
+            let mut panicked = false;
+            for handle in handles {
+                match handle.join() {
+                    Ok(Ok(())) => {}
+                    Ok(Err(error)) => {
+                        if first_error.is_none() {
+                            first_error = Some(error);
+                        }
+                    }
+                    Err(_) => panicked = true,
+                }
+            }
+
+            if let Some(error) = first_error {
+                Err(error)
+            } else if panicked {
+                Err(Error::WorkerFailure)
+            } else {
+                Ok(())
+            }
+        })
+    }));
+
+    match outcome {
+        Ok(result) => result,
+        // `scope.spawn` panics when the OS refuses a thread (EAGAIN), and an
+        // unexpected panic can surface while the scope unwinds. Contain both.
+        Err(_) => Err(Error::WorkerFailure),
+    }
 }
 
 /// Fill one contiguous worker segment. Each worker owns its OS source and never
 /// samples the clock, so all segments share the batch day.
-fn fill_os_segment(days: u32, segment: &mut [u8]) -> Result<(), Error> {
-    let mut source = SystemRandomSource;
+fn fill_os_segment(_index: usize, days: u32, segment: &mut [u8]) -> Result<(), Error> {
+    #[cfg(test)]
+    if test_hooks::panic_in_segment(_index) {
+        panic!("injected v4 worker panic");
+    }
+    fill_os_segment_from(days, segment, &mut SystemRandomSource)
+}
+
+/// Fill one segment from an explicit source. Kept separate so tests can inject
+/// a source that fails partway through a segment.
+fn fill_os_segment_from<S: RandomSource + ?Sized>(
+    days: u32,
+    segment: &mut [u8],
+    source: &mut S,
+) -> Result<(), Error> {
     let mut random = [0u8; RANDOM_BYTES];
     for out in segment.chunks_exact_mut(ENCODED_LEN) {
         source.fill_os(&mut random).map_err(source_error)?;
@@ -172,11 +249,55 @@ fn fill_serial<S: RandomSource + ?Sized>(
 }
 
 #[cfg(test)]
+mod test_hooks {
+    //! Test-only injection points for panic and CPU policy coverage.
+
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    const NO_PANIC: usize = usize::MAX;
+    const HOST_CPUS: usize = 0;
+
+    static PANIC_SEGMENT: AtomicUsize = AtomicUsize::new(NO_PANIC);
+    static WORKER_CPUS: AtomicUsize = AtomicUsize::new(HOST_CPUS);
+
+    pub(super) fn panic_in_segment(index: usize) -> bool {
+        PANIC_SEGMENT.load(Ordering::Relaxed) == index
+    }
+
+    pub(super) fn set_panic_segment(index: Option<usize>) {
+        PANIC_SEGMENT.store(index.unwrap_or(NO_PANIC), Ordering::Relaxed);
+    }
+
+    pub(super) fn worker_cpus() -> Option<usize> {
+        match WORKER_CPUS.load(Ordering::Relaxed) {
+            HOST_CPUS => None,
+            cpus => Some(cpus),
+        }
+    }
+
+    pub(super) fn set_worker_cpus(cpus: Option<usize>) {
+        WORKER_CPUS.store(cpus.unwrap_or(HOST_CPUS), Ordering::Relaxed);
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
+    use crate::v4::generate::current_days;
     use crate::v4::id::TIMESTAMP_MAX;
     use crate::RailIdError;
     use std::collections::HashSet;
+    use std::sync::Mutex;
+
+    /// Serializes tests that deliberately spawn injected/forced workers. The
+    /// panic hook is process-wide, so those tests must not overlap.
+    static WORKER_TEST_LOCK: Mutex<()> = Mutex::new(());
+
+    fn worker_test_lock() -> std::sync::MutexGuard<'static, ()> {
+        WORKER_TEST_LOCK
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
 
     struct UnavailableTpm;
 
@@ -272,31 +393,15 @@ mod tests {
         assert_eq!(unique.len(), COUNT);
     }
 
-    #[test]
-    fn os_worker_count_avoids_over_threading_medium_batches() {
-        assert_eq!(os_worker_count(32_000), 1);
-        assert!(os_worker_count(64 * 1024) > 1);
-
-        let workers = os_worker_count(1_000_000);
-        assert!(workers > 1);
-        assert!(workers <= crate::bulk_worker_count(1_000_000));
-    }
-
-    #[test]
-    fn large_parallel_batch_is_well_formed_and_unique() {
-        // Crosses the 64K-ID parallel threshold.
-        const COUNT: usize = 70_000;
-        assert!(os_worker_count(COUNT) > 1);
-
-        let batch = generate_many_encoded(COUNT, Profile::OsOnlyDegraded).unwrap();
-        assert_eq!(batch.len(), COUNT * ENCODED_LEN);
-
+    fn assert_well_formed(batch: &[u8], count: usize) -> u32 {
+        assert_eq!(batch.len(), count * ENCODED_LEN);
         let first_days =
             Id126::decode(std::str::from_utf8(&batch[..ENCODED_LEN]).expect("ASCII batch"))
                 .unwrap()
                 .timestamp_days();
+        assert!(first_days <= TIMESTAMP_MAX);
 
-        let mut unique = HashSet::with_capacity(COUNT);
+        let mut unique = HashSet::with_capacity(count);
         for (index, segment) in batch.chunks_exact(ENCODED_LEN).enumerate() {
             assert_eq!(segment.len(), ENCODED_LEN, "segment {index}");
             let encoded = std::str::from_utf8(segment).expect("ASCII segment");
@@ -305,7 +410,143 @@ mod tests {
             assert_eq!(id.timestamp_days(), first_days, "segment {index}");
             assert!(unique.insert(segment), "duplicate segment {index}");
         }
-        assert_eq!(unique.len(), COUNT);
+        assert_eq!(unique.len(), count);
+        first_days
+    }
+
+    #[test]
+    fn os_worker_count_boundaries_are_host_independent() {
+        // 64K gate, then min(cpus, count / 16K) with a floor of one worker.
+        for &(count, cpus, expected) in &[
+            (0, 12, 1),
+            (65_535, 1, 1),
+            (65_535, 2, 1),
+            (65_535, 12, 1),
+            (65_536, 0, 1),
+            (65_536, 1, 1),
+            (65_536, 2, 2),
+            (65_536, 12, 4),
+            (65_537, 1, 1),
+            (65_537, 2, 2),
+            (65_537, 12, 4),
+            (70_001, 1, 1),
+            (70_001, 2, 2),
+            (70_001, 12, 4),
+            (128_000, 1, 1),
+            (128_000, 2, 2),
+            (128_000, 12, 7),
+            (1_000_000, 1, 1),
+            (1_000_000, 2, 2),
+            (1_000_000, 12, 12),
+        ] {
+            assert_eq!(
+                os_worker_count_with_cpus(count, cpus),
+                expected,
+                "count={count} cpus={cpus}"
+            );
+        }
+    }
+
+    #[test]
+    fn large_parallel_batch_is_well_formed_and_unique() {
+        let _guard = worker_test_lock();
+        // Crosses the 64K-ID parallel threshold. Force four workers so the
+        // parallel path also runs on a 1-vCPU host.
+        const COUNT: usize = 70_000;
+        let workers = os_worker_count_with_cpus(COUNT, 4);
+        assert!(workers > 1);
+
+        let days = current_days().unwrap();
+        let mut batch = vec![0u8; COUNT * ENCODED_LEN];
+        fill_os_encoded_split(COUNT, workers, days, &mut SystemRandomSource, &mut batch).unwrap();
+
+        assert_eq!(assert_well_formed(&batch, COUNT), days);
+    }
+
+    #[test]
+    fn uneven_worker_chunks_keep_output_contiguous() {
+        let _guard = worker_test_lock();
+        let days = current_days().unwrap();
+        for &(count, workers) in &[(65_537usize, 3usize), (70_001, 4), (200_003, 7)] {
+            let chunk_ids = count.div_ceil(workers);
+            let mut batch = vec![0u8; count * ENCODED_LEN];
+            fill_os_encoded_split(count, workers, days, &mut SystemRandomSource, &mut batch)
+                .unwrap();
+            assert_eq!(assert_well_formed(&batch, count), days);
+
+            // The whole request is consumed, with the remainder in a shorter
+            // final chunk (no padding segments are written).
+            let last = count - (workers - 1) * chunk_ids;
+            assert!(last < chunk_ids, "count={count} last={last}");
+        }
+    }
+
+    #[test]
+    fn worker_panic_is_contained_and_reported() {
+        let _guard = worker_test_lock();
+        // Force the parallel path regardless of host CPUs.
+        test_hooks::set_worker_cpus(Some(4));
+        test_hooks::set_panic_segment(Some(1));
+        const COUNT: usize = 65_536;
+        let mut output = vec![0u8; COUNT * ENCODED_LEN];
+        let result = generate_many_encoded_into(COUNT, Profile::OsOnlyDegraded, &mut output);
+        test_hooks::set_panic_segment(None);
+        test_hooks::set_worker_cpus(None);
+
+        assert_eq!(result, Err(Error::WorkerFailure));
+    }
+
+    struct FailAfterSource {
+        remaining: usize,
+    }
+
+    impl RandomSource for FailAfterSource {
+        fn fill_tpm(&mut self, _out: &mut [u8]) -> Result<(), RailIdError> {
+            Err(RailIdError::TpmUnavailable)
+        }
+
+        fn fill_os(&mut self, out: &mut [u8]) -> Result<(), RailIdError> {
+            if self.remaining == 0 {
+                return Err(RailIdError::OsRandomFailure);
+            }
+            self.remaining -= 1;
+            out.fill(0x5A);
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn segment_source_failure_leaves_only_a_written_prefix() {
+        const IDS: usize = 4;
+        let mut segment = vec![0u8; IDS * ENCODED_LEN];
+        let mut source = FailAfterSource { remaining: 2 };
+
+        assert_eq!(
+            fill_os_segment_from(0, &mut segment, &mut source),
+            Err(Error::OsRandomFailure)
+        );
+
+        // The two completed IDs are well-formed; nothing after the failure
+        // point is fabricated.
+        for written in segment[..2 * ENCODED_LEN].chunks_exact(ENCODED_LEN) {
+            let encoded = std::str::from_utf8(written).expect("ASCII segment");
+            assert!(Id126::decode(encoded).is_ok());
+        }
+        assert!(segment[2 * ENCODED_LEN..].iter().all(|&byte| byte == 0));
+    }
+
+    #[test]
+    fn large_public_batch_keeps_the_parallel_contract() {
+        let _guard = worker_test_lock();
+        if std::thread::available_parallelism().map_or(1, |cpus| cpus.get()) <= 1 {
+            // The public policy correctly stays serial on a 1-vCPU host; the
+            // forced-worker tests above cover the parallel path there.
+            return;
+        }
+
+        const COUNT: usize = 70_000;
+        let batch = generate_many_encoded(COUNT, Profile::OsOnlyDegraded).unwrap();
+        assert_well_formed(&batch, COUNT);
     }
 
     #[test]
@@ -325,7 +566,7 @@ mod tests {
         // 70_000 would span several OS-only workers, but TPM work stays serial
         // and leaves the buffer untouched after the first failure.
         const COUNT: usize = 70_000;
-        assert!(os_worker_count(COUNT) > 1);
+        assert!(os_worker_count_with_cpus(COUNT, 4) > 1);
 
         let mut output = vec![0u8; COUNT * ENCODED_LEN];
         let mut source = UnavailableTpm;

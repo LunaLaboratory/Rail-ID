@@ -106,9 +106,9 @@ impl Deref for EncodedId126 {
 /// +-------------------------------+--------------------------------------+
 /// ```
 ///
-/// An `Id126` is fixed-length, `Copy`, and orders chronologically when
-/// compared as a byte array because the day count is the most significant
-/// field.
+/// An `Id126` is fixed-length, `Copy`, and sorts by UTC day when compared as a
+/// byte array because the day count is the most significant field. Within the
+/// same day the order is random.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[repr(transparent)]
 pub struct Id126([u8; BINARY_LEN]);

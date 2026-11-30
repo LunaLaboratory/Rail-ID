@@ -17,13 +17,17 @@ bit 125                     bit 102 bit 101                       bit 0
   always zero.
 - The random field is represented as 13 bytes; only the low 102 bits are used,
   so the two most significant bits of `random[0]` are zero.
-- The value sorts chronologically by its 16-byte binary representation. The
-  Base64URL string is not ASCII-ordered, so sort the bytes, not the string.
+- The value sorts by UTC day when compared as its 16-byte binary
+  representation; within a day the order is random. The Base64URL string is not
+  ASCII-ordered, so sort the bytes, not the string.
 
 ## Timestamp
 
 - Epoch: `2020-01-01T00:00:00Z` (Unix seconds `1_577_836_800`).
 - Unit: whole UTC days. `0` is 2020-01-01; the day changes at 00:00 UTC.
+- Source: the wall clock (`SystemTime`), truncated to whole UTC days. The full
+  24-bit range is reachable. A backwards clock step can move the day backwards;
+  v4 makes no monotonic guarantee.
 - Range: `0..=16_777_215` (`0x00FF_FFFF`), about 45,900 years.
 - Generation before the epoch or above the maximum returns
   `TimestampOutOfRange`; the value is never clamped.
@@ -90,11 +94,17 @@ CLI: `railid generate --v4`, `railid decode --v4 <id>`, and
 Batch limits in Node: 1,024 TPM IDs and 1,000,000 OS-only IDs.
 
 Encoded v4 batches sample the UTC day once, then keep the output contiguous:
-`count` 21-byte segments in order. OS-only batches are split across scoped
-worker threads (`bulk_worker_count`, with `BULK_MIN_IDS_PER_WORKER` minimum
-chunk sizes); TPM batches stay serialized and fail-closed. `*_into` may leave
-partially written output if a worker fails; `generate_many_encoded` returns no
-partial result.
+`count` 21-byte segments in order. OS-only batches below 65,536 IDs run on the
+calling thread. Larger batches use `os_worker_count`: up to one scoped worker
+per 16,384 IDs, capped by the host's available parallelism and by the number of
+16K chunks. TPM batches stay serialized and fail-closed.
+
+`generate_many_encoded_into` may leave partially written output if a worker
+fails or panics. Fully written 21-byte segments are well-formed; an unfinished
+segment is not meaningful, and no bytes outside the written prefix are
+fabricated. `generate_many_encoded` returns no partial result. A worker panic
+is returned as `WorkerFailure`, not rethrown (unless the crate is built with
+`panic = "abort"`, which cannot unwind).
 
 ## Compatibility
 

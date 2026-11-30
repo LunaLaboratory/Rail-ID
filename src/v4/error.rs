@@ -21,6 +21,13 @@ pub enum Error {
     TpmUnavailable,
     /// The TPM was reached but did not provide random bytes.
     TpmRandomFailure,
+    /// A batch worker thread panicked while generating output.
+    ///
+    /// The panic is contained and reported as an error so it cannot cross the
+    /// public batch API. Builds compiled with `panic = "abort"` cannot unwind,
+    /// so an aborting panic still terminates the process instead of producing
+    /// this error.
+    WorkerFailure,
 }
 
 impl fmt::Display for Error {
@@ -33,6 +40,7 @@ impl fmt::Display for Error {
             Self::OsRandomFailure => "operating system CSPRNG failed",
             Self::TpmUnavailable => "TPM 2.0 is unavailable",
             Self::TpmRandomFailure => "TPM 2.0 random generation failed",
+            Self::WorkerFailure => "a RailID v4 batch worker panicked",
         };
         formatter.write_str(message)
     }

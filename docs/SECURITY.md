@@ -1,8 +1,8 @@
 # RailID security model
 
-This document states what RailID v1 does and does not guarantee. The normative
-format is in [SPEC-v1.md](SPEC-v1.md); implementation structure is in
-[ARCHITECTURE.md](ARCHITECTURE.md).
+This document states what RailID v1 and v4 guarantee. The normative formats are
+in [SPEC-v1.md](SPEC-v1.md) and [SPEC-v4.md](SPEC-v4.md); implementation
+structure is in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Scope
 
@@ -30,7 +30,9 @@ does not pretend to be the standard profile.
 
 The 150-bit random field gives a birthday-bound collision probability of about
 `n² / 2^151` for `n` IDs in the same 100 ms tick. This is negligible for normal
-use, but it is probabilistic, not a mathematical uniqueness guarantee.
+use, but it is probabilistic, not a mathematical uniqueness guarantee. This
+150-bit model applies to the 192-bit v1 format only; see [v4-126](#v4-126) for
+the 102-bit v4 model.
 
 ### Fail-closed entropy
 
@@ -78,9 +80,9 @@ RailID does **not** provide:
 
 | Threat | Mitigation | Residual risk |
 |---|---|---|
-| Predictable IDs | TPM + OS CSPRNG hybrid, 150 random bits | Both entropy sources compromised |
+| Predictable IDs | TPM + OS CSPRNG hybrid; 150 random bits (v1), 102 per day (v4) | Both entropy sources compromised |
 | Silent entropy failure | Fail-closed errors, no automatic OS-only fallback | Caller explicitly selects degraded mode |
-| Duplicate IDs | 150-bit random field, timestamp | Probabilistic only; enforce a unique constraint |
+| Duplicate IDs | Random field (150 bits v1, 102 bits/day v4) and timestamp | Probabilistic only; enforce a unique constraint |
 | Malformed input | Canonical Base64URL decoder | None for the format layer |
 | Forged "issued" ID | None at this layer | Application must sign or register IDs |
 | Replay / double spend | None at this layer | Application must keep consumption state |
@@ -104,6 +106,26 @@ OS CSPRNG(19 bytes) ──────┴─ XOR -> keep upper 150 bits
   reused or skipped.
 - The OS-only profile uses only the OS CSPRNG and is explicitly degraded.
 
+### v4-126
+
+The 150-bit model above describes the 192-bit v1 format. v4-126 is a separate
+126-bit format: a 24-bit UTC day plus a 102-bit random field.
+
+- Each v4 ID consumes **13 random bytes (104 bits)** and keeps the low
+  **102 bits**. The two most significant bits of the first byte are masked and
+  are always zero in the stored/encoded value.
+- The same-day collision bound is about `n² / 2^103` for `n` IDs. It is
+  probabilistic, not a uniqueness guarantee; enforce a unique constraint.
+- `Profile::TpmHybrid` remains fail-closed: TPM and OS bytes are XORed, and a
+  TPM failure is returned rather than falling back to OS-only. Compromise of
+  either source alone does not make the output predictable.
+- Bulk OS-only v4 generation consumes exactly 13 bytes per ID from a bounded
+  8 KiB per-worker pool, or directly from the OS when fork-safe registration is
+  unavailable.
+- The v4 day comes from the wall clock (`SystemTime`), not the monotonic tick
+  clock. A backwards clock step can move the v4 day backwards; v4 makes no
+  monotonic guarantee.
+
 ## Failure behavior
 
 - TPM errors are returned as `TpmUnavailable` or `TpmRandomFailure`.
@@ -126,7 +148,7 @@ OS CSPRNG(19 bytes) ──────┴─ XOR -> keep upper 150 bits
    or a one-time action, store its consumption state in the application. No
    stateless signature scheme can prevent replay.
 3. **Do not expose creation time if it is sensitive.** A RailID reveals when it
-   was created at 100 ms precision.
+   was created at 100 ms precision (v1) or one-day precision (v4).
 4. **Do not log IDs as secrets.** They are identifiers, not passwords. Protect
    them according to their role in the application.
 5. **Do not enable OS-only mode silently.** Make degraded mode an explicit
@@ -148,9 +170,12 @@ The single-ID OS path buffers up to 8 KiB of OS randomness per thread and caches
 the current 100 ms tick. `fork(2)` copies these caches. On Unix the library
 registers a `pthread_atfork` child handler that advances a process-wide
 generation counter; the byte pool, the 100 ms clock, and the v2 tick cache
-discard inherited state on their next use. `railid::reset_after_fork()` performs
-the same invalidation for embedders that manage process state themselves. The
-Linux TPM context also records the owning process and reopens after a fork.
+discard inherited state on their next use. If registration fails, the flag is
+not set and the OS byte pool is bypassed entirely, filling directly from the
+OS CSPRNG so a child cannot replay inherited bytes.
+`railid::reset_after_fork()` performs the same invalidation for embedders that
+manage process state themselves. The Linux TPM context also records the owning
+process and reopens after a fork.
 
 ### Symbol interposition (LD_PRELOAD)
 

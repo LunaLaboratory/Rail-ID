@@ -36,6 +36,13 @@ impl OsBytePool {
             return Ok(());
         }
 
+        // A failed `pthread_atfork` registration means a forked child would not
+        // bump the generation counter. Never hand out bytes from the inherited
+        // pool in that case: fill directly from the OS with no inherited state.
+        if !crate::fork::atfork_registered() {
+            return getrandom::fill(out).map_err(|_| RailIdError::OsRandomFailure);
+        }
+
         // A forked child inherits this buffer and its position. Invalidate the
         // buffer so the child refills from the OS instead of replaying the
         // parent's bytes.
@@ -127,6 +134,24 @@ pub(crate) fn combine_hybrid(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::{Mutex, MutexGuard};
+
+    static POOL_TEST_LOCK: Mutex<()> = Mutex::new(());
+
+    fn lock_pool_tests() -> MutexGuard<'static, ()> {
+        POOL_TEST_LOCK
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    /// Restore the process-wide fork flag even if the test panics.
+    struct RegistrationGuard(bool);
+
+    impl Drop for RegistrationGuard {
+        fn drop(&mut self) {
+            crate::fork::set_atfork_registered(self.0);
+        }
+    }
 
     #[test]
     fn hybrid_reduction_keeps_upper_150_bits() {
@@ -158,6 +183,7 @@ mod tests {
 
     #[test]
     fn fork_generation_invalidates_the_pool() {
+        let _lock = lock_pool_tests();
         let mut pool = OsBytePool::new();
         let mut output = [0u8; 8];
         pool.fill(&mut output).expect("initial fill");
@@ -168,5 +194,30 @@ mod tests {
 
         assert_ne!(pool.generation, generation);
         assert_eq!(pool.position, output.len());
+    }
+
+    #[test]
+    fn unregistered_atfork_bypasses_the_pool_without_consuming_it() {
+        let _lock = lock_pool_tests();
+        // Capture the real registration state and restore it on drop.
+        let _guard = RegistrationGuard(crate::fork::atfork_registered());
+
+        // Poison the pool so a pooled read would be detectable.
+        let mut pool = OsBytePool::new();
+        pool.position = 0;
+        pool.buffer.fill(0xAB);
+        let generation = pool.generation;
+
+        crate::fork::set_atfork_registered(false);
+        let mut output = [0u8; 8];
+        pool.fill(&mut output)
+            .expect("direct OS fill without fork registration");
+
+        // Bytes came from the OS, not the inherited buffer, and the pool was
+        // neither drained nor refilled.
+        assert_ne!(output, [0xAB; 8]);
+        assert_eq!(pool.position, 0);
+        assert_eq!(pool.generation, generation);
+        assert!(pool.buffer.iter().all(|&byte| byte == 0xAB));
     }
 }
