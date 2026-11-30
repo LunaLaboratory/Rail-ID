@@ -163,6 +163,32 @@ TPM profiles are fail-closed; use `railid_generate_os_only_encoded`,
 
 `railid-tpm` is the optional backend enabled by `railid`'s `tpm` feature.
 
+## Releasing
+
+The release path is intentionally narrow. Publishing requires a `v*` tag and
+the `npm-release` GitHub environment, which is restricted to tag deployments.
+
+1. Bump `railid`, `railid-tpm`, `railid-capi`, `railid-node`, and the npm
+   package together.
+2. Run `bash scripts/check-versions.sh` and the test/clippy/Node/C ABI checks.
+3. Publish the backend first: `cargo publish --manifest-path
+   railid-tpm/Cargo.toml`, wait for it to be indexed, then `cargo publish` at
+   the repository root.
+4. Create and push the annotated tag (`git tag -a vX.Y.Z -m ...`). The tag
+   workflow verifies the tag/version match and publishes npm with provenance
+   through the `npm-release` environment.
+5. Create the GitHub Release and attach `SPEC-v4.md`, the benchmark result, the
+   C ABI bundles, and `SHA256SUMS`.
+6. If a job fails for infrastructure reasons (for example a macOS runner
+   shortage), rerun the failed tag workflow. npm publishing is idempotent and
+   skips a version that already exists. Do not publish from a branch or an
+   arbitrary run.
+
+`main` and `v*` tags are protected by repository rulesets: deletion and
+force-updates are blocked, and tag creation is limited to administrators.
+The `npm-release` environment allows only `v*` tags, so a workflow edited on a
+branch cannot deploy to npm.
+
 ## Troubleshooting
 
 | Symptom | Check |
