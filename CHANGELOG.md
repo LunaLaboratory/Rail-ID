@@ -2,6 +2,37 @@
 
 ## Unreleased
 
+## 4.2.2 - 2026-11-30
+
+- fix(v4): contain batch worker panics and return `Error::WorkerFailure`
+  instead of unwinding. A failed scoped-thread spawn no longer panics through
+  the Rust or Node batch APIs. Node batch exports also use `catch_unwind`.
+- fix(v4): if `pthread_atfork` registration fails, bypass the OS byte pool and
+  fill directly from the OS. A forked child can no longer replay inherited
+  bytes. Added v4 single/batch fork coverage.
+- fix(v4): reach the full 24-bit day range through the cached 100 ms clock
+  without applying the 42-bit v1 field limit. Single-ID generation stays on the
+  cached clock (no per-ID `SystemTime::now()`); the measured cost is unchanged.
+- fix(node): reject non-integer, negative, `NaN`, `Infinity`, `2^32`, and
+  over-limit counts before allocation instead of silently wrapping `u32`.
+  Native errors now carry stable `code` values (`TpmUnavailable`,
+  `TpmRandomFailure`, `OsRandomFailure`, `TimestampOutOfRange`, `InvalidInput`,
+  `CapacityOverflow`, `WorkerFailure`).
+- fix(node): cap v2 batches at 1,024 TPM / 1,000,000 OS-only IDs and add
+  `catch_unwind` to batch/async exports.
+- fix(capi): cap C bulk calls, make `count == 0` an unconditional no-op, map
+  worker panics to `RAILID_ERROR_PANIC`, and derive the macOS dylib
+  current/compatibility versions from the crate and ABI revisions.
+- ci: require the tag-restricted `npm-release` environment for publishing,
+  remove the arbitrary-run manual publish path, make publishing idempotent,
+  check all nine ABI-4 symbols, compile the header as C/C++, and add a Windows
+  MSVC smoke test. macOS test/C ABI jobs are advisory while GitHub macOS
+  runners are scarce.
+- test: worker-policy boundaries are host-independent and pass on 1-vCPU
+  hosts; add uneven chunk, mid-batch failure, and v4 fork tests.
+- docs: correct the v4 entropy model (102 bits, `n²/2^103`), worker policy,
+  sort semantics, day clock, and benchmark profile notes.
+
 ## 4.2.1 - 2026-11-30
 
 - perf(v4): split OS-only encoded batches of at least 64K IDs across scoped

@@ -20,6 +20,7 @@ const ERROR_CODES = Object.freeze({
   TimestampOutOfRange: 'TimestampOutOfRange',
   InvalidInput: 'InvalidInput',
   CapacityOverflow: 'CapacityOverflow',
+  WorkerFailure: 'WorkerFailure',
 });
 
 // Ordered: the first matching rule wins. Capacity and timestamp rules must run
@@ -28,6 +29,7 @@ const RULES = [
   [/TPM 2\.0 is unavailable/i, ERROR_CODES.TpmUnavailable],
   [/TPM 2\.0 random generation failed/i, ERROR_CODES.TpmRandomFailure],
   [/operating system CSPRNG failed/i, ERROR_CODES.OsRandomFailure],
+  [/worker (?:thread )?panicked/i, ERROR_CODES.WorkerFailure],
   [/too large|capacity overflow|allocation failed/i, ERROR_CODES.CapacityOverflow],
   [
     /timestamp (?:is|does|arithmetic)|outside the 24-bit day range/i,
