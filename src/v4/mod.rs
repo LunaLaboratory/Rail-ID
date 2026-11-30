@@ -14,10 +14,13 @@
 //! bits of its first byte are always zero.
 //!
 //! The timestamp has one-day resolution. Generation derives the day from the
-//! existing fork-safe 100 ms clock; the clock clamps its tick, so the UTC day
-//! does not move backwards within a thread. Generation before the v4 epoch or
-//! above the 24-bit range fails with [`Error::TimestampOutOfRange`] instead of
-//! clamping.
+//! cached 100 ms wall-clock tick, which keeps a monotonic floor while the cache
+//! persists (the floor is process/thread-local). A backwards clock step does
+//! not move the day backwards in that window, but v4 makes no cross-process
+//! monotonic guarantee. The full 24-bit range is reachable because the 42-bit
+//! v1 tick limit is not applied to the v4 day path. Generation before the v4
+//! epoch or above the 24-bit range fails with [`Error::TimestampOutOfRange`]
+//! instead of clamping.
 //!
 //! The default [`Profile::TpmHybrid`] profile is fail-closed: if the TPM cannot
 //! provide randomness, generation fails and there is no OS-only fallback.

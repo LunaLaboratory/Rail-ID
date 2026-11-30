@@ -11,7 +11,7 @@
 use std::cell::Cell;
 use std::time::{Duration, Instant, SystemTime};
 
-use crate::{ticks_from_system_time, RailIdError};
+use crate::{ticks_from_system_time_raw, RailIdError};
 
 const TICK_DURATION: Duration = Duration::from_millis(100);
 
@@ -27,7 +27,7 @@ pub(crate) struct TickClock {
 impl TickClock {
     pub(crate) fn new() -> Result<Self, RailIdError> {
         let now = Instant::now();
-        let ticks = ticks_from_system_time(SystemTime::now())?;
+        let ticks = ticks_from_system_time_raw(SystemTime::now())?;
         Ok(Self {
             next_refresh: now + TICK_DURATION,
             ticks,
@@ -41,7 +41,7 @@ impl TickClock {
         let generation = crate::fork::generation();
         if generation != self.generation {
             self.generation = generation;
-            let ticks = ticks_from_system_time(SystemTime::now())?;
+            let ticks = ticks_from_system_time_raw(SystemTime::now())?;
             self.ticks = ticks;
             self.next_refresh = Instant::now() + TICK_DURATION;
             return Ok(ticks);
@@ -52,7 +52,7 @@ impl TickClock {
             return Ok(self.ticks);
         }
 
-        let ticks = ticks_from_system_time(SystemTime::now())?;
+        let ticks = ticks_from_system_time_raw(SystemTime::now())?;
         // Never emit a timestamp older than one already emitted by this clock.
         self.ticks = self.ticks.max(ticks);
         self.next_refresh = now + TICK_DURATION;
@@ -100,7 +100,7 @@ fn fast_ticks(milliseconds: Option<u64>) -> Result<u64, RailIdError> {
         }
     }
 
-    let ticks = ticks_from_system_time(SystemTime::now())?;
+    let ticks = ticks_from_system_time_raw(SystemTime::now())?;
     let ticks = FAST_CLOCK.with(|cell| {
         // A forked child must not inherit the parent's cached tick as a floor.
         let previous = cell

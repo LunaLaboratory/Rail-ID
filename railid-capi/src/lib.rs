@@ -125,6 +125,7 @@ fn v4_error_code(error: railid::v4::Error) -> i32 {
         Error::OsRandomFailure => RAILID_ERROR_OS_RANDOM_FAILURE,
         Error::TpmUnavailable => RAILID_ERROR_TPM_UNAVAILABLE,
         Error::TpmRandomFailure => RAILID_ERROR_TPM_RANDOM_FAILURE,
+        Error::WorkerFailure => RAILID_ERROR_PANIC,
     }
 }
 

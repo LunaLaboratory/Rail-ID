@@ -280,7 +280,8 @@ format and API; v4 does not add a second 192-bit API.
 |---|---|
 | Layout | 24-bit UTC day + 102-bit random |
 | Epoch | 2020-01-01T00:00:00Z |
-| Range | `0..=16_777_215` days; out of range is an error |
+| Day source | Cached 100 ms wall-clock tick with a monotonic floor |
+| Range | `0..=16_777_215` days, all reachable; out of range is an error |
 | Encoding | 21 unpadded Base64URL characters |
 | Collision | `n² / 2^103` per UTC day |
 
@@ -295,9 +296,11 @@ assert_eq!(parsed.timestamp_days(), id.timestamp_days());
 
 Node uses `generateV4()` for one 21-character string,
 `generateV4Buffer()` for 21 encoded bytes, and `generateV4ManyEncoded(count)`
-for a contiguous batch. OS-only batch calls are split across scoped worker
-threads (`bulk_worker_count`); TPM batches stay serialized and fail-closed.
-The `no-tpm` entry maps those names to the OS-only
+for a contiguous batch. OS-only batches below 64K IDs run serially; larger
+batches use up to one scoped worker per 16K IDs, capped by available
+parallelism (`os_worker_count`). TPM batches stay serialized and fail-closed.
+A worker panic is returned as `WorkerFailure` instead of unwinding into the
+host. The `no-tpm` entry maps those names to the OS-only
 variants. C ABI revision 4 exposes `railid_v4_generate_encoded` and
 `railid_v4_generate_os_only_encoded`; the CLI uses `--v4`. See
 [`docs/SPEC-v4.md`](docs/SPEC-v4.md). v4-126 is not v2 `B126` (v2 B126 has no
