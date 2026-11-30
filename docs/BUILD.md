@@ -171,18 +171,28 @@ the `npm-release` GitHub environment, which is restricted to tag deployments.
 1. Bump `railid`, `railid-tpm`, `railid-capi`, `railid-node`, and the npm
    package together.
 2. Run `bash scripts/check-versions.sh` and the test/clippy/Node/C ABI checks.
-3. Publish the backend first: `cargo publish --manifest-path
-   railid-tpm/Cargo.toml`, wait for it to be indexed, then `cargo publish` at
-   the repository root.
-4. Create and push the annotated tag (`git tag -a vX.Y.Z -m ...`). The tag
-   workflow verifies the tag/version match and publishes npm with provenance
-   through the `npm-release` environment.
-5. Create the GitHub Release and attach `SPEC-v4.md`, the benchmark result, the
-   C ABI bundles, and `SHA256SUMS`.
-6. If a job fails for infrastructure reasons (for example a macOS runner
+3. Create and push the annotated tag (`git tag -a vX.Y.Z -m ...`). The tag
+   workflow verifies the tag/version match, runs the Linux `cargo package`
+   gate, builds the C ABI, and publishes npm with provenance through the
+   `npm-release` environment.
+4. **Wait for the tag CI to pass before publishing crates.** The Linux
+   `package (Linux, tag)` job exists because a Windows-only `cargo publish`
+   missed the Linux-gated `i64::div_ceil` error in 4.3.0. Publish the backend
+   first: `cargo publish --manifest-path railid-tpm/Cargo.toml`, wait for it to
+   be indexed, then `cargo publish` at the repository root.
+5. The `release artifacts` workflow builds the C ABI bundles on Linux x64,
+   Linux arm64, and Windows, attests each archive with
+   `actions/attest-build-provenance`, generates `SHA256SUMS-vX.Y.Z`, and
+   uploads them to the tag's release (creating a draft if necessary). Attach
+   `SPEC-v4.md` and the benchmark result to the release.
+6. Verify a downloaded artifact:
+   `gh attestation verify railid-capi-windows-x64-vX.Y.Z.zip --repo nekomakura-nyan/rail-id`
+   and `sha256sum -c SHA256SUMS-vX.Y.Z`.
+7. If a job fails for infrastructure reasons (for example a macOS runner
    shortage), rerun the failed tag workflow. npm publishing is idempotent and
    skips a version that already exists. Do not publish from a branch or an
-   arbitrary run.
+   arbitrary run. Re-running the artifact workflow replaces un-attested assets
+   with CI-built, attested ones.
 
 `main` and `v*` tags are protected by repository rulesets: deletion and
 force-updates are blocked, and tag creation is limited to administrators.
