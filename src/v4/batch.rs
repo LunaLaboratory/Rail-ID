@@ -4,9 +4,10 @@
 //! ID. The encoded output is contiguous: `count` segments of exactly
 //! [`ENCODED_LEN`] ASCII Base64URL bytes with no separators.
 //!
-//! OS-only batches are split across scoped worker threads (see
-//! [`crate::bulk_worker_count`]); the TPM profile stays serialized because the
-//! TPM is a single device and must remain fail-closed.
+//! Large OS-only batches are split across scoped worker threads (see
+//! [`crate::bulk_worker_count`]); small OS-only batches stay sequential, and
+//! the TPM profile always stays serialized because the TPM is a single device
+//! and must remain fail-closed.
 
 use crate::v4::error::Error;
 use crate::v4::generate::{current_days, source_error};
@@ -85,19 +86,24 @@ fn fill_encoded<S: RandomSource + ?Sized>(
     output: &mut [u8],
 ) -> Result<(), Error> {
     match profile {
-        Profile::OsOnlyDegraded => fill_os_encoded(count, days, output),
+        Profile::OsOnlyDegraded => fill_os_encoded(count, days, source, output),
         Profile::TpmHybrid => fill_serial(count, profile, days, source, output),
     }
 }
 
 /// Generate an OS-only batch, splitting it across scoped workers when the
-/// batch is large enough.
-fn fill_os_encoded(count: usize, days: u32, output: &mut [u8]) -> Result<(), Error> {
+/// batch is large enough. Small batches keep the serial per-ID path.
+fn fill_os_encoded<S: RandomSource + ?Sized>(
+    count: usize,
+    days: u32,
+    source: &mut S,
+    output: &mut [u8],
+) -> Result<(), Error> {
     debug_assert_eq!(output.len(), count * ENCODED_LEN);
 
     let workers = crate::bulk_worker_count(count);
     if workers <= 1 {
-        return fill_os_segment(days, output);
+        return fill_serial(count, Profile::OsOnlyDegraded, days, source, output);
     }
 
     let chunk_ids = count.div_ceil(workers);
