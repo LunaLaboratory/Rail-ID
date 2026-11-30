@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+## 4.0.0 - 2026-11-30
+
+- feat(v4): add `railid::v4::Id126`, a native 126-bit format with a 24-bit
+  UTC day count since 2020-01-01 and a 102-bit CSPRNG random field, encoded as
+  21 unpadded Base64URL characters. Out-of-range days are rejected; the TPM
+  profile remains fail-closed. The 192-bit format remains the v1 API and wire
+  format.
+- feat(node): add `generateV4()` and `generateV4OsOnly()` for the 126-bit
+  single-string format. `generate()`/`generateOsOnly()` remain the 192-bit API.
+- v4 C ABI/CLI are deferred to 4.1.0; Buffer and batch APIs are deferred to
+  4.2.0.
+
 ## 3.1.0 - 2026-11-30
 
 - release: 3.1.0 adds the optional serde feature, property/fuzz coverage,
