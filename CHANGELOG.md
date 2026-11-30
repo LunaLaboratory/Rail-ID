@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- docs: add the normative v4-126 specification and a v4 section in the README.
+- bench(v4): record Windows Rust/Node v4-126 vs v1-192 numbers. v4 single is
+  competitive; the v4 batch path is a candidate for later optimization.
+
 ## 4.2.0 - 2026-11-30
 
 - feat(v4): add `v4::generate_many_encoded_into` and

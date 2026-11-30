@@ -39,6 +39,7 @@ canonical 32-character string and rejects malformed values on deserialization.
 |---|---|
 | [`docs/SPEC-v1.md`](docs/SPEC-v1.md) | Normative format and implementation appendix |
 | [`docs/SPEC-v2.md`](docs/SPEC-v2.md) | v2 format: variable length and optional timestamp |
+| [`docs/SPEC-v4.md`](docs/SPEC-v4.md) | v4 126-bit native format: day timestamp, encoding, vectors |
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Module map, pipelines, concurrency, safety |
 | [`docs/BUILD.md`](docs/BUILD.md) | Platform prerequisites, feature matrix, scripts |
 | [`docs/TESTING.md`](docs/TESTING.md) | Test layers, hardware checks, conformance coverage |
@@ -269,6 +270,36 @@ let first = batch.get(0).unwrap();
 `generate_many_strings` returns one string per value. The OS-only profile
 parallelizes encoded batches across scoped workers; TPM generation remains
 serialized.
+
+## RailID v4
+
+`railid::v4` adds a native 126-bit format. The 192-bit format remains the v1
+format and API; v4 does not add a second 192-bit API.
+
+| Item | v4-126 |
+|---|---|
+| Layout | 24-bit UTC day + 102-bit random |
+| Epoch | 2020-01-01T00:00:00Z |
+| Range | `0..=16_777_215` days; out of range is an error |
+| Encoding | 21 unpadded Base64URL characters |
+| Collision | `n² / 2^103` per UTC day |
+
+```rust
+use railid::v4::Id126;
+
+let id = Id126::generate_os_only()?;  // TPM hybrid via Id126::generate(Profile::TpmHybrid)
+let text = id.encode();               // 21 characters
+let parsed = Id126::decode(&text)?;
+assert_eq!(parsed.timestamp_days(), id.timestamp_days());
+```
+
+Node uses `generateV4()` for one 21-character string,
+`generateV4Buffer()` for 21 encoded bytes, and `generateV4ManyEncoded(count)`
+for a contiguous batch. The `no-tpm` entry maps those names to the OS-only
+variants. C ABI revision 4 exposes `railid_v4_generate_encoded` and
+`railid_v4_generate_os_only_encoded`; the CLI uses `--v4`. See
+[`docs/SPEC-v4.md`](docs/SPEC-v4.md). v4-126 is not v2 `B126` (v2 B126 has no
+timestamp).
 
 ## Bulk generation
 
