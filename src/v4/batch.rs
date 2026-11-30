@@ -41,10 +41,7 @@ fn os_worker_count(count: usize) -> usize {
         return os_worker_count_with_cpus(count, cpus);
     }
 
-    let cpus = std::thread::available_parallelism()
-        .map(|count| count.get())
-        .unwrap_or(1);
-    os_worker_count_with_cpus(count, cpus)
+    os_worker_count_with_cpus(count, crate::workers::effective_cpus())
 }
 
 /// Generate `count` encoded RailID v4 values into a caller-provided buffer.
@@ -151,7 +148,9 @@ fn fill_os_encoded_split<S: RandomSource + ?Sized>(
     source: &mut S,
     output: &mut [u8],
 ) -> Result<(), Error> {
-    debug_assert_eq!(output.len(), count * ENCODED_LEN);
+    // Checked so a count near `usize::MAX` cannot wrap in a debug build. The
+    // public entry points reject that case before reaching this helper.
+    debug_assert_eq!(count.checked_mul(ENCODED_LEN), Some(output.len()));
 
     let workers = workers.clamp(1, count.max(1));
     if workers <= 1 {
@@ -239,7 +238,9 @@ fn fill_serial<S: RandomSource + ?Sized>(
     source: &mut S,
     output: &mut [u8],
 ) -> Result<(), Error> {
-    debug_assert_eq!(output.len(), count * ENCODED_LEN);
+    // Checked so a count near `usize::MAX` cannot wrap in a debug build. The
+    // public entry points reject that case before reaching this helper.
+    debug_assert_eq!(count.checked_mul(ENCODED_LEN), Some(output.len()));
 
     for segment in output.chunks_exact_mut(ENCODED_LEN) {
         let id = Id126::generate_with_source(profile, days, source)?;

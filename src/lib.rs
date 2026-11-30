@@ -51,6 +51,7 @@ mod rand;
 #[cfg(feature = "serde")]
 mod serde_impl;
 mod tpm;
+mod workers;
 
 pub mod v2;
 pub mod v4;
