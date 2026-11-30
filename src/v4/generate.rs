@@ -146,7 +146,7 @@ pub(crate) fn days_from_unix_millis(millis: u128) -> Result<u32, Error> {
     Ok(days as u32)
 }
 
-fn source_error(error: crate::RailIdError) -> Error {
+pub(crate) fn source_error(error: crate::RailIdError) -> Error {
     match error {
         crate::RailIdError::TpmUnavailable => Error::TpmUnavailable,
         crate::RailIdError::TpmRandomFailure => Error::TpmRandomFailure,

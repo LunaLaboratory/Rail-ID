@@ -89,6 +89,13 @@ CLI: `railid generate --v4`, `railid decode --v4 <id>`, and
 
 Batch limits in Node: 1,024 TPM IDs and 1,000,000 OS-only IDs.
 
+Encoded v4 batches sample the UTC day once, then keep the output contiguous:
+`count` 21-byte segments in order. OS-only batches are split across scoped
+worker threads (`bulk_worker_count`, with `BULK_MIN_IDS_PER_WORKER` minimum
+chunk sizes); TPM batches stay serialized and fail-closed. `*_into` may leave
+partially written output if a worker fails; `generate_many_encoded` returns no
+partial result.
+
 ## Compatibility
 
 - v4-126 is **not** v2 `B126`. v2 `B126` is 126 random bits with no timestamp;
