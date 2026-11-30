@@ -172,12 +172,13 @@ the `npm-release` GitHub environment, which is restricted to tag deployments.
    package together.
 2. Run `bash scripts/check-versions.sh` and the test/clippy/Node/C ABI checks.
 3. Create and push the annotated tag (`git tag -a vX.Y.Z -m ...`). The tag
-   workflow verifies the tag/version match, runs the Linux `cargo package`
-   gate, builds the C ABI, and publishes npm with provenance through the
-   `npm-release` environment.
+   workflow verifies the tag/version match and signature, runs the Linux
+   all-targets build gate, builds the C ABI, and publishes npm with provenance
+   through the `npm-release` environment.
 4. **Wait for the tag CI to pass before publishing crates.** The Linux
    `package (Linux, tag)` job exists because a Windows-only `cargo publish`
-   missed the Linux-gated `i64::div_ceil` error in 4.3.0. Publish the backend
+   missed the Linux-gated `i64::div_ceil` error in 4.3.0; it compiles every
+   target on Linux before publishing. Publish the backend
    first: `cargo publish --manifest-path railid-tpm/Cargo.toml`, wait for it to
    be indexed, then `cargo publish` at the repository root.
 5. The `release artifacts` workflow builds the C ABI bundles on Linux x64,
@@ -201,6 +202,32 @@ the `npm-release` GitHub environment, which is restricted to tag deployments.
 force-updates are blocked, and tag creation is limited to administrators.
 The `npm-release` environment allows only `v*` tags, so a workflow edited on a
 branch cannot deploy to npm.
+
+### Tag signing
+
+Release tags must be annotated **and signed**. The repository uses SSH signing
+with the `id_ed25519_railid` key registered as a signing key on the
+`nekomakura-nyan` GitHub account. The private key is not in this repository;
+back it up securely and prefer a passphrase-protected or hardware-backed key for
+long-term use.
+
+```bash
+git config gpg.format ssh
+git config user.signingkey "C:/Users/neko-/.ssh/id_ed25519_railid.pub"
+git config tag.gpgsign true
+
+git tag -s vX.Y.Z -m "RailID X.Y.Z"
+git tag -v vX.Y.Z
+git push origin vX.Y.Z
+```
+
+The tag workflow and the release-artifact publisher both call the GitHub API
+and require `verification.verified == true` on the annotated tag object. A
+lightweight or unsigned tag therefore fails before npm publishing or artifact
+upload. GitHub repository rulesets do not enforce tag signatures by
+themselves, so this CI check is the release gate. Tags created before this
+policy (including `v4.3.1`) are a legacy exception; 4.3.2 onward must be
+signed.
 
 ## Troubleshooting
 

@@ -1,6 +1,6 @@
 {
   "name": "@neko-makura/railid",
-  "version": "4.3.1",
+  "version": "4.3.2",
   "description": "Native N-API bindings for RailID: 192-bit v1 and variable-length v2 timestamp-first identifiers with TPM 2.0 + OS CSPRNG randomness",
   "main": "index.js",
   "types": "index.d.ts",

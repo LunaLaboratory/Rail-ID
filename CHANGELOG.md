@@ -2,11 +2,22 @@
 
 ## Unreleased
 
+## 4.3.2 - 2026-12-01
+
+- perf(v4): TPM batches read up to 52 bytes (four 13-byte random fields) per
+  `TPM2_GetRandom` call instead of one field. A 1,024-ID batch drops from 1,024
+  to 256 TPM commands and measured about 1.75x faster on the reference host.
+  TPM work stays serialized; a chunk is read before its OS bytes, so failures
+  remain fail-closed with no OS-only fallback.
 - ci: build the C ABI release bundles in CI on Linux x64, Linux arm64, and
-  Windows, attest them with build provenance, and upload them with a versioned
-  `SHA256SUMS`. Add a tag-only Linux `cargo package` gate before npm publishing.
-  Enable immutable releases and require SHA-pinned GitHub Actions, and document
-  attestation verification and the draft-first release order.
+  Windows, attest them with build provenance, attach a CycloneDX SBOM, and
+  upload them with a versioned `SHA256SUMS`. Add a tag-only Linux `cargo
+  package` gate before npm publishing.
+- ci: enable immutable releases and require SHA-pinned GitHub Actions.
+- security: release tags must be annotated and signed. CI verifies GitHub's
+  tag verification before npm publishing or artifact upload. The release
+  signing key is registered as an SSH signing key; `v4.3.2` onward require a
+  verified signature. `v4.3.1` predates the policy.
 
 ## 4.3.1 - 2026-11-30
 

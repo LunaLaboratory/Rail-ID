@@ -131,6 +131,25 @@ jobs:
     env:
       GH_REPO: ${{ github.repository }}
     steps:
+      - name: Verify signed tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          ref=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG")
+          type=$(printf '%s' "$ref" | jq -r .object.type)
+          sha=$(printf '%s' "$ref" | jq -r .object.sha)
+          test "$type" = "tag" || {
+            echo "tag $TAG must be annotated and signed" >&2
+            exit 1
+          }
+          verified=$(gh api "repos/$GITHUB_REPOSITORY/git/tags/$sha" --jq .verification.verified)
+          test "$verified" = "true" || {
+            echo "tag $TAG is not verified by GitHub" >&2
+            exit 1
+          }
+
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           pattern: capi-*

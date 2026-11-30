@@ -657,13 +657,14 @@ jobs:
         with:
           toolchain: "1.85"
 
-      # `cargo package` builds the packaged crate on Linux. This catches
-      # platform-gated compile errors that a Windows-only publish would miss
-      # (the 4.3.0 i64::div_ceil incident).
+      # Compile every target on Linux. This catches platform-gated errors that
+      # a Windows-only publish would miss (the 4.3.0 i64::div_ceil incident).
+      # A full `cargo package` of the root crate cannot run before railid-tpm
+      # for the same version is on crates.io, so check the build instead.
+      - name: Check Linux build
+        run: cargo check --all-targets --features serde
       - name: Package railid-tpm
         run: cargo package --manifest-path railid-tpm/Cargo.toml --locked
-      - name: Package railid
-        run: cargo package --locked
 
   security:
     name: cargo audit
@@ -714,6 +715,25 @@ jobs:
       id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Verify signed tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          ref=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG")
+          type=$(printf '%s' "$ref" | jq -r .object.type)
+          sha=$(printf '%s' "$ref" | jq -r .object.sha)
+          test "$type" = "tag" || {
+            echo "tag $TAG must be annotated and signed" >&2
+            exit 1
+          }
+          verified=$(gh api "repos/$GITHUB_REPOSITORY/git/tags/$sha" --jq .verification.verified)
+          test "$verified" = "true" || {
+            echo "tag $TAG is not verified by GitHub" >&2
+            exit 1
+          }
 
       - name: Verify tag and versions
         run: bash scripts/check-versions.sh --tag
