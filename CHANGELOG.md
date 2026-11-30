@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- perf(v4): split OS-only encoded batches across scoped workers (Rust and
+  Node), matching the v1 encoded-batch strategy. TPM batches remain serialized
+  and fail-closed; output stays contiguous and no API or wire format changes.
 - docs: add the normative v4-126 specification and a v4 section in the README.
 - bench(v4): record Windows Rust/Node v4-126 vs v1-192 numbers. v4 single is
   competitive; the v4 batch path is a candidate for later optimization.

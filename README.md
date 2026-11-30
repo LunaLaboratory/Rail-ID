@@ -295,7 +295,9 @@ assert_eq!(parsed.timestamp_days(), id.timestamp_days());
 
 Node uses `generateV4()` for one 21-character string,
 `generateV4Buffer()` for 21 encoded bytes, and `generateV4ManyEncoded(count)`
-for a contiguous batch. The `no-tpm` entry maps those names to the OS-only
+for a contiguous batch. OS-only batch calls are split across scoped worker
+threads (`bulk_worker_count`); TPM batches stay serialized and fail-closed.
+The `no-tpm` entry maps those names to the OS-only
 variants. C ABI revision 4 exposes `railid_v4_generate_encoded` and
 `railid_v4_generate_os_only_encoded`; the CLI uses `--v4`. See
 [`docs/SPEC-v4.md`](docs/SPEC-v4.md). v4-126 is not v2 `B126` (v2 B126 has no
