@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+## 4.1.0 - 2026-11-30
+
+- feat(capi): add v4 126-bit single-value entry points
+  `railid_v4_generate_encoded` and `railid_v4_generate_os_only_encoded`.
+  The C ABI revision is now 4; the v1 C ABI functions and status codes are
+  unchanged.
+- feat(cli): add `generate --v4`, `decode --v4`, and `inspect --v4` for the
+  126-bit format. The default CLI remains v1 192-bit.
+- The Node API is unchanged; the npm package is bumped to 4.1.0 to stay in
+  sync. Buffer and batch v4 APIs remain deferred to 4.2.0.
+
 ## 4.0.0 - 2026-11-30
 
 - feat(v4): add `railid::v4::Id126`, a native 126-bit format with a 24-bit
