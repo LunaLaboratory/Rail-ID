@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+## 4.3.1 - 2026-11-30
+
+- fix(workers): replace `i64::div_ceil` in the Linux cgroup quota parser with
+  stable arithmetic. The call is unstable in Rust and made `railid 4.3.0`
+  fail to build on Linux; Windows was unaffected because the code is
+  Linux-gated. `railid` and `railid-tpm` 4.3.0 are yanked.
+- All 4.3.0 features are included: async and caller-owned v4 batches, V8
+  external-memory accounting, the checked-in v4 benchmark, and the
+  `RAILID_MAX_WORKERS`/affinity/cgroup worker cap.
+
 ## 4.3.0 - 2026-11-30
 
 - feat(node): add `generateV4ManyEncodedAsync` and
