@@ -62,7 +62,9 @@ check_lock railid-capi/Cargo.lock railid-tpm
 check_lock railid-tpm/Cargo.lock railid-tpm
 
 if [ "${1:-}" = "--tag" ]; then
-    tag="${GITHUB_REF_NAME:-${2:-}}"
+    # An explicit tag wins so a manual retry can check a release tag while the
+    # workflow itself runs from the default branch.
+    tag="${2:-${GITHUB_REF_NAME:-}}"
     tag="${tag#v}"
     [ -n "$tag" ] || fail "no tag provided (set GITHUB_REF_NAME or pass a tag)"
     [ "$tag" = "$version" ] || fail "tag $tag does not match version $version"
