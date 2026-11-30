@@ -17,6 +17,8 @@ module.exports = {
   generateV4: core.generateV4OsOnly,
   generateV4Buffer: core.generateV4BufferOsOnly,
   generateV4ManyEncoded: (count) => core.generateV4ManyEncodedOsOnly(count),
+  generateV4ManyEncodedAsync: (count) => core.generateV4ManyEncodedOsOnlyAsync(count),
+  generateV4ManyEncodedInto: (buffer) => core.generateV4ManyEncodedOsOnlyInto(buffer),
   // The `osOnly` argument is accepted for signature compatibility and always
   // resolves to the OS-only profile.
   generateMany: (count) => core.generateMany(count, true),

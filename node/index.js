@@ -69,6 +69,7 @@ const {
   checkCount,
   batchLimit,
   stringBatchLimit,
+  inputError,
   wrap,
 } = require('./errors.js');
 
@@ -88,13 +89,16 @@ for (const key of Object.keys(publicBinding)) {
     key === 'v2GenerateMany' ||
     key === 'v2GenerateManyEncoded' ||
     key === 'v2GenerateManyEncodedInto' ||
-    key === 'generateManyEncodedInto'
+    key === 'generateManyEncodedInto' ||
+    key === 'generateV4ManyEncodedInto' ||
+    key === 'generateV4ManyEncodedOsOnlyInto'
   ) {
     delete publicBinding[key];
   }
 }
 
 const V1_ENCODED_LEN = 32;
+const V4_ENCODED_LEN = 21;
 
 function generateMany(count, osOnly) {
   const degraded = Boolean(osOnly);
@@ -132,6 +136,42 @@ function generateV4ManyEncodedOsOnly(count) {
   return binding.generateV4ManyEncodedOsOnly(count);
 }
 
+function generateV4ManyEncodedAsync(count) {
+  checkCount(count, batchLimit(false));
+  return binding.generateV4ManyEncodedAsync(count);
+}
+
+function generateV4ManyEncodedOsOnlyAsync(count) {
+  checkCount(count, batchLimit(true));
+  return binding.generateV4ManyEncodedOsOnlyAsync(count);
+}
+
+// A v4 target buffer is exactly `count * 21` bytes, so its length determines
+// the count. Validate before the native call so an over-limit buffer never
+// reaches a TPM operation and a misaligned buffer never gets partially
+// written.
+function checkV4IntoBuffer(buffer, limit) {
+  if (!Buffer.isBuffer(buffer)) {
+    throw inputError('buffer must be a Buffer');
+  }
+  if (buffer.length % V4_ENCODED_LEN !== 0) {
+    throw inputError('buffer length must be a multiple of 21');
+  }
+  const count = buffer.length / V4_ENCODED_LEN;
+  checkCount(count, limit, 'v4 into count');
+  return count;
+}
+
+function generateV4ManyEncodedInto(buffer) {
+  checkV4IntoBuffer(buffer, batchLimit(false));
+  return binding.generateV4ManyEncodedInto(buffer);
+}
+
+function generateV4ManyEncodedOsOnlyInto(buffer) {
+  checkV4IntoBuffer(buffer, batchLimit(true));
+  return binding.generateV4ManyEncodedOsOnlyInto(buffer);
+}
+
 const api = {
   ...publicBinding,
   generateMany,
@@ -140,6 +180,10 @@ const api = {
   generateManyEncodedAsync,
   generateV4ManyEncoded,
   generateV4ManyEncodedOsOnly,
+  generateV4ManyEncodedAsync,
+  generateV4ManyEncodedOsOnlyAsync,
+  generateV4ManyEncodedInto,
+  generateV4ManyEncodedOsOnlyInto,
   // `backend` is the backend compiled into the loaded binary. A TPM build can
   // still return TpmUnavailable at runtime when no TPM device is present.
   backend: () => backend,

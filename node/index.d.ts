@@ -11,7 +11,8 @@ export type RailIdErrorCode =
   | "OsRandomFailure"
   | "TimestampOutOfRange"
   | "InvalidInput"
-  | "CapacityOverflow";
+  | "CapacityOverflow"
+  | "WorkerFailure";
 
 /**
  * Errors thrown by the bindings carry one of the {@link RailIdErrorCode}
@@ -61,7 +62,11 @@ export declare function generateV4BufferOsOnly(): Buffer;
  * Generate `count` v4 IDs as one contiguous `count * 21` Buffer with the TPM
  * hybrid profile. Capped at 1,024 IDs and fails closed without a TPM.
  * Counts are validated before allocation; invalid counts throw `InvalidInput`.
- * v4 has no asynchronous batch API yet.
+ *
+ * The returned Buffer's external allocation is reported to V8 so repeated
+ * batches raise GC pressure instead of growing RSS silently. For sustained
+ * throughput, prefer `generateV4ManyEncodedInto` to avoid the `count * 21`
+ * allocation entirely.
  */
 export declare function generateV4ManyEncoded(count: number): Buffer;
 
@@ -71,6 +76,43 @@ export declare function generateV4ManyEncoded(count: number): Buffer;
  * counts throw `InvalidInput`.
  */
 export declare function generateV4ManyEncodedOsOnly(count: number): Buffer;
+
+/**
+ * Generate `count` v4 IDs asynchronously with the TPM hybrid profile. The
+ * batch runs on a libuv worker thread and resolves to a `count * 21` Buffer.
+ * Capped at 1,024 IDs. Fails closed with `TpmUnavailable` when no TPM is
+ * usable; invalid counts throw `InvalidInput` synchronously.
+ */
+export declare function generateV4ManyEncodedAsync(count: number): Promise<Buffer>;
+
+/**
+ * Generate `count` v4 IDs asynchronously with the OS-only profile. The batch
+ * runs on a libuv worker thread and resolves to a `count * 21` Buffer. Capped
+ * at 1,000,000 IDs. Invalid counts throw `InvalidInput` synchronously.
+ */
+export declare function generateV4ManyEncodedOsOnlyAsync(
+  count: number,
+): Promise<Buffer>;
+
+/**
+ * Generate v4 IDs with the TPM hybrid profile into a caller-provided Buffer.
+ * The buffer length must be an exact multiple of 21 and determines the count;
+ * it is capped at 1,024 IDs. Nothing is returned. Invalid lengths throw
+ * `InvalidInput` before any bytes are written. Fails closed with
+ * `TpmUnavailable` without a TPM.
+ *
+ * This is the recommended high-throughput path: it avoids allocating and
+ * handing a `count * 21` external Buffer to V8 on every call.
+ */
+export declare function generateV4ManyEncodedInto(buffer: Buffer): void;
+
+/**
+ * Generate v4 IDs with the OS-only profile into a caller-provided Buffer.
+ * The buffer length must be an exact multiple of 21 and determines the count;
+ * it is capped at 1,000,000 IDs. Nothing is returned. Invalid lengths throw
+ * `InvalidInput` before any bytes are written.
+ */
+export declare function generateV4ManyEncodedOsOnlyInto(buffer: Buffer): void;
 
 /** Generate `count` IDs synchronously as strings. OS-only strings cap at 100,000. */
 export declare function generateMany(count: number, osOnly?: boolean): string[];

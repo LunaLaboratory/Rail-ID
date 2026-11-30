@@ -36,6 +36,30 @@ export declare function generateV4ManyEncoded(count: number): Buffer;
 /** Same as `generateV4ManyEncoded()`; kept for symmetry. */
 export declare function generateV4ManyEncodedOsOnly(count: number): Buffer;
 
+/**
+ * Generate `count` v4 IDs asynchronously with the OS-only profile. Resolves to
+ * a `count * 21` Buffer after running on the libuv thread pool. Capped at
+ * 1,000,000 IDs; invalid counts throw `InvalidInput` synchronously.
+ */
+export declare function generateV4ManyEncodedAsync(count: number): Promise<Buffer>;
+
+/** Same as `generateV4ManyEncodedAsync()`; kept for symmetry. */
+export declare function generateV4ManyEncodedOsOnlyAsync(
+  count: number,
+): Promise<Buffer>;
+
+/**
+ * Generate v4 IDs with the OS-only profile into a caller-provided Buffer. The
+ * buffer length must be an exact multiple of 21 and determines the count;
+ * capped at 1,000,000 IDs. Nothing is returned. Invalid lengths throw
+ * `InvalidInput` before any bytes are written. This avoids the `count * 21`
+ * external allocation and is the recommended high-throughput path.
+ */
+export declare function generateV4ManyEncodedInto(buffer: Buffer): void;
+
+/** Same as `generateV4ManyEncodedInto()`; kept for symmetry. */
+export declare function generateV4ManyEncodedOsOnlyInto(buffer: Buffer): void;
+
 /** Generate `count` IDs synchronously as strings. */
 export declare function generateMany(count: number): string[];
 
