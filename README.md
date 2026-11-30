@@ -297,8 +297,12 @@ assert_eq!(parsed.timestamp_days(), id.timestamp_days());
 Node uses `generateV4()` for one 21-character string,
 `generateV4Buffer()` for 21 encoded bytes, and `generateV4ManyEncoded(count)`
 for a contiguous batch. OS-only batches below 64K IDs run serially; larger
-batches use up to one scoped worker per 16K IDs, capped by available
-parallelism (`os_worker_count`). TPM batches stay serialized and fail-closed.
+batches use up to one scoped worker per 16K IDs, capped by the effective CPU
+count (`os_worker_count`). That cap is the smaller of
+`available_parallelism`, the Windows process affinity mask, and a Linux cgroup
+CPU quota. `RAILID_MAX_WORKERS` (read once at first use) can lower it further:
+`1` forces the serial path, while unset, empty, or invalid values keep the
+automatic cap. TPM batches stay serialized and fail-closed.
 A worker panic is returned as `WorkerFailure` instead of unwinding into the
 host. The `no-tpm` entry maps those names to the OS-only
 variants. C ABI revision 4 exposes `railid_v4_generate_encoded` and
@@ -480,14 +484,21 @@ Linux armv7 and riscv64 (glibc), Windows x64/arm64 (TPM), and macOS x64/arm64
 and fallback behavior.
 
 The native benchmark against UUIDv4 and NanoID is in
-[`node/bench/`](node/bench/README.md). The Rust-only benchmark is in
-[`benches/native.rs`](benches/native.rs):
+[`node/bench/`](node/bench/README.md). The Rust-only benchmarks are
+[`benches/native.rs`](benches/native.rs) and [`benches/v4.rs`](benches/v4.rs):
 
 ```bash
 cargo bench --bench native
 cargo bench --bench native -- --quick
 cargo bench --bench native --features tpm -- --tpm
+cargo bench --bench v4
+cargo bench --bench v4 -- --quick
 ```
+
+The v4 harness reports ns/ID and Mops/s for single-ID generation, the batch
+sizes used by the v4 performance report, the allocating batch API, and the
+`from_parts`/`encode_array` microbench. See
+[`benches/README.md`](benches/README.md) for method and profile caveats.
 
 ## C ABI
 

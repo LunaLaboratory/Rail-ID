@@ -30,6 +30,7 @@ invariants. `tests/conformance.rs` contains known vectors and round-trip checks.
 | `railid-tpm/src/lib.rs` | Platform `TPM2_GetRandom` backend (TSS ESAPI / TBS) |
 | `os_random.rs` | Bounded OS randomness buffer + exact 150-bit extraction |
 | `bulk.rs` | Bulk generation, supervisor workers, TPM batching, streaming/batch output |
+| `workers.rs` | Effective CPU cap: affinity, cgroup quota, `RAILID_MAX_WORKERS` |
 | `v2/format.rs` | v2 presets, tick profiles, time selection, validation, warnings |
 | `v2/id.rs` | v2 bit packing (16–1024 bits), Base64URL, canonical decoding |
 | `v2/generate.rs` | v2 clock (128-bit), monotonic ticks, variable-length entropy |
@@ -135,9 +136,10 @@ workspace, not in this repository.
 
 ## Concurrency and safety
 
-- `#![deny(unsafe_code)]` applies crate-wide except the Windows FFI module and
-  the `pthread_atfork` registration in `src/fork.rs`; both are explicitly
-  allowed and document their safety contracts.
+- `#![deny(unsafe_code)]` applies crate-wide except small OS FFI shims: the
+  Windows clock and process-affinity calls, the Linux/macOS coarse clock, and
+  the `pthread_atfork` registration. Each is explicitly allowed and documents
+  its safety contract.
 - TPM handles are guarded; OS buffers are per worker.
 - No global ID pool is used automatically.
 - `generate_many` returns either a complete result or an error; partial batches

@@ -26,6 +26,10 @@ path = "src/bin/railid.rs"
 name = "native"
 harness = false
 
+[[bench]]
+name = "v4"
+harness = false
+
 [features]
 default = []
 # TPM 2.0 hybrid profile. This enables the platform backend in `railid-tpm`.
@@ -46,7 +50,11 @@ serde_json = "1"
 
 [target.'cfg(windows)'.dependencies]
 # Coarse monotonic counter for the single-ID tick clock.
-windows-sys = { version = "0.61", features = ["Win32_System_SystemInformation"] }
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_System_SystemInformation",
+    "Win32_System_Threading",
+] }
 
 [package.metadata.docs.rs]
 # Core docs must not require a TPM/TSS installation.

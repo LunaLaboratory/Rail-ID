@@ -100,7 +100,11 @@ Encoded v4 batches sample the UTC day once, then keep the output contiguous:
 `count` 21-byte segments in order. OS-only batches below 65,536 IDs run on the
 calling thread. Larger batches use `os_worker_count`: up to one scoped worker
 per 16,384 IDs, capped by the host's available parallelism and by the number of
-16K chunks. TPM batches stay serialized and fail-closed.
+16K chunks. On Windows the process affinity mask also caps the count; on Linux
+a cgroup CPU quota does. The opt-in `RAILID_MAX_WORKERS` environment variable
+(read once per process) lowers the cap further: `1` forces the serial path, and
+unset, empty, or invalid values keep the automatic cap. Values are clamped to
+`1..=effective_cpus`. TPM batches stay serialized and fail-closed.
 
 `generate_many_encoded_into` may leave partially written output if a worker
 fails or panics. Fully written 21-byte segments are well-formed; an unfinished
