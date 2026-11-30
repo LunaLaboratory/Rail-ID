@@ -183,16 +183,19 @@ the `npm-release` GitHub environment, which is restricted to tag deployments.
 5. The `release artifacts` workflow builds the C ABI bundles on Linux x64,
    Linux arm64, and Windows, attests each archive with
    `actions/attest-build-provenance`, generates `SHA256SUMS-vX.Y.Z`, and
-   uploads them to the tag's release (creating a draft if necessary). Attach
-   `SPEC-v4.md` and the benchmark result to the release.
+   uploads them to the tag's **draft** release (creating a draft if necessary).
+   Attach `SPEC-v4.md` and the benchmark result, then publish the release.
+   Do not publish it before the artifact workflow finishes: immutable releases
+   freeze assets once published.
 6. Verify a downloaded artifact:
    `gh attestation verify railid-capi-windows-x64-vX.Y.Z.zip --repo nekomakura-nyan/rail-id`
    and `sha256sum -c SHA256SUMS-vX.Y.Z`.
 7. If a job fails for infrastructure reasons (for example a macOS runner
-   shortage), rerun the failed tag workflow. npm publishing is idempotent and
-   skips a version that already exists. Do not publish from a branch or an
-   arbitrary run. Re-running the artifact workflow replaces un-attested assets
-   with CI-built, attested ones.
+   shortage), rerun the failed tag workflow and the artifact workflow while
+   the release is still a draft. npm publishing is idempotent and skips a
+   version that already exists. Do not publish from a branch or an arbitrary
+   run. After an immutable release is published, bump the version instead of
+   replacing its assets.
 
 `main` and `v*` tags are protected by repository rulesets: deletion and
 force-updates are blocked, and tag creation is limited to administrators.

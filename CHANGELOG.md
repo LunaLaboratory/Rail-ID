@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- ci: build the C ABI release bundles in CI on Linux x64, Linux arm64, and
+  Windows, attest them with build provenance, and upload them with a versioned
+  `SHA256SUMS`. Add a tag-only Linux `cargo package` gate before npm publishing.
+  Enable immutable releases and require SHA-pinned GitHub Actions, and document
+  attestation verification and the draft-first release order.
+
 ## 4.3.1 - 2026-11-30
 
 - fix(workers): replace `i64::div_ceil` in the Linux cgroup quota parser with
