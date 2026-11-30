@@ -93,7 +93,7 @@ RailID does **not** provide:
 ## Entropy model
 
 ```text
-TPM2_GetRandom(19 bytes) ─┐
+TPM2_GetRandom(19 bytes) ─━E
 OS CSPRNG(19 bytes) ──────┴─ XOR -> keep upper 150 bits
 ```
 

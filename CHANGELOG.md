@@ -40,9 +40,14 @@
   Smaller batches and all TPM batches stay serialized; the TPM profile remains
   fail-closed. Output stays contiguous and there are no API or wire format
   changes. A 1M-ID OS-only batch drops from about 8.0 to 2.4 ns/ID in Rust and
-  from about 25 to 5.5 ns/ID in Node on the reference Windows host.
+  from about 25 to 5.5 ns/ID in Node on the reference Windows host with the
+  fat-LTO benchmark profile.
 - docs: add the normative v4-126 specification and a v4 section in the README.
 - bench(v4): record Windows Rust/Node v4-126 vs v1-192 numbers.
+- Note: the 4.2.1 npm artifact was published through a manual retry because a
+  macOS runner was unavailable. Its provenance points to main `4c3bb11` while
+  the tarball was built from tag `43af54a`; 4.2.2 removes the manual path and
+  restores tag-bound provenance.
 
 ## 4.2.0 - 2026-11-30
 
