@@ -80,11 +80,13 @@ jobs:
       - name: Fuzz decode targets
         run: |
           set -euo pipefail
-          mkdir -p fuzz/corpus/decode_v1 fuzz/corpus/decode_v2
+          mkdir -p fuzz/corpus/decode_v1 fuzz/corpus/decode_v2 fuzz/corpus/decode_v4
           cp fuzz/seeds/decode_v1/* fuzz/corpus/decode_v1/ 2>/dev/null || true
           cp fuzz/seeds/decode_v2/* fuzz/corpus/decode_v2/ 2>/dev/null || true
+          cp fuzz/seeds/decode_v4/* fuzz/corpus/decode_v4/ 2>/dev/null || true
           cargo fuzz run decode_v1 -- -max_total_time=20 -rss_limit_mb=2048
           cargo fuzz run decode_v2 -- -max_total_time=20 -rss_limit_mb=2048
+          cargo fuzz run decode_v4 -- -max_total_time=20 -rss_limit_mb=2048
 
   capi:
     name: C ABI (${{ matrix.os }})

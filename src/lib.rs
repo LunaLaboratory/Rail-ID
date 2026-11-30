@@ -6,7 +6,8 @@
 //! unpadded Base64URL.
 //!
 //! The optional [`v2`] module adds variable-length formats with an optional
-//! timestamp. The v1 API and wire format are unchanged.
+//! timestamp. The [`v4`] module adds the native 126-bit, 21-character format.
+//! The v1 API and wire format are unchanged.
 //!
 //! The default [`generate`] profile is a hybrid of the TPM 2.0 hardware RNG
 //! (TSS ESAPI on Linux, TBS on Windows) and the operating system CSPRNG. The
@@ -52,6 +53,7 @@ mod serde_impl;
 mod tpm;
 
 pub mod v2;
+pub mod v4;
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
