@@ -15,6 +15,12 @@ export declare function generateBuffer(): Buffer;
 /** Same as `generateBuffer()`; kept for symmetry. */
 export declare function generateOsOnlyBuffer(): Buffer;
 
+/** Generate one 126-bit v4 RailID as a 21-character string with the OS-only profile. */
+export declare function generateV4(): string;
+
+/** Same as `generateV4()`; kept for symmetry. */
+export declare function generateV4OsOnly(): string;
+
 /** Generate `count` IDs synchronously as strings. */
 export declare function generateMany(count: number): string[];
 

@@ -91,6 +91,8 @@ still never falls back implicitly.
 | `generateOsOnly()` | `string` | Explicit degraded profile |
 | `generateBuffer()` | `Buffer` | TPM profile as 32 ASCII bytes, no JS string |
 | `generateOsOnlyBuffer()` | `Buffer` | OS-only as 32 ASCII bytes, no JS string |
+| `generateV4()` | `string` | 126-bit v4; TPM hybrid profile, fails closed |
+| `generateV4OsOnly()` | `string` | 126-bit v4; explicit degraded OS-only profile |
 | `generateMany(count, osOnly?)` | `string[]` | Sync; `osOnly` defaults to `false` |
 | `generateManyEncoded(count, osOnly?)` | `Buffer` | Sync; `count * 32` bytes |
 | `generateManyAsync(count, osOnly?)` | `Promise<string[]>` | Bulk work off the JS thread |
@@ -114,6 +116,31 @@ Counts above the limit are rejected before allocation.
 `generateBuffer()` avoids the JS string but still allocates a Node Buffer per
 call; for throughput use `generateManyEncoded()` or
 `generateManyEncodedAsync()`, which allocate one contiguous buffer.
+
+## RailID v4 (126-bit)
+
+v4 is a distinct 126-bit format that encodes to exactly 21 characters of
+unpadded Base64URL. It is a single-string API for now:
+
+```js
+const railid = require('@neko-makura/railid');
+
+// TPM hybrid profile; throws TpmUnavailable instead of falling back.
+const id = railid.generateV4();
+console.log(id); // 21 characters
+
+// Explicit degraded OS-only profile.
+const osId = railid.generateV4OsOnly();
+```
+
+- `generateV4()` uses the TPM hybrid profile, which is fail-closed: if no TPM
+  or TSS transport is available it throws `TpmUnavailable` and never silently
+  uses the OS CSPRNG.
+- `generateV4OsOnly()` is the explicit OS-only opt-in. The `no-tpm` entry
+  point maps `generateV4()` to it.
+- The v1 192-bit API above is unchanged: `generate()` and `generateOsOnly()`
+  still return 32-character v1 IDs. v4 does **not** reuse those names.
+- There is no v4 Buffer or batch API yet; those are planned for v4.2.0.
 
 ## RailID v2
 

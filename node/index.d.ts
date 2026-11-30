@@ -21,6 +21,15 @@ export declare function generateBuffer(): Buffer;
 /** Generate one OS-only RailID as 32 ASCII bytes, without a JS string. */
 export declare function generateOsOnlyBuffer(): Buffer;
 
+/**
+ * Generate one 126-bit v4 RailID as a 21-character string with the TPM hybrid
+ * profile. Throws `TpmUnavailable` rather than falling back to OS-only.
+ */
+export declare function generateV4(): string;
+
+/** Generate one 126-bit v4 RailID as a 21-character string with the OS-only profile. */
+export declare function generateV4OsOnly(): string;
+
 /** Generate `count` IDs synchronously as strings. */
 export declare function generateMany(count: number, osOnly?: boolean): string[];
 

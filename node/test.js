@@ -55,6 +55,13 @@ async function main() {
     /exceeds binding limit/
   );
 
+  // RailID v4: the native 126-bit format is a separate 21-character string
+  // API. v1 `generate()`/`generateOsOnly()` remain the 192-bit API.
+  const v4OsId = railid.generateV4OsOnly();
+  assert.equal(typeof v4OsId, 'string');
+  assert.match(v4OsId, /^[A-Za-z0-9_-]{21}$/);
+  assert.equal(Buffer.byteLength(v4OsId, 'latin1'), 21);
+
   // TPM-less entry point: every generator must use the OS-only profile and
   // must ignore the default entry point's fail-closed behavior.
   const noTpm = require('./no-tpm');
@@ -66,6 +73,10 @@ async function main() {
   assert.equal(noTpm.generateOsOnly().length, 32);
   assert.equal(noTpm.generateBuffer().length, 32);
   assert.equal(noTpm.generateOsOnlyBuffer().length, 32);
+  // `generateV4` maps to the OS-only v4 generator, not the fail-closed TPM one.
+  assert.equal(noTpm.generateV4, railid.generateV4OsOnly);
+  assert.match(noTpm.generateV4(), /^[A-Za-z0-9_-]{21}$/);
+  assert.match(noTpm.generateV4OsOnly(), /^[A-Za-z0-9_-]{21}$/);
   assert.equal(noTpm.generateMany(8).length, 8);
   assert.equal(noTpm.generateManyEncoded(8).length, 8 * 32);
   assert.equal((await noTpm.generateManyAsync(8)).length, 8);
@@ -200,6 +211,8 @@ async function main() {
     assert.equal(tpmMany.length, 4);
     const tpmAsync = await railid.generateManyAsync(2);
     assert.equal(tpmAsync.length, 2);
+    const tpmV4 = railid.generateV4();
+    assert.match(tpmV4, /^[A-Za-z0-9_-]{21}$/);
     tpmNote = 'TPM profile OK';
   } catch (error) {
     if (process.env.RAILID_REQUIRE_TPM === '1') {
