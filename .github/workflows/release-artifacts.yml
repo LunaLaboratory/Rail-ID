@@ -8,6 +8,10 @@ on:
       tag:
         description: "Release tag to build and attest (for example v4.3.1)"
         required: true
+      dry_run:
+        description: "Build and attest, but do not upload to the release"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -87,9 +91,40 @@ jobs:
           path: ${{ runner.os == 'Windows' && steps.package_windows.outputs.artifact || steps.package_linux.outputs.artifact }}
           if-no-files-found: error
 
+  sbom:
+    name: SBOM (CycloneDX)
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+
+      - name: Generate CycloneDX SBOM
+        uses: anchore/sbom-action@e22c389904149dbc22b58101806040fa8d37a610 # v0
+        with:
+          path: .
+          format: cyclonedx-json
+          output-file: sbom.cdx.json
+          upload-artifact: false
+
+      - name: Attest SBOM
+        uses: actions/attest-build-provenance@96b4a1ef7235a096b17240c259729fdd70c83d45 # v2
+        with:
+          subject-path: sbom.cdx.json
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: sbom
+          path: sbom.cdx.json
+          if-no-files-found: error
+
   publish:
     name: publish release assets
-    needs: capi
+    needs: [capi, sbom]
     runs-on: ubuntu-22.04
     permissions:
       contents: write
@@ -102,13 +137,18 @@ jobs:
           path: assets
           merge-multiple: true
 
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: sbom
+          path: assets
+
       - name: Checksums
         shell: bash
         run: |
           set -euo pipefail
           cd assets
           rm -f SHA256SUMS*
-          sha256sum *.tar.gz *.zip | sort -k2 > SHA256SUMS
+          sha256sum *.tar.gz *.zip *.json | sort -k2 > SHA256SUMS
           tag="${TAG#v}"
           compact="${tag//./}"
           mv SHA256SUMS "SHA256SUMS-v${compact}"
@@ -116,6 +156,7 @@ jobs:
           TAG: ${{ inputs.tag || github.ref_name }}
 
       - name: Ensure the release exists
+        if: ${{ inputs.dry_run != true }}
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag || github.ref_name }}
@@ -126,6 +167,7 @@ jobs:
           fi
 
       - name: Upload attested assets
+        if: ${{ inputs.dry_run != true }}
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag || github.ref_name }}
