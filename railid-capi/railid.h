@@ -11,11 +11,14 @@ extern "C" {
 /* One RailID: 32 unpadded Base64URL bytes, no terminator. */
 #define RAILID_ENCODED_LEN 32u
 
+/* One RailID v4 value: 21 unpadded Base64URL bytes, no terminator. */
+#define RAILID_V4_ENCODED_LEN 21u
+
 #define RAILID_PROFILE_TPM_HYBRID 0u
 #define RAILID_PROFILE_OS_ONLY 1u
 
 /* C ABI revision, independent of the crate version. */
-#define RAILID_ABI_VERSION 3u
+#define RAILID_ABI_VERSION 4u
 
 #define RAILID_OK 0
 #define RAILID_ERROR_NULL_POINTER (-1)
@@ -37,6 +40,20 @@ int32_t railid_generate_encoded(uint8_t *out, size_t len);
 
 /* Generate one ID with the explicitly degraded OS-only profile. */
 int32_t railid_generate_os_only_encoded(uint8_t *out, size_t len);
+
+/*
+ * Generate one RailID v4 (126-bit, 21 characters) with the TPM 2.0 hybrid
+ * profile. Fail-closed: returns RAILID_ERROR_TPM_UNAVAILABLE instead of
+ * falling back to OS randomness. `len` must be at least
+ * RAILID_V4_ENCODED_LEN (21).
+ */
+int32_t railid_v4_generate_encoded(uint8_t *out, size_t len);
+
+/*
+ * Generate one RailID v4 (126-bit, 21 characters) with the explicitly
+ * degraded OS-only profile. `len` must be at least RAILID_V4_ENCODED_LEN (21).
+ */
+int32_t railid_v4_generate_os_only_encoded(uint8_t *out, size_t len);
 
 /*
  * Generate `count` IDs into one contiguous block (`count * 32` bytes, no

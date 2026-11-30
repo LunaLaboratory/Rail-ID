@@ -49,9 +49,12 @@ pub const RAILID_PROFILE_TPM_HYBRID: u32 = 0;
 /// Explicitly degraded OS-only profile selector.
 pub const RAILID_PROFILE_OS_ONLY: u32 = 1;
 
+/// Number of ASCII bytes in an encoded RailID v4 value (126 bits).
+pub const RAILID_V4_ENCODED_LEN: usize = 21;
+
 /// C ABI revision. This is independent of the crate version and only changes
 /// when an exported signature or the status-code contract changes.
-pub const RAILID_ABI_VERSION: u32 = 3;
+pub const RAILID_ABI_VERSION: u32 = 4;
 
 fn error_code(error: RailIdError) -> i32 {
     match error {
@@ -109,6 +112,71 @@ unsafe fn generate_encoded(profile: Profile, out: *mut u8, len: usize) -> i32 {
     match result {
         Ok(Ok(())) => RAILID_OK,
         Ok(Err(error)) => error_code(error),
+        Err(_) => RAILID_ERROR_PANIC,
+    }
+}
+
+fn v4_error_code(error: railid::v4::Error) -> i32 {
+    use railid::v4::Error;
+    match error {
+        Error::TimestampOutOfRange => RAILID_ERROR_TIMESTAMP_OUT_OF_RANGE,
+        Error::InvalidLength | Error::InvalidEncoding => RAILID_ERROR_INVALID_INPUT,
+        Error::OsRandomFailure => RAILID_ERROR_OS_RANDOM_FAILURE,
+        Error::TpmUnavailable => RAILID_ERROR_TPM_UNAVAILABLE,
+        Error::TpmRandomFailure => RAILID_ERROR_TPM_RANDOM_FAILURE,
+    }
+}
+
+/// Generate one RailID v4 value with the TPM 2.0 hybrid profile and write
+/// 21 unpadded Base64URL bytes to `out`.
+///
+/// The TPM profile is fail-closed: if the TPM is unavailable, the function
+/// returns [`RAILID_ERROR_TPM_UNAVAILABLE`] and writes nothing. There is no
+/// OS-only fallback; use [`railid_v4_generate_os_only_encoded`] explicitly.
+///
+/// # Safety
+///
+/// `out` must point to at least `len` writable bytes. `len` must be at least
+/// [`RAILID_V4_ENCODED_LEN`] (21).
+#[no_mangle]
+pub unsafe extern "C" fn railid_v4_generate_encoded(out: *mut u8, len: usize) -> i32 {
+    v4_generate_encoded(Profile::TpmHybrid, out, len)
+}
+
+/// Generate one RailID v4 value with the explicitly degraded OS-only profile
+/// and write 21 unpadded Base64URL bytes to `out`.
+///
+/// # Safety
+///
+/// `out` must point to at least `len` writable bytes. `len` must be at least
+/// [`RAILID_V4_ENCODED_LEN`] (21).
+#[no_mangle]
+pub unsafe extern "C" fn railid_v4_generate_os_only_encoded(out: *mut u8, len: usize) -> i32 {
+    v4_generate_encoded(Profile::OsOnlyDegraded, out, len)
+}
+
+unsafe fn v4_generate_encoded(profile: Profile, out: *mut u8, len: usize) -> i32 {
+    if out.is_null() {
+        return RAILID_ERROR_NULL_POINTER;
+    }
+    if len < RAILID_V4_ENCODED_LEN {
+        return RAILID_ERROR_BUFFER_TOO_SMALL;
+    }
+
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        let id = match profile {
+            Profile::TpmHybrid => railid::v4::Id126::generate(Profile::TpmHybrid)?,
+            Profile::OsOnlyDegraded => railid::v4::Id126::generate_os_only()?,
+        };
+        // SAFETY: the caller guarantees `len >= 21` writable bytes.
+        let output = slice::from_raw_parts_mut(out, RAILID_V4_ENCODED_LEN);
+        output.copy_from_slice(id.encode_array().as_bytes());
+        Ok(())
+    }));
+
+    match result {
+        Ok(Ok(())) => RAILID_OK,
+        Ok(Err(error)) => v4_error_code(error),
         Err(_) => RAILID_ERROR_PANIC,
     }
 }
@@ -190,7 +258,7 @@ pub extern "C" fn railid_error_message(code: i32) -> *const c_char {
     const OK: &[u8] = b"ok\0";
     const NULL: &[u8] = b"null output pointer\0";
     const BUFFER: &[u8] = b"output buffer too small\0";
-    const TIMESTAMP: &[u8] = b"timestamp does not fit in 42 bits\0";
+    const TIMESTAMP: &[u8] = b"timestamp is out of range\0";
     const TPM_MISSING: &[u8] = b"TPM 2.0 is unavailable\0";
     const TPM_RANDOM: &[u8] = b"TPM 2.0 random generation failed\0";
     const OS_RANDOM: &[u8] = b"operating system CSPRNG failed\0";
@@ -222,10 +290,97 @@ mod tests {
     use super::*;
     use std::ffi::CStr;
 
+    const ABI_VERSION: u32 = 4;
+
     fn decode_one(bytes: &[u8]) -> String {
         let text = std::str::from_utf8(bytes).expect("ASCII");
         railid::decode(text).expect("valid RailID");
         text.to_owned()
+    }
+
+    fn decode_v4_one(bytes: &[u8]) -> String {
+        let text = std::str::from_utf8(bytes).expect("ASCII");
+        railid::v4::Id126::decode(text).expect("valid RailID v4");
+        text.to_owned()
+    }
+
+    #[test]
+    fn v4_os_only_encoded_round_trips() {
+        let mut output = [0u8; RAILID_V4_ENCODED_LEN];
+        let code = unsafe { railid_v4_generate_os_only_encoded(output.as_mut_ptr(), output.len()) };
+        assert_eq!(code, RAILID_OK);
+        let text = decode_v4_one(&output);
+        assert_eq!(text.len(), RAILID_V4_ENCODED_LEN);
+        assert_eq!(text.len(), 21);
+    }
+
+    #[cfg(not(feature = "tpm"))]
+    #[test]
+    fn v4_tpm_profile_fails_closed_without_tpm() {
+        let mut output = [0u8; RAILID_V4_ENCODED_LEN];
+        output.fill(0xAA);
+        let code = unsafe { railid_v4_generate_encoded(output.as_mut_ptr(), output.len()) };
+        assert_eq!(code, RAILID_ERROR_TPM_UNAVAILABLE);
+        // Fail-closed: nothing was written.
+        assert_eq!(output, [0xAA; RAILID_V4_ENCODED_LEN]);
+    }
+
+    #[test]
+    fn v4_short_and_null_buffers_are_rejected() {
+        let mut output = [0u8; RAILID_V4_ENCODED_LEN];
+        assert_eq!(
+            unsafe {
+                railid_v4_generate_os_only_encoded(output.as_mut_ptr(), RAILID_V4_ENCODED_LEN - 1)
+            },
+            RAILID_ERROR_BUFFER_TOO_SMALL
+        );
+        assert_eq!(
+            unsafe { railid_v4_generate_os_only_encoded(std::ptr::null_mut(), 0) },
+            RAILID_ERROR_NULL_POINTER
+        );
+        assert_eq!(
+            unsafe { railid_v4_generate_encoded(output.as_mut_ptr(), RAILID_V4_ENCODED_LEN - 1) },
+            RAILID_ERROR_BUFFER_TOO_SMALL
+        );
+        assert_eq!(
+            unsafe { railid_v4_generate_encoded(std::ptr::null_mut(), 0) },
+            RAILID_ERROR_NULL_POINTER
+        );
+    }
+
+    #[test]
+    fn v4_concurrent_os_only_calls_are_unique() {
+        use std::collections::HashSet;
+        use std::sync::{Arc, Barrier};
+
+        let threads = 4;
+        let per_thread = 256;
+        let barrier = Arc::new(Barrier::new(threads));
+        let handles: Vec<_> = (0..threads)
+            .map(|_| {
+                let barrier = Arc::clone(&barrier);
+                std::thread::spawn(move || {
+                    barrier.wait();
+                    let mut ids = Vec::with_capacity(per_thread);
+                    for _ in 0..per_thread {
+                        let mut output = [0u8; RAILID_V4_ENCODED_LEN];
+                        let code = unsafe {
+                            railid_v4_generate_os_only_encoded(output.as_mut_ptr(), output.len())
+                        };
+                        assert_eq!(code, RAILID_OK);
+                        ids.push(output);
+                    }
+                    ids
+                })
+            })
+            .collect();
+
+        let mut seen = HashSet::with_capacity(threads * per_thread);
+        for handle in handles {
+            for id in handle.join().expect("worker") {
+                assert!(seen.insert(id), "duplicate v4 ID across threads");
+            }
+        }
     }
 
     #[test]
@@ -302,9 +457,9 @@ mod tests {
     }
 
     #[test]
-    fn abi_version_is_three() {
-        assert_eq!(railid_abi_version(), 3);
-        assert_eq!(RAILID_ABI_VERSION, 3);
+    fn abi_version_is_four() {
+        assert_eq!(railid_abi_version(), ABI_VERSION);
+        assert_eq!(RAILID_ABI_VERSION, ABI_VERSION);
     }
 
     #[test]

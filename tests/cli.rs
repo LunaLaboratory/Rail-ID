@@ -2,6 +2,7 @@
 
 use std::process::Command;
 
+use railid::v4::Id126;
 use railid::RailId;
 
 fn railid() -> Command {
@@ -173,4 +174,127 @@ fn invalid_input_exits_with_code_two() {
     let unknown = railid().arg("wat").output().expect("run railid");
     assert_eq!(unknown.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&unknown.stderr).contains("unknown command"));
+}
+
+#[test]
+fn v4_degraded_generation_is_21_ascii_characters() {
+    let output = railid()
+        .args(["generate", "--v4", "--degraded"])
+        .output()
+        .expect("run railid");
+    assert!(output.status.success());
+    let text = String::from_utf8(output.stdout).expect("utf-8");
+    let id = text.trim();
+    assert_eq!(id.len(), 21);
+    assert!(id.is_ascii());
+    Id126::decode(id).expect("valid generated v4 ID");
+}
+
+#[test]
+fn v4_decode_round_trips() {
+    let id = Id126::from_parts(42, [0x5Au8; 13]).expect("known v4 ID");
+    let encoded = id.encode();
+
+    let decoded = railid()
+        .args(["decode", "--v4", &encoded])
+        .output()
+        .expect("run railid");
+    assert!(decoded.status.success());
+    assert_eq!(
+        String::from_utf8(decoded.stdout).expect("utf-8").trim(),
+        encoded
+    );
+
+    // The flag may also follow the ID.
+    let trailing = railid()
+        .args(["decode", &encoded, "--v4"])
+        .output()
+        .expect("run railid");
+    assert!(trailing.status.success());
+    assert_eq!(
+        String::from_utf8(trailing.stdout).expect("utf-8").trim(),
+        encoded
+    );
+}
+
+#[test]
+fn v4_inspect_prints_day_and_random_fields() {
+    let random = [0xABu8; 13];
+    let id = Id126::from_parts(42, random).expect("known v4 ID");
+    let encoded = id.encode();
+
+    let inspected = railid()
+        .args(["inspect", "--v4", &encoded])
+        .output()
+        .expect("run railid");
+    assert!(inspected.status.success());
+    let text = String::from_utf8(inspected.stdout).expect("utf-8");
+
+    let seconds = railid::v4::EPOCH_UNIX_SECONDS + 42 * 86_400;
+    let millis = railid::v4::EPOCH_UNIX_MILLIS + 42 * 86_400_000;
+    assert!(text.contains(&format!("id:              {encoded}")));
+    assert!(text.contains("timestamp_days:  42"));
+    assert!(text.contains(&format!("unix_seconds:    {seconds}")));
+    assert!(text.contains(&format!("unix_millis:     {millis}")));
+    // 102-bit masked random: 0xAB & 0x3F == 0x2B, then 12 bytes of 0xAB.
+    assert!(text.contains(&format!("random_hex:      2b{}", "ab".repeat(12))));
+}
+
+#[test]
+fn v4_rejects_v2_options() {
+    let output = railid()
+        .args(["generate", "--v4", "--bits", "126"])
+        .output()
+        .expect("run railid");
+    assert_eq!(output.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("--v4 cannot be combined"));
+}
+
+#[test]
+fn v4_malformed_ids_are_rejected() {
+    for input in [
+        "AAAAAAAAAAAAAAAAAAAA",
+        "AAAAAAAAAAAAAAAAAAAA=",
+        "!!!!!!!!!!!!!!!!!!!!!",
+    ] {
+        let output = railid()
+            .args(["decode", "--v4", input])
+            .output()
+            .expect("run railid");
+        assert_eq!(output.status.code(), Some(2), "input: {input}");
+        assert!(String::from_utf8_lossy(&output.stderr).contains("decode failed"));
+    }
+}
+
+#[test]
+fn v4_default_profile_is_fail_closed_without_tpm() {
+    let output = railid()
+        .args(["generate", "--v4"])
+        .output()
+        .expect("run railid");
+
+    #[cfg(not(feature = "tpm"))]
+    {
+        assert_eq!(output.status.code(), Some(2));
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(stderr.contains("generation failed"));
+        assert!(stderr.contains("TPM 2.0 is unavailable"));
+        assert!(output.stdout.is_empty());
+    }
+
+    // With the TPM backend linked, a machine without a usable TPM must still
+    // fail closed; a machine with one produces a valid 21-character ID.
+    #[cfg(feature = "tpm")]
+    {
+        if output.status.success() {
+            let text = String::from_utf8(output.stdout).expect("utf-8");
+            let id = text.trim();
+            assert_eq!(id.len(), 21);
+            Id126::decode(id).expect("valid TPM v4 ID");
+        } else {
+            assert_eq!(output.status.code(), Some(2));
+            assert!(output.stdout.is_empty());
+            assert!(String::from_utf8_lossy(&output.stderr).contains("generation failed"));
+        }
+    }
 }
