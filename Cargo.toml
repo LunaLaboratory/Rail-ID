@@ -45,7 +45,7 @@ railid-tpm = { version = "4.3.3", path = "railid-tpm", optional = true }
 serde = { version = "1", optional = true }
 
 [dev-dependencies]
-proptest = "~1.8"
+proptest = "~1.12"
 serde_json = "1"
 
 [target.'cfg(windows)'.dependencies]
