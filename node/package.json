@@ -1,18 +1,18 @@
 {
   "name": "@neko-makura/railid",
-  "version": "4.3.2",
+  "version": "4.3.3",
   "description": "Native N-API bindings for RailID: 192-bit v1 and variable-length v2 timestamp-first identifiers with TPM 2.0 + OS CSPRNG randomness",
   "main": "index.js",
   "types": "index.d.ts",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/nekomakura-nyan/rail-id.git",
+    "url": "git+https://github.com/LunaLaboratory/Rail-ID.git",
     "directory": "node"
   },
-  "homepage": "https://github.com/nekomakura-nyan/rail-id",
+  "homepage": "https://github.com/LunaLaboratory/Rail-ID",
   "bugs": {
-    "url": "https://github.com/nekomakura-nyan/rail-id/issues"
+    "url": "https://github.com/LunaLaboratory/Rail-ID/issues"
   },
   "keywords": [
     "railid",

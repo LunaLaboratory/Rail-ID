@@ -1,14 +1,14 @@
 [package]
 name = "railid"
-version = "4.3.2"
+version = "4.3.3"
 edition = "2021"
 rust-version = "1.85"
 authors = ["Nekomakura"]
 description = "RailID: 192-bit v1 and variable-length v2 timestamp-first identifiers with TPM 2.0 + OS CSPRNG randomness"
 readme = "README.crate.md"
 license = "MIT"
-repository = "https://github.com/nekomakura-nyan/rail-id"
-homepage = "https://github.com/nekomakura-nyan/rail-id"
+repository = "https://github.com/LunaLaboratory/Rail-ID"
+homepage = "https://github.com/LunaLaboratory/Rail-ID"
 documentation = "https://docs.rs/railid"
 publish = ["crates-io"]
 keywords = ["identifier", "uuid", "tpm", "timestamp", "base64url"]
@@ -41,7 +41,7 @@ serde = ["dep:serde"]
 [dependencies]
 # The core crate has getrandom by default; serde is opt-in.
 getrandom = "0.4"
-railid-tpm = { version = "4.3.2", path = "railid-tpm", optional = true }
+railid-tpm = { version = "4.3.3", path = "railid-tpm", optional = true }
 serde = { version = "1", optional = true }
 
 [dev-dependencies]

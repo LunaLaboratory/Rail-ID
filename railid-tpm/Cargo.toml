@@ -1,14 +1,14 @@
 [package]
 name = "railid-tpm"
-version = "4.3.2"
+version = "4.3.3"
 edition = "2021"
 rust-version = "1.85"
 description = "TPM 2.0 GetRandom backend for RailID"
 readme = "README.md"
 license = "MIT"
 authors = ["Nekomakura"]
-repository = "https://github.com/nekomakura-nyan/rail-id"
-homepage = "https://github.com/nekomakura-nyan/rail-id"
+repository = "https://github.com/LunaLaboratory/Rail-ID"
+homepage = "https://github.com/LunaLaboratory/Rail-ID"
 documentation = "https://docs.rs/railid-tpm"
 publish = ["crates-io"]
 keywords = ["tpm", "entropy", "random", "railid"]

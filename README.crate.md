@@ -126,7 +126,7 @@ Full documentation: <https://docs.rs/railid>.
 
 ## Source
 
-<https://github.com/nekomakura-nyan/rail-id>
+<https://github.com/LunaLaboratory/Rail-ID>
 
 ## License
 

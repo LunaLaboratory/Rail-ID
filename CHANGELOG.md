@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+## 4.3.3 - 2026-12-01
+
+- release: migrate the canonical repository to
+  `LunaLaboratory/Rail-ID`. Cargo and npm repository metadata, documentation,
+  and release verification commands now use the new location.
+- ci: recreate the `npm-release` environment, tag rulesets, immutable
+  releases, SHA-pinned Actions, signed-tag gate, and the attested C ABI/SBOM
+  release pipeline in the new repository.
+- No wire-format or API changes. 4.3.2 remains the last release published from
+  `nekomakura-nyan/rail-id`; 4.3.3 and later publish from LunaLaboratory.
+
 ## 4.3.2 - 2026-12-01
 
 - perf(v4): TPM batches read up to 52 bytes (four 13-byte random fields) per

@@ -189,7 +189,7 @@ the `npm-release` GitHub environment, which is restricted to tag deployments.
    Do not publish it before the artifact workflow finishes: immutable releases
    freeze assets once published.
 6. Verify a downloaded artifact:
-   `gh attestation verify railid-capi-windows-x64-vX.Y.Z.zip --repo nekomakura-nyan/rail-id`
+   `gh attestation verify railid-capi-windows-x64-vX.Y.Z.zip --repo LunaLaboratory/Rail-ID`
    and `sha256sum -c SHA256SUMS-vX.Y.Z`.
 7. If a job fails for infrastructure reasons (for example a macOS runner
    shortage), rerun the failed tag workflow and the artifact workflow while
