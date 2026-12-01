@@ -51,6 +51,16 @@ package=$(sed -n 's/.*"version": "\([^"]*\)".*/\1/p' node/package.json | head -n
 lock=$(sed -n 's/.*"version": "\([^"]*\)".*/\1/p' node/package-lock.json | head -n1)
 [ "$lock" = "$version" ] || fail "node/package-lock.json has $lock, expected $version"
 
+if [ -f python/pyproject.toml ]; then
+    python_project=$(sed -n 's/^version = "\(.*\)"/\1/p' python/pyproject.toml | head -n1)
+    [ "$python_project" = "$version" ] ||
+        fail "python/pyproject.toml has $python_project, expected $version"
+
+    python_init=$(sed -n 's/^__version__ = "\(.*\)"/\1/p' python/railid/__init__.py | head -n1)
+    [ "$python_init" = "$version" ] ||
+        fail "python/railid/__init__.py has $python_init, expected $version"
+fi
+
 check_lock Cargo.lock railid
 check_lock Cargo.lock railid-tpm
 check_lock node/Cargo.lock railid

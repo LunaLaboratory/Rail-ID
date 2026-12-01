@@ -13,6 +13,7 @@ documentation = "https://docs.rs/railid"
 publish = ["crates-io"]
 keywords = ["identifier", "uuid", "tpm", "timestamp", "base64url"]
 categories = ["data-structures", "cryptography"]
+exclude = ["python/**", "go/**"]
 
 [lib]
 name = "railid"
