@@ -101,6 +101,8 @@ See [`docs/BUILD.md`](docs/BUILD.md) for details.
 | `benches/native.rs` | Dependency-free native benchmark and recorded results |
 | `railid-capi/` | C ABI (`cdylib`), header, and tests |
 | `node/` | N-API addon and npm package |
+| `python/` | ctypes Python binding (`railid-native`) over the C ABI |
+| `go/` | cgo Go binding over the C ABI |
 | `tests/conformance.rs` | Public-API conformance tests |
 | `tests/v2.rs` | v2 public-API conformance tests |
 | `tests/cli.rs` | CLI subcommand and exit-code tests |
@@ -526,6 +528,47 @@ Linux/macOS builds use unversioned library names that match their
 SONAME/install name, so a normal `-lrailid` link loads without a manual symlink.
 Generated buffers contain ASCII Base64URL without a terminator; on a non-OK
 return, bytes already written are partial.
+
+## Python and Go bindings
+
+Both bindings call the C ABI and require a built `railid` shared library
+(`railid.dll`, `librailid.so`, or `librailid.dylib`).
+
+Python (`railid-native`, import `railid`, standard-library `ctypes` only):
+
+```python
+from railid import generate, generate_v4, generate_many_encoded
+
+print(generate(profile="os-only"))
+print(generate_v4(profile="os-only"))
+print(len(generate_many_encoded(profile="os-only", count=100)))
+```
+
+```bash
+cargo build --manifest-path railid-capi/Cargo.toml --release
+RAILID_LIBRARY=$PWD/railid-capi/target/release/librailid.so \
+  python -m pytest python/tests
+```
+
+Go (`github.com/LunaLaboratory/Rail-ID/go`):
+
+```go
+package main
+
+import (
+    "fmt"
+    railid "github.com/LunaLaboratory/Rail-ID/go"
+)
+
+func main() {
+    id, err := railid.GenerateV4(railid.OSOnly)
+    if err != nil { panic(err) }
+    fmt.Println(id)
+}
+```
+
+See [`python/README.md`](python/README.md), [`go/README.md`](go/README.md),
+and [`docs/WASM-FEASIBILITY.md`](docs/WASM-FEASIBILITY.md).
 
 ## Testing
 

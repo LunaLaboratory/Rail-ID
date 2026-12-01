@@ -16,6 +16,7 @@ implementation.
 | Operate or deploy it | [BUILD.md](BUILD.md) → [SECURITY.md](SECURITY.md) |
 | Review security assumptions | [SECURITY.md](SECURITY.md) → [DECISIONS.md](DECISIONS.md) |
 | Run or extend tests | [TESTING.md](TESTING.md) |
+| Use Python or Go bindings | [../python/README.md](../python/README.md) / [../go/README.md](../go/README.md) |
 
 ## Document map
 
@@ -29,6 +30,9 @@ implementation.
 | [TESTING.md](TESTING.md) | Test layers, hardware TPM checks, conformance coverage, known gaps |
 | [SECURITY.md](SECURITY.md) | Guarantees, non-goals, threat model, entropy model, operational guidance |
 | [DECISIONS.md](DECISIONS.md) | ADRs, including pool removal and the decision not to use a TPM-seeded DRBG |
+| [WASM-FEASIBILITY.md](WASM-FEASIBILITY.md) | WASI and browser WASM findings, constraints, recommendation |
+| [../python/README.md](../python/README.md) | ctypes Python binding over the C ABI |
+| [../go/README.md](../go/README.md) | cgo Go binding over the C ABI |
 | [../README.md](../README.md) | Usage, API summary, CLI, license |
 
 ## Source of truth

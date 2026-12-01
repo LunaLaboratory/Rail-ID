@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- feat(node): add `generateV2ManyAsync` and `generateV2ManyEncodedAsync` with
+  the existing v2 format arguments, TPM/OS-only caps, error mapping, and
+  no-tpm mapping.
+- feat(python): add the `railid-native` ctypes binding over the C ABI.
+- feat(go): add the `github.com/LunaLaboratory/Rail-ID/go` cgo binding over
+  the C ABI.
+- docs: record `wasm32-wasip1` and browser WASM feasibility.
+- ci: add CodeQL, dependency review, OpenSSF Scorecard, Dependabot, release
+  asset re-attestation, and a reproducible C ABI check.
+
 ## 4.3.3 - 2026-12-01
 
 - release: migrate the canonical repository to
