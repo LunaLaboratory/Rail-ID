@@ -230,8 +230,31 @@ TPM profile remains fail-closed.
 ### Supply chain
 
 `cargo audit` runs in CI over all four lockfiles, GitHub Actions are pinned by
-commit SHA, and npm publication uses provenance through Trusted Publishing when
-configured. Manual publication with an OTP remains supported.
+commit SHA, and npm publication uses provenance through Trusted Publishing with
+the tag-restricted `npm-release` environment. Publishing from a branch or an
+arbitrary workflow run is not supported.
+
+## Supply-chain checks
+
+- **CodeQL** runs for Rust and JavaScript/TypeScript on pushes, pull requests,
+  and a weekly schedule, uploading results to code scanning.
+- **Dependency review** runs on every pull request and fails high-severity
+  dependency changes before merge.
+- **OpenSSF Scorecard** runs weekly and on `main`, publishes the result, and
+  uploads SARIF to code scanning.
+- **Dependabot** opens grouped weekly updates for Cargo, npm, and GitHub
+  Actions. Dependabot alerts, security updates, secret scanning, and push
+  protection are enabled. `proptest >= 1.9` is ignored because it raises the
+  required Rust version above the 1.85 MSRV.
+- **Release assets** are built in CI, attested with build provenance, and
+  accompanied by a CycloneDX SBOM and versioned `SHA256SUMS`. The
+  `attest-release.yml` workflow can re-attest the exact bytes of a migrated
+  release via `workflow_dispatch`.
+- **Reproducible C ABI**: a scheduled workflow builds `librailid.so` twice with
+  clean target directories, `CARGO_INCREMENTAL=0`, `SOURCE_DATE_EPOCH=0`, and
+  remapped source paths, then compares SHA-256. The binary is reproducible;
+  release archives are not byte-identical because tar/zip metadata carries
+  timestamps.
 
 ## Verification
 
