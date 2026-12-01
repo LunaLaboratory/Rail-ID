@@ -97,6 +97,27 @@ export declare function generateV2Many(format: V2Format, count: number): string[
 /** Generate `count` OS-only v2 values as one contiguous `count * encodedLen` Buffer. */
 export declare function generateV2ManyEncoded(format: V2Format, count: number): Buffer;
 
+/**
+ * Generate `count` OS-only v2 values asynchronously as a string array. The
+ * batch runs on a libuv worker thread and is capped at 1,000,000 IDs. Invalid
+ * formats and counts throw `InvalidInput` synchronously.
+ */
+export declare function generateV2ManyAsync(
+  format: V2Format,
+  count: number,
+): Promise<string[]>;
+
+/**
+ * Generate `count` OS-only v2 values asynchronously as one contiguous
+ * `count * encodedLen` Buffer. The batch runs on a libuv worker thread and is
+ * capped at 1,000,000 IDs. Invalid formats and counts throw `InvalidInput`
+ * synchronously.
+ */
+export declare function generateV2ManyEncodedAsync(
+  format: V2Format,
+  count: number,
+): Promise<Buffer>;
+
 /** Decode a v2 value with the expected format. */
 export declare function decodeV2(input: string, format: V2Format): V2Decoded;
 

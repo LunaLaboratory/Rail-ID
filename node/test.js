@@ -351,6 +351,59 @@ async function main() {
     'InvalidInput',
     'v2 OS-only encoded cap'
   );
+
+  // Async v2 batches resolve with the same shapes as the sync APIs.
+  const v2AsyncStrings = await noTpm.generateV2ManyAsync({ bits: 192 }, 128);
+  assert.equal(v2AsyncStrings.length, 128);
+  assert.equal(v2AsyncStrings[0].length, 32);
+  assert.equal(railid.decodeV2(v2AsyncStrings[0], { bits: 192 }).bits, 192);
+  assert.equal(railid.decodeV2(v2AsyncStrings[127], { bits: 192 }).bits, 192);
+
+  const v2AsyncBuffer = await noTpm.generateV2ManyEncodedAsync({ bits: 32 }, 1024);
+  assert.ok(Buffer.isBuffer(v2AsyncBuffer));
+  assert.equal(v2AsyncBuffer.length, 1024 * 6);
+  for (const index of [0, 1, 511, 1023]) {
+    const start = index * 6;
+    const value = v2AsyncBuffer.subarray(start, start + 6).toString('latin1');
+    assert.equal(railid.decodeV2(value, { bits: 32 }).bits, 32);
+  }
+  assert.deepEqual(await noTpm.generateV2ManyAsync({ bits: 192 }, 0), []);
+  assert.equal(
+    (await noTpm.generateV2ManyEncodedAsync({ bits: 512 }, 0)).length,
+    0
+  );
+  for (const count of badCounts) {
+    assertCode(
+      () => noTpm.generateV2ManyAsync({ bits: 192 }, count),
+      'InvalidInput',
+      `v2 async strings count ${count}`
+    );
+    assertCode(
+      () => noTpm.generateV2ManyEncodedAsync({ bits: 192 }, count),
+      'InvalidInput',
+      `v2 async encoded count ${count}`
+    );
+  }
+  assertCode(
+    () => railid.generateV2ManyAsync({ bits: 32 }, 1_025),
+    'InvalidInput',
+    'v2 async TPM cap'
+  );
+  assertCode(
+    () => railid.generateV2ManyEncodedAsync({ bits: 32 }, 1_025),
+    'InvalidInput',
+    'v2 async TPM encoded cap'
+  );
+  assertCode(
+    () => noTpm.generateV2ManyAsync({ bits: 32 }, 1_000_001),
+    'InvalidInput',
+    'v2 async OS-only string cap'
+  );
+  assertCode(
+    () => noTpm.generateV2ManyEncodedAsync({ bits: 32 }, 1_000_001),
+    'InvalidInput',
+    'v2 async OS-only encoded cap'
+  );
   assert.strictEqual(
     railid.decodeV2(noTpm.generateV2({ bits: 126 }), { bits: 126 }).timestampMs,
     null
@@ -433,6 +486,11 @@ async function main() {
     const tpmV4Into = Buffer.alloc(4 * 21, 0);
     assert.equal(railid.generateV4ManyEncodedInto(tpmV4Into), undefined);
     assert.match(tpmV4Into.toString('ascii', 0, 21), /^[A-Za-z0-9_-]{21}$/);
+    const tpmV2 = await railid.generateV2ManyAsync({ bits: 32 }, 4);
+    assert.equal(tpmV2.length, 4);
+    assert.equal(tpmV2[0].length, 6);
+    const tpmV2Buffer = await railid.generateV2ManyEncodedAsync({ bits: 32 }, 4);
+    assert.equal(tpmV2Buffer.length, 4 * 6);
     tpmNote = 'TPM profile OK';
   } catch (error) {
     if (process.env.RAILID_REQUIRE_TPM === '1') {
@@ -490,6 +548,37 @@ async function main() {
       );
     }
   }
+
+  // The async v2 encoded batch must also stay off the JS thread. A zero-delay
+  // timer has to run before a large OS-only batch resolves; 750,000 512-bit
+  // values keep the worker busy well past the first timer tick (and past the
+  // coarse Windows scheduler tick) without relying on TPM availability.
+  let v2Settled = false;
+  let v2TimerFired = false;
+  let v2TimerBeforeSettlement = false;
+  const v2Timer = new Promise((resolve) => {
+    setTimeout(() => {
+      v2TimerFired = true;
+      v2TimerBeforeSettlement = !v2Settled;
+      resolve();
+    }, 0);
+  });
+  const v2Outcome = noTpm
+    .generateV2ManyEncodedAsync({ bits: 512 }, 750_000)
+    .then((buffer) => {
+      v2Settled = true;
+      return buffer;
+    });
+  assert.equal(typeof v2Outcome.then, 'function', 'v2 async returns a Promise');
+  await v2Timer;
+  const v2Large = await v2Outcome;
+  assert.equal(v2Large.length, 750_000 * 86);
+  assert.equal(v2TimerFired, true);
+  assert.equal(
+    v2TimerBeforeSettlement,
+    true,
+    'timer must run before a 750,000-ID v2 batch resolves'
+  );
 
   console.log(`railid ${railid.version()} (${railid.backend()} backend)`);
   console.log(`OS-only: ${osId}`);

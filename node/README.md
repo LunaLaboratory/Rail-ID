@@ -110,8 +110,8 @@ still never falls back implicitly.
 | `backend()` | `"tpm" \| "os-only"` | Backend compiled into the loaded binary |
 
 v2 adds `generateV2`, `generateV2Buffer`, `generateV2Many`,
-`generateV2ManyEncoded`, `decodeV2`, and `formatV2`; see
-[RailID v2](#railid-v2) below.
+`generateV2ManyEncoded`, `generateV2ManyAsync`, `generateV2ManyEncodedAsync`,
+`decodeV2`, and `formatV2`; see [RailID v2](#railid-v2) below.
 
 Limits:
 
@@ -241,6 +241,10 @@ const custom = railid.formatV2({
 // Batches use one format. The buffer has count * encodedLen bytes.
 const ids = railid.generateV2Many({ bits: 192 }, 1000); // string[]
 const buffer = railid.generateV2ManyEncoded({ bits: 192 }, 1000); // 32,000 bytes
+
+// Async batches resolve with the same shapes after running off the JS thread.
+const asyncIds = await railid.generateV2ManyAsync({ bits: 192 }, 1000);
+const asyncBuffer = await railid.generateV2ManyEncodedAsync({ bits: 192 }, 1000);
 ```
 
 | Preset | Bits | Timestamp | Random | Characters |
@@ -263,11 +267,17 @@ const buffer = railid.generateV2ManyEncoded({ bits: 192 }, 1000); // 32,000 byte
 - The v2 epoch is `2020-01-01T00:00:00Z`. Timestamps are returned as decimal
   strings to preserve 64-bit ticks and 128-bit microsecond values.
 - `generateV2Many` and `generateV2ManyEncoded` reject counts above 1,024 (TPM)
-  or 1,000,000 (OS-only) before allocating. Errors use the stable codes in
+  or 1,000,000 (OS-only) before allocating. The async variants
+  (`generateV2ManyAsync`, `generateV2ManyEncodedAsync`) apply the same caps
+  synchronously, before scheduling work on the libuv thread pool; only the
+  generation itself is asynchronous. Errors use the stable codes in
   [Errors](#errors); invalid formats and lengths report `InvalidInput`.
+- The async v2 batches keep the TPM profile fail-closed: without a usable TPM
+  they reject with `TpmUnavailable` instead of falling back to OS randomness.
 - v2 is not wire-compatible with v1. See `docs/SPEC-v2.md` in the repository.
 - The `no-tpm` entry point exposes `generateV2`, `generateV2Buffer`,
-  `generateV2Many`, and `generateV2ManyEncoded` with the OS-only profile.
+  `generateV2Many`, `generateV2ManyEncoded`, `generateV2ManyAsync`, and
+  `generateV2ManyEncodedAsync` with the OS-only profile.
   Batch encoded buffers use `count * formatV2(format).encodedLen` bytes.
 
 ## Caller-provided buffer APIs

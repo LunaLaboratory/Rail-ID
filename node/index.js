@@ -89,6 +89,8 @@ for (const key of Object.keys(publicBinding)) {
     key === 'v2GenerateMany' ||
     key === 'v2GenerateManyEncoded' ||
     key === 'v2GenerateManyEncodedInto' ||
+    key === 'v2GenerateManyAsync' ||
+    key === 'v2GenerateManyEncodedAsync' ||
     key === 'generateManyEncodedInto' ||
     key === 'generateV4ManyEncodedInto' ||
     key === 'generateV4ManyEncodedOsOnlyInto'

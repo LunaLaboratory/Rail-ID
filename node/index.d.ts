@@ -193,6 +193,30 @@ export declare function generateV2Many(format: V2Format, count: number): string[
 /** Generate `count` v2 values as one contiguous `count * encodedLen` Buffer. */
 export declare function generateV2ManyEncoded(format: V2Format, count: number): Buffer;
 
+/**
+ * Generate `count` v2 values asynchronously as a string array with the TPM
+ * hybrid profile. The batch runs on a libuv worker thread. Capped at 1,024
+ * IDs; fails closed with `TpmUnavailable` when no TPM is usable. Invalid
+ * formats and counts throw `InvalidInput` synchronously, before any work is
+ * scheduled.
+ */
+export declare function generateV2ManyAsync(
+  format: V2Format,
+  count: number,
+): Promise<string[]>;
+
+/**
+ * Generate `count` v2 values asynchronously as one contiguous
+ * `count * encodedLen` Buffer with the TPM hybrid profile. The batch runs on a
+ * libuv worker thread. Capped at 1,024 IDs; fails closed with
+ * `TpmUnavailable` when no TPM is usable. Invalid formats and counts throw
+ * `InvalidInput` synchronously, before any work is scheduled.
+ */
+export declare function generateV2ManyEncodedAsync(
+  format: V2Format,
+  count: number,
+): Promise<Buffer>;
+
 /** Decode a v2 value with the expected format. */
 export declare function decodeV2(input: string, format: V2Format): V2Decoded;
 

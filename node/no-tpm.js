@@ -31,6 +31,10 @@ module.exports = {
   generateV2Many: (format, count) => core.generateV2Many(format, count, 'os-only'),
   generateV2ManyEncoded: (format, count) =>
     core.generateV2ManyEncoded(format, count, 'os-only'),
+  generateV2ManyAsync: (format, count) =>
+    core.generateV2ManyAsync(format, count, 'os-only'),
+  generateV2ManyEncodedAsync: (format, count) =>
+    core.generateV2ManyEncodedAsync(format, count, 'os-only'),
   // The loaded binary may still contain the TPM backend, but this module never
   // calls it.
   backend: () => 'os-only',
