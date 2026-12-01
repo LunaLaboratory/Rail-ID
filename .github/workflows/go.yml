@@ -1,0 +1,44 @@
+name: Go
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "go/**"
+      - "railid-capi/**"
+      - ".github/workflows/go.yml"
+  pull_request:
+    paths:
+      - "go/**"
+      - "railid-capi/**"
+      - ".github/workflows/go.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Go binding
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: "1.85"
+
+      - name: Build C ABI
+        run: cargo build --manifest-path railid-capi/Cargo.toml --release
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.22.x"
+          cache: false
+
+      - name: Test
+        working-directory: go
+        env:
+          CGO_ENABLED: "1"
+          LD_LIBRARY_PATH: ${{ github.workspace }}/railid-capi/target/release
+        run: go test ./...
