@@ -482,6 +482,51 @@ impl Task for GenerateV4ManyEncodedTask {
     }
 }
 
+pub struct V2GenerateManyTask {
+    format: railid::v2::Format,
+    count: usize,
+    profile: Profile,
+}
+
+impl Task for V2GenerateManyTask {
+    type Output = railid::v2::EncodedBatch;
+    type JsValue = Latin1V2Batch;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        guard_worker(|| {
+            railid::v2::generate_many_encoded(&self.format, self.count, self.profile)
+                .map_err(v2_error)
+        })
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
+        Ok(Latin1V2Batch(output))
+    }
+}
+
+pub struct V2GenerateManyEncodedTask {
+    format: railid::v2::Format,
+    count: usize,
+    profile: Profile,
+}
+
+impl Task for V2GenerateManyEncodedTask {
+    type Output = Vec<u8>;
+    type JsValue = Buffer;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        guard_worker(|| {
+            railid::v2::generate_many_encoded(&self.format, self.count, self.profile)
+                .map(|batch| batch.into_bytes())
+                .map_err(v2_error)
+        })
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
+        Ok(Buffer::from(output))
+    }
+}
+
 fn hex(bytes: &[u8]) -> String {
     use std::fmt::Write;
 
@@ -786,6 +831,69 @@ pub fn v2_generate_many_encoded(
     railid::v2::generate_many_encoded(&format, count as usize, profile)
         .map(|batch| Buffer::from(batch.into_bytes()))
         .map_err(v2_error)
+}
+
+/// Generate `count` v2 values asynchronously as a string array.
+///
+/// The format is validated on the JS thread; the batch then runs on a libuv
+/// worker thread. The TPM hybrid profile stays fail-closed, and the batch uses
+/// the same caps as the synchronous v2 batch APIs (1,024 TPM / 1,000,000
+/// OS-only).
+#[napi(catch_unwind)]
+pub fn v2_generate_many_async(
+    total_bits: u32,
+    mode: u32,
+    tick: Option<u32>,
+    timestamp_bits: Option<u32>,
+    force: Option<bool>,
+    count: u32,
+    degraded: Option<bool>,
+) -> Result<AsyncTask<V2GenerateManyTask>> {
+    let format = v2_format_from(total_bits, mode, tick, timestamp_bits, force, true)?;
+    let degraded = degraded.unwrap_or(false);
+    let count = check_count(count, batch_limit(Some(degraded), MAX_ENCODED_BATCH_IDS))?;
+    let profile = if degraded {
+        Profile::OsOnlyDegraded
+    } else {
+        Profile::TpmHybrid
+    };
+    Ok(AsyncTask::new(V2GenerateManyTask {
+        format,
+        count,
+        profile,
+    }))
+}
+
+/// Generate `count` v2 values asynchronously as one contiguous Buffer
+/// (`count * encoded_len`).
+///
+/// The format is validated on the JS thread; the batch then runs on a libuv
+/// worker thread. The TPM hybrid profile stays fail-closed, and the batch uses
+/// the same caps as the synchronous v2 batch APIs (1,024 TPM / 1,000,000
+/// OS-only).
+#[napi(catch_unwind)]
+pub fn v2_generate_many_encoded_async(
+    total_bits: u32,
+    mode: u32,
+    tick: Option<u32>,
+    timestamp_bits: Option<u32>,
+    force: Option<bool>,
+    count: u32,
+    degraded: Option<bool>,
+) -> Result<AsyncTask<V2GenerateManyEncodedTask>> {
+    let format = v2_format_from(total_bits, mode, tick, timestamp_bits, force, true)?;
+    let degraded = degraded.unwrap_or(false);
+    let count = check_count(count, batch_limit(Some(degraded), MAX_ENCODED_BATCH_IDS))?;
+    let profile = if degraded {
+        Profile::OsOnlyDegraded
+    } else {
+        Profile::TpmHybrid
+    };
+    Ok(AsyncTask::new(V2GenerateManyEncodedTask {
+        format,
+        count,
+        profile,
+    }))
 }
 
 /// Generate `count` v2 values into a caller-provided Buffer.

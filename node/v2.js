@@ -204,6 +204,27 @@ module.exports = function createV2(binding) {
     return buffer;
   }
 
+  // Async batches validate the format and count on the JS thread; only the
+  // generation runs on a libuv worker. The resolved values have the same shape
+  // as the synchronous functions.
+  function generateV2ManyAsync(format, count, profile) {
+    const degraded = profile === 'os-only';
+    checkCount(count, batchLimit(degraded));
+    const args = toNativeArguments(format);
+    const entry = cachedInfo(args);
+    emitWarnings(entry.commands);
+    return binding.v2GenerateManyAsync(...args, count, degraded);
+  }
+
+  function generateV2ManyEncodedAsync(format, count, profile) {
+    const degraded = profile === 'os-only';
+    checkCount(count, batchLimit(degraded));
+    const args = toNativeArguments(format);
+    const entry = cachedInfo(args);
+    emitWarnings(entry.commands);
+    return binding.v2GenerateManyEncodedAsync(...args, count, degraded);
+  }
+
   function decodeV2(input, format) {
     if (typeof input !== 'string') {
       throw new TypeError('input must be a string');
@@ -216,6 +237,8 @@ module.exports = function createV2(binding) {
     generateV2Buffer,
     generateV2Many,
     generateV2ManyEncoded,
+    generateV2ManyAsync,
+    generateV2ManyEncodedAsync,
     decodeV2,
     formatV2,
   };
