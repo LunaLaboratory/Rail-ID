@@ -1,0 +1,65 @@
+version: 2
+
+updates:
+  - package-ecosystem: cargo
+    directory: "/"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      root-rust:
+        patterns: ["*"]
+
+  - package-ecosystem: cargo
+    directory: "/railid-tpm"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+    groups:
+      tpm-rust:
+        patterns: ["*"]
+
+  - package-ecosystem: cargo
+    directory: "/railid-capi"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+    groups:
+      capi-rust:
+        patterns: ["*"]
+
+  - package-ecosystem: cargo
+    directory: "/node"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+    groups:
+      node-rust:
+        patterns: ["*"]
+
+  - package-ecosystem: cargo
+    directory: "/fuzz"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+    groups:
+      fuzz-rust:
+        patterns: ["*"]
+
+  - package-ecosystem: npm
+    directory: "/node"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+    groups:
+      node-npm:
+        patterns: ["*"]
+
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      actions:
+        patterns: ["*"]

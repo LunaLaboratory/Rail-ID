@@ -1,0 +1,54 @@
+name: Reproducible C ABI
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "43 5 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    name: linux (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, ubuntu-24.04-arm]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: "stable"
+
+      - name: Build twice
+        shell: bash
+        run: |
+          set -euo pipefail
+          export CARGO_INCREMENTAL=0
+          export SOURCE_DATE_EPOCH=0
+          export RUSTFLAGS="--remap-path-prefix=$PWD=/railid"
+
+          CARGO_TARGET_DIR=/tmp/repro-a \
+            cargo build --manifest-path railid-capi/Cargo.toml --release --locked
+          CARGO_TARGET_DIR=/tmp/repro-b \
+            cargo build --manifest-path railid-capi/Cargo.toml --release --locked
+
+          a=$(sha256sum /tmp/repro-a/release/librailid.so | cut -d' ' -f1)
+          b=$(sha256sum /tmp/repro-b/release/librailid.so | cut -d' ' -f1)
+          echo "build A: $a"
+          echo "build B: $b"
+          test "$a" = "$b"
+
+      - name: Report
+        shell: bash
+        run: |
+          {
+            echo "### Reproducible C ABI (${{ matrix.os }})"
+            echo ""
+            echo "The same source tree was built twice with clean target dirs,"
+            echo "\`CARGO_INCREMENTAL=0\`, \`SOURCE_DATE_EPOCH=0\`, and"
+            echo "remapped source paths. The \`librailid.so\` SHA-256 values matched."
+          } >> "$GITHUB_STEP_SUMMARY"
