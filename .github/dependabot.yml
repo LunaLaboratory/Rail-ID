@@ -9,6 +9,10 @@ updates:
     groups:
       root-rust:
         patterns: ["*"]
+    ignore:
+      # proptest 1.9+ requires a newer Rust than the 1.85 MSRV.
+      - dependency-name: "proptest"
+        versions: [">= 1.9.0"]
 
   - package-ecosystem: cargo
     directory: "/railid-tpm"
