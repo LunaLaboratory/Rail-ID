@@ -3,8 +3,9 @@
 cgo bindings for the [RailID](https://github.com/LunaLaboratory/Rail-ID) C ABI.
 The package links against the shared library built from `railid-capi`.
 
-This module is part of the main repository (`github.com/LunaLaboratory/Rail-ID/go`)
-and is not published under a separate tag yet.
+This module is part of the main repository (`github.com/LunaLaboratory/Rail-ID/go`).
+It is versioned independently from the Rust crate: the initial Go module tag is
+`go/v1.0.0`, while `Version()` reports the native `railid` crate version.
 
 ## Build
 
