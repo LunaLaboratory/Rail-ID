@@ -291,3 +291,51 @@ release publishes several packages instead of one. The published surface grows
 by ten packages whose versions must stay consistent, and a user on a lagging
 platform may see a version mismatch error instead of new APIs. `no-tpm`,
 `RAILID_REQUIRE_TPM`, and backend reporting are unchanged.
+
+## ADR-015: Timestamp-less v5 formats as optimized v2 aliases
+
+**Status:** Accepted for planning (2026-12-03); not implemented
+
+**Context:** The only timestamp-less random IDs today are v2's `B126` preset
+and a v2 custom format (`total_bits=192, timestamp_bits=0`). Both require the
+generic v2 format object and its warning machinery. At the same time, a v1
+string and a `v5-192` string are both 32 characters, and a v4-126 string and a
+`v5-126` string are both 21 characters; existing decoders accept those strings
+and would misinterpret them (documented in SPEC-v2 §12.3).
+
+**Decision:** Add first-class `v5::Id192` (192 random bits, 24 bytes, 32
+characters) and `v5::Id126` (126 random bits, 16 bytes with two leading zero
+bits, 21 characters). They are wire-identical to the equivalent v2 values and
+are documented as optimized aliases, not a new wire format. Formats remain
+selected explicitly by the caller through Rust types, CLI flags, and distinct
+C/binding function names. No prefix, tag nibble, or length change is added;
+callers that mix v5 with other widths must store an external tag covering the
+full format. No clock is read and no ordering is provided. Randomness keeps the
+TPM+OS XOR, fail-closed profile and the explicit OS-only profile.
+
+**Consequences:** No v1/v2/v4 migration cost and no entropy lost to a tag.
+Cross-format confusion is a caller responsibility, mitigated by explicit APIs
+and documentation. v5 cannot be used where creation-time ordering is required.
+
+## ADR-016: One Base64URL codec for every format
+
+**Status:** Accepted for planning (2026-12-03); not implemented
+
+**Context:** v1 and v2 decode re-encode the input with `String` allocation to
+prove canonicality (`src/id.rs:357-372`, `src/v2/id.rs:258-300`), while v4
+already uses a stack `encode_array()` (`src/v4/id.rs:218-236`). The triple-byte
+scalar encoder and per-character decoder are the hot path for batches once ID
+generation is only a few nanoseconds.
+
+**Decision:** Build one shared codec module (`src/base64url.rs`) used by v1,
+v2, v4, and v5. Use a 256-byte decode lookup table with invalid sentinels, a
+word-oriented encoder, and stack-only canonicality checks (no re-encode
+`String`). Replace all existing codec call sites in the same change as v5, with
+the old implementation kept as a test-only differential oracle until every
+conformance vector and randomized byte comparison passes. Portable SIMD is
+deferred until measured and justified; MSRV stays 1.85 by default.
+
+**Consequences:** One codec to review and fuzz, no per-decode allocation, and a
+temporary period where two implementations coexist behind tests. Any codec bug
+affects every format, so byte-for-byte differential testing and unchanged
+conformance vectors are release gates.

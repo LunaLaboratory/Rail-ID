@@ -1,8 +1,8 @@
 # RailID v5 specification (draft)
 
-**Status:** draft for planning only. No v5 code, API, or wire commitment yet.
-**Target release:** 5.0.0 (major), pending the decisions in
-[PLAN-v5.md](PLAN-v5.md).
+**Status:** draft for planning only. The design decisions are recorded in
+[PLAN-v5.md](PLAN-v5.md) §8. No v5 code, API, or wire commitment yet.
+**Target release:** 5.0.0 (major), with all bindings in the same release.
 
 ## 1. Scope
 
@@ -13,10 +13,15 @@ v5 adds two **timestamp-less** formats with first-class APIs:
 | `v5-192` | 192 bits | 24 bytes | 32 unpadded Base64URL chars | v2 custom `total_bits=192, timestamp_bits=0` |
 | `v5-126` | 126 bits | 16 bytes (top 2 bits zero) | 21 unpadded Base64URL chars | v2 preset `B126` |
 
+v5 does **not** introduce a new wire format. `v5-126` is an optimized alias of
+v2 `B126`, and `v5-192` is an optimized alias of the v2 custom format
+`total_bits=192, timestamp_bits=0`. Their bytes and encoded strings are
+identical to those v2 values. v5 gives them first-class types (`v5::Id192`,
+`v5::Id126`) and a fast path, so callers do not need v2's format objects or
+warnings to use a plain random identifier.
+
 v5 does **not** change v1, v2, v4, or the C ABI revision 4 contract. The new
-formats are additive. They exist because the timestamp-less variants are
-currently only reachable through v2's generic/custom API, which carries format
-objects, warnings, and a slower path. v5 makes them explicit and fast.
+formats are additive.
 
 ## 2. Layout
 
@@ -130,8 +135,10 @@ byte arrays and round trips, and freeze them in `tests/conformance.rs`.
 - Existing C ABI revision 4 continues to work; revision 5 is additive.
 - The crate version moves to 5.0.0; MSRV changes are a separate decision.
 
-## 10. Open questions
+## 10. Decisions
 
-See [PLAN-v5.md](PLAN-v5.md) §8. The main ones are the format discriminator
-(explicit selector vs. self-describing prefix), whether to replace the v1/v4
-codec with the optimized one, and the binding scope for the first release.
+See [PLAN-v5.md](PLAN-v5.md) §8. Summary: explicit selectors only (strings are
+not self-describing), unified codec applied to all formats with byte-for-byte
+differential tests, all bindings in 5.0.0, v5 values are optimized aliases of
+the equivalent v2 values, and the Rust names are `v5::Id192` / `v5::Id126`.
+MSRV stays 1.85 unless measured SIMD gains justify a bump.

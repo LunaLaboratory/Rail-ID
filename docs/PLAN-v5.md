@@ -29,11 +29,14 @@ answered. Normative format draft: [SPEC-v5.md](SPEC-v5.md).
 | Cross-format storage | Callers must store an external tag covering the full format, not just length | v5 strings are *accepted* by v1/v2/v4 decoders and would be misread; `SPEC-v2.md` §12.3 documents this exact failure |
 | `v5-126` storage | 16 bytes, top 2 bits zero, same as v4's buffer | Reuses v4 masking/batch code and equals v2 `B126` values |
 | `v5-192` storage | 24 bytes, all bits random | Equals v2 custom 192/no-timestamp values |
+| v2 relationship | v5-126/192 are **optimized aliases** of the equivalent v2 values, not distinct wire formats | Existing v2 users migrate without re-encoding; documented in `SPEC-v2.md` §12.3 terms |
+| Rust names | `v5::Id192`, `v5::Id126`; functions carry the width (`generate_v5_126`, etc.) | Parallels `v4::Id126`, unambiguous in bindings |
 | Randomness | Same hybrid XOR + explicit OS-only, fail-closed | Preserves the security model |
 | Module layout | `src/v5/{mod,id,generate,batch,error}.rs`, mirroring `src/v4/` | Keeps formats isolated and reviewable |
 | C ABI | Additive revision 5 | Revision 4 stays stable for existing consumers |
 | Version | 5.0.0 across crate, `railid-tpm`, C ABI crate, node, Python, Go, locks | `scripts/check-versions.sh` requires exact parity |
-| Optimization scope | New shared codec in `src/base64url.rs`; adopt in v5 first, then v1/v4 only after vector parity | Limits regression risk |
+| Codec scope | Replace the codec in v1/v2/v4 and use it in v5, with byte-for-byte differential tests before removing the old implementation | One reviewed codec, one set of vectors; user-approved for 5.0.0 |
+| Binding scope | All bindings in 5.0.0: Rust, CLI, C ABI rev 5, Node, Python, Go, fuzz | Avoid a split release and version skew |
 
 ## 4. Work breakdown
 
@@ -66,8 +69,9 @@ Exit: `cargo test`, `cargo test --features tpm`, clippy `-D warnings`, rustdoc
 
 ### Phase 2 — Codec and string-conversion optimization
 
-See §5. Work here is measured against the current implementation; keep the
-old codec available behind a test-only comparison during development.
+See §5. Build one shared codec in `src/base64url.rs` and replace the v1/v2/v4
+paths in the same change as v5; keep the old codec only as a test-only
+differential oracle until all vectors and randomized byte comparisons pass.
 
 Exit: all existing conformance vectors unchanged plus v5 vectors; benchmark
 results committed under `benches/results/`; no measured regression for v1/v4.
@@ -190,20 +194,24 @@ Planning estimates only; split across turns as usual:
 - Phase 4: 1–2 weeks (C ABI + bindings + fuzz).
 - Phase 5: ~2–3 days (release engineering).
 
-## 8. Open questions for the user
+## 8. Decisions and remaining question
 
-1. **Format discriminator:** explicit selector only (recommended), or add a
-   self-describing tag/prefix so a string declares its format? The latter costs
-   entropy or length and diverges from the existing v2 rule.
-2. **Codec scope:** optimize v5 only first, or replace the v1/v4 codec in the
-   same change after byte-for-byte differential tests?
-3. **Binding scope for 5.0.0:** Rust + CLI + C ABI first, with Node/Python/Go in
-   5.1, or all bindings in 5.0.0?
-4. **126-bit API name:** `v5::Id126` / `generate_v5_126`, or shorter
-   `v5::Id` / `v5::generate` with a compile-time width marker?
-5. **MSRV:** keep 1.85, or allow a bump if portable SIMD requires it?
-6. **v2 relationship:** document v5-126/192 as optimized aliases of v2 values,
-   or treat them as distinct formats with independent vectors despite identical
-   bytes?
+Resolved (2026-12-03):
 
-No implementation starts until these are answered.
+1. **Format discriminator:** explicit API/CLI selector only. No prefix or tag;
+   strings stay 32/21 characters and callers keep an external format tag.
+2. **Codec scope:** replace v1/v2/v4 codecs together with v5's, gated by
+   byte-for-byte differential tests and unchanged conformance vectors.
+3. **Binding scope for 5.0.0:** all bindings (Rust, CLI, C ABI, Node, Python,
+   Go, fuzz) ship together.
+4. **v2 relationship:** optimized aliases of the equivalent v2 values, not a new
+   wire format.
+5. **Rust names:** `v5::Id192` / `v5::Id126`; width-bearing function names.
+
+Remaining:
+
+6. **MSRV:** keep 1.85 by default. Only revisit if measured SIMD gains justify a
+   bump; portable SIMD is explicitly last in the optimization backlog.
+
+This document is still a plan. Implementation starts only after the user says
+so, one phase at a time.
