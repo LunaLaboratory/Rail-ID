@@ -1,0 +1,41 @@
+{
+  "name": "@neko-makura/railid-win32-x64-msvc",
+  "version": "4.4.0",
+  "description": "Native RailID addon for win32-x64-msvc",
+  "main": "index.js",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/LunaLaboratory/Rail-ID.git",
+    "directory": "node"
+  },
+  "homepage": "https://github.com/LunaLaboratory/Rail-ID",
+  "bugs": {
+    "url": "https://github.com/LunaLaboratory/Rail-ID/issues"
+  },
+  "keywords": [
+    "railid",
+    "identifier",
+    "uuid",
+    "tpm",
+    "napi",
+    "native",
+    "prebuilt",
+    "win32-x64-msvc"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "os": [
+    "win32"
+  ],
+  "cpu": [
+    "x64"
+  ],
+  "files": [
+    "index.js",
+    "*.node",
+    "README.md",
+    "LICENSE"
+  ]
+}

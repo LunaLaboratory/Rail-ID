@@ -32,14 +32,26 @@
     "no-tpm.js",
     "no-tpm.d.ts",
     "v2.js",
-    "*.node",
     "README.md",
     "LICENSE"
   ],
   "scripts": {
     "build": "node scripts/build.js",
+    "npm-dirs": "node scripts/create-npm-dirs.js",
     "verify": "node scripts/verify.js",
     "test": "node test.js",
     "pack:check": "npm pack --dry-run"
+  },
+  "optionalDependencies": {
+    "@neko-makura/railid-darwin-arm64": ">=4.4.0 <5",
+    "@neko-makura/railid-darwin-x64": ">=4.4.0 <5",
+    "@neko-makura/railid-linux-arm-gnu": ">=4.4.0 <5",
+    "@neko-makura/railid-linux-arm64-gnu": ">=4.4.0 <5",
+    "@neko-makura/railid-linux-arm64-musl": ">=4.4.0 <5",
+    "@neko-makura/railid-linux-riscv64-gnu": ">=4.4.0 <5",
+    "@neko-makura/railid-linux-x64-gnu": ">=4.4.0 <5",
+    "@neko-makura/railid-linux-x64-musl": ">=4.4.0 <5",
+    "@neko-makura/railid-win32-arm64-msvc": ">=4.4.0 <5",
+    "@neko-makura/railid-win32-x64-msvc": ">=4.4.0 <5"
   }
 }

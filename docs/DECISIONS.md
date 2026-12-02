@@ -251,3 +251,43 @@ requires Linux 3.17+ and no longer falls back to `/dev/urandom`. Software TPM
 transports require an explicit opt-in. Process-level code injection and a
 compromised environment remain outside the threat model, and the docs state
 that boundary.
+
+## ADR-014: Per-platform npm packages instead of one bundled tarball
+
+**Status:** Accepted (2026-12-03)
+
+**Context:** The npm package `@neko-makura/railid` bundled every native slice
+(`railid.<target>.node`, plus `railid-tpm.linux-x64-gnu.node`) in a single
+tarball. Building the darwin slice needs a macOS runner, and `node-package`
+declared `node-macos` in `needs`, so `npm-publish` could not run without it.
+GitHub Actions stopped allocating macOS runners for this repository and left the
+`v4.4.0` CI run queued for hours with no jobs; 4.4.0 shipped to crates.io but
+never reached npm. A missing runner must not be able to hold every platform
+hostage, and skipping the darwin slice is not acceptable either, because npm
+installs the newest main package and macOS users would lose their addon.
+
+**Decision:** Split the native slices into per-platform packages
+`@neko-makura/railid-<target>` for every build script target (`linux-x64-gnu`,
+`linux-x64-musl`, `linux-arm64-gnu`, `linux-arm64-musl`, `linux-arm-gnu`,
+`linux-riscv64-gnu`, `win32-x64-msvc`, `win32-arm64-msvc`, `darwin-x64`,
+`darwin-arm64`). Each carries only its own slice or slices, declares `os`, `cpu`,
+and `libc` so npm installs exactly one, and exposes the addon through a small
+`index.js` that keeps the existing TPM-then-OS-only selection. The main package
+becomes pure JavaScript and declares every platform package in
+`optionalDependencies`, so installation succeeds when the matching platform
+package exists and fails with an actionable load-time error otherwise. The
+loader still prefers `.node` files built into the working tree, so development
+and the CI test flows are unchanged.
+
+A release publishes the platform packages that this release built and leaves a
+target that could not be built on its previous version. Ranges are therefore
+permissive within the major (`>=4.4.0 <5` at the time of the split), and the
+loader compares the version reported by the addon with the JavaScript package
+version, so a stale platform package produces a clear error instead of missing
+entry points.
+
+**Consequences:** macOS can lag a release instead of blocking it, and each
+release publishes several packages instead of one. The published surface grows
+by ten packages whose versions must stay consistent, and a user on a lagging
+platform may see a version mismatch error instead of new APIs. `no-tpm`,
+`RAILID_REQUIRE_TPM`, and backend reporting are unchanged.

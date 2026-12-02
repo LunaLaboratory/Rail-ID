@@ -43,8 +43,12 @@ function candidates() {
 
 let binding = null;
 let backend = null;
+let nativePackage = null;
 const loadErrors = [];
 
+// A local build wins so development and the CI test flows keep working without
+// installing anything. Published installs resolve the addon through the
+// per-platform package instead (ADR-014).
 for (const file of candidates()) {
   try {
     binding = require(path.join(__dirname, file));
@@ -56,13 +60,45 @@ for (const file of candidates()) {
 }
 
 if (!binding) {
+  const tag = suffix();
+  nativePackage = `@neko-makura/railid-${tag}`;
+  try {
+    binding = require(nativePackage);
+    backend = typeof binding.backend === 'function' ? binding.backend() : 'unknown';
+  } catch (error) {
+    loadErrors.push(`${nativePackage}: ${error.message}`);
+  }
+}
+
+if (!binding) {
+  const tag = suffix();
   const error = new Error(
     `No usable RailID native addon for ${process.platform}/${process.arch}. ` +
-      `Tried: ${candidates().join(', ')}. ` +
-      'Install a prebuilt package or run `npm run build` with Rust and the platform TPM libraries.'
+      `Tried: ${[...candidates(), `@neko-makura/railid-${tag}`].join(', ')}. ` +
+      'Install `@neko-makura/railid` again to refresh its optional platform ' +
+      'package, or run `npm run build` with Rust and the platform TPM libraries.'
   );
   error.cause = loadErrors.join('\n');
   throw error;
+}
+
+// A platform package that lags behind the JavaScript package would silently
+// miss entry points, so report the difference instead. Major differences are
+// fatal; a patch or minor difference is a warning.
+if (typeof binding.version === 'function') {
+  const expected = require('./package.json').version;
+  const actual = binding.version();
+  const differs = actual !== expected;
+  const majorDiffers = actual.split('.')[0] !== expected.split('.')[0];
+  if (differs) {
+    const message =
+      `RailID addon version ${actual} does not match @neko-makura/railid ${expected}` +
+      `${nativePackage ? ` (loaded from ${nativePackage})` : ' (loaded from a local build)'}.`;
+    if (majorDiffers) {
+      throw new Error(`${message} Reinstall the package to refresh its platform packages.`);
+    }
+    process.emitWarning(`${message} Some APIs may be unavailable.`);
+  }
 }
 
 const {

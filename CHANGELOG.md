@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- feat(node): move the native addons into per-platform npm packages
+  (`@neko-makura/railid-<target>`). The main package becomes pure JavaScript and
+  selects one through `optionalDependencies`, so a missing macOS runner can no
+  longer block `npm-publish` the way it did for 4.4.0 (ADR-014).
+- ci(python): publish `railid-native` to PyPI with Trusted Publishing on a `v*`
+  tag push, after building the sdist and wheel and checking the tag versions.
+- No wire-format, C ABI, or Rust API changes.
+
 ## 4.4.0 - 2026-12-03
 
 - release: publish the Python and Go bindings, Node v2 async batch APIs, and

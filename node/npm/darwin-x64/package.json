@@ -1,0 +1,41 @@
+{
+  "name": "@neko-makura/railid-darwin-x64",
+  "version": "4.4.0",
+  "description": "Native RailID addon for darwin-x64",
+  "main": "index.js",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/LunaLaboratory/Rail-ID.git",
+    "directory": "node"
+  },
+  "homepage": "https://github.com/LunaLaboratory/Rail-ID",
+  "bugs": {
+    "url": "https://github.com/LunaLaboratory/Rail-ID/issues"
+  },
+  "keywords": [
+    "railid",
+    "identifier",
+    "uuid",
+    "tpm",
+    "napi",
+    "native",
+    "prebuilt",
+    "darwin-x64"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "os": [
+    "darwin"
+  ],
+  "cpu": [
+    "x64"
+  ],
+  "files": [
+    "index.js",
+    "*.node",
+    "README.md",
+    "LICENSE"
+  ]
+}

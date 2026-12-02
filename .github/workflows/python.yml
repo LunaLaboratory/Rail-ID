@@ -40,3 +40,44 @@ jobs:
 
       - name: Test
         run: RAILID_LIBRARY=$PWD/railid-capi/target/release/librailid.so pytest python/tests
+
+  # Trusted Publishing: the `railid-native` project on PyPI must trust this
+  # repository, workflow, and ref (`v*`). Until that publisher is registered,
+  # the job is not reached by an existing tag and can be skipped safely.
+  publish:
+    name: Publish railid-native
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [test]
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+
+      - name: Build sdist and wheel
+        run: |
+          set -euo pipefail
+          python -m pip install --upgrade build twine
+          python -m build --sdist --wheel --outdir dist python
+          python -m twine check dist/*
+
+      # The wheel is pure Python, so a tag must still match every manifest
+      # before anything is uploaded. `cargo metadata` needs a toolchain.
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: "1.85"
+
+      - name: Verify tag and versions
+        run: bash scripts/check-versions.sh --tag
+
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          packages-dir: dist
+          attestations: true
+          skip-existing: true
+          verbose: true

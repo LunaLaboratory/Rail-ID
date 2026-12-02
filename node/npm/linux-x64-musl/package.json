@@ -1,0 +1,44 @@
+{
+  "name": "@neko-makura/railid-linux-x64-musl",
+  "version": "4.4.0",
+  "description": "Native RailID addon for linux-x64-musl",
+  "main": "index.js",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/LunaLaboratory/Rail-ID.git",
+    "directory": "node"
+  },
+  "homepage": "https://github.com/LunaLaboratory/Rail-ID",
+  "bugs": {
+    "url": "https://github.com/LunaLaboratory/Rail-ID/issues"
+  },
+  "keywords": [
+    "railid",
+    "identifier",
+    "uuid",
+    "tpm",
+    "napi",
+    "native",
+    "prebuilt",
+    "linux-x64-musl"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "os": [
+    "linux"
+  ],
+  "cpu": [
+    "x64"
+  ],
+  "files": [
+    "index.js",
+    "*.node",
+    "README.md",
+    "LICENSE"
+  ],
+  "libc": [
+    "musl"
+  ]
+}

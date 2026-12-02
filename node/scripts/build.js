@@ -14,115 +14,16 @@ const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 
+const {
+  TARGETS,
+  hostTargetName,
+  artifactName,
+  libraryName,
+} = require('./targets.js');
+
 const nodeDir = path.resolve(__dirname, '..');
 
-// platform/arch/abi are the Node.js `process.platform`/`process.arch` values
-// and the libc tag used in the artifact name.
-const TARGETS = {
-  'linux-x64-gnu': {
-    triple: 'x86_64-unknown-linux-gnu',
-    platform: 'linux',
-    arch: 'x64',
-    libc: 'gnu',
-  },
-  'linux-x64-musl': {
-    triple: 'x86_64-unknown-linux-musl',
-    platform: 'linux',
-    arch: 'x64',
-    libc: 'musl',
-  },
-  'linux-arm64-gnu': {
-    triple: 'aarch64-unknown-linux-gnu',
-    platform: 'linux',
-    arch: 'arm64',
-    libc: 'gnu',
-  },
-  'linux-arm64-musl': {
-    triple: 'aarch64-unknown-linux-musl',
-    platform: 'linux',
-    arch: 'arm64',
-    libc: 'musl',
-  },
-  'linux-arm-gnu': {
-    triple: 'armv7-unknown-linux-gnueabihf',
-    platform: 'linux',
-    arch: 'arm',
-    libc: 'gnu',
-  },
-  'linux-riscv64-gnu': {
-    triple: 'riscv64gc-unknown-linux-gnu',
-    platform: 'linux',
-    arch: 'riscv64',
-    libc: 'gnu',
-  },
-  'win32-x64-msvc': {
-    triple: 'x86_64-pc-windows-msvc',
-    platform: 'win32',
-    arch: 'x64',
-  },
-  'win32-arm64-msvc': {
-    triple: 'aarch64-pc-windows-msvc',
-    platform: 'win32',
-    arch: 'arm64',
-  },
-  'darwin-x64': {
-    triple: 'x86_64-apple-darwin',
-    platform: 'darwin',
-    arch: 'x64',
-  },
-  'darwin-arm64': {
-    triple: 'aarch64-apple-darwin',
-    platform: 'darwin',
-    arch: 'arm64',
-  },
-};
-
-function detectLibc() {
-  if (process.platform !== 'linux') {
-    return '';
-  }
-  try {
-    const report = process.report && process.report.getReport();
-    return report && report.header && report.header.glibcVersionRuntime ? 'gnu' : 'musl';
-  } catch {
-    return 'gnu';
-  }
-}
-
-function hostTargetName() {
-  if (process.platform === 'win32') {
-    return `win32-${process.arch}-msvc`;
-  }
-  if (process.platform === 'linux') {
-    return `linux-${process.arch}-${detectLibc()}`;
-  }
-  if (process.platform === 'darwin') {
-    return `darwin-${process.arch}`;
-  }
-  return null;
-}
-
-function artifactName(target, targetName, kind) {
-  // Windows has a TPM backend built in and ships a single binary; Linux keeps
-  // the TPM and OS-only addons separate so the OS-only one has no libtss2
-  // runtime dependency.
-  if (kind === 'tpm' && target.platform === 'linux') {
-    return `railid-tpm.${targetName}.node`;
-  }
-  return `railid.${targetName}.node`;
-}
-
-function libraryName(target) {
-  if (target.platform === 'win32') {
-    return 'railid_node.dll';
-  }
-  if (target.platform === 'darwin') {
-    return 'librailid_node.dylib';
-  }
-  return 'librailid_node.so';
-}
-
-function cargoBuild(target, targetName, kind) {
+function cargoBuild(targetName, kind) {
   const triple = TARGETS[targetName].triple;
   const native = triple === hostTriple();
   const args = ['build', '--release'];
@@ -136,7 +37,7 @@ function cargoBuild(target, targetName, kind) {
   const releaseDir = native
     ? path.join(nodeDir, 'target', 'release')
     : path.join(nodeDir, 'target', triple, 'release');
-  copyAddon(target, artifactName(target, targetName, kind), releaseDir);
+  copyAddon(targetName, artifactName(targetName, kind), releaseDir);
 }
 
 function hostTriple() {
@@ -150,8 +51,8 @@ function hostTriple() {
   return match[1];
 }
 
-function copyAddon(target, name, sourceDir = path.join(nodeDir, 'target', 'release')) {
-  const source = path.join(sourceDir, libraryName(target));
+function copyAddon(targetName, name, sourceDir = path.join(nodeDir, 'target', 'release')) {
+  const source = path.join(sourceDir, libraryName(targetName));
   if (!fs.existsSync(source)) {
     throw new Error(`native addon not found: ${source}`);
   }
@@ -230,7 +131,7 @@ function main() {
 
   const kinds = kindsFor(requested, options);
   for (const kind of kinds) {
-    cargoBuild(TARGETS[requested], requested, kind);
+    cargoBuild(requested, kind);
   }
 
   // A bare `npm run build` on macOS keeps producing both slices so the host
@@ -240,7 +141,7 @@ function main() {
       if (name === host) {
         continue;
       }
-      cargoBuild(TARGETS[name], name, 'os');
+      cargoBuild(name, 'os');
     }
   }
 }
