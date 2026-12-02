@@ -15,9 +15,13 @@
   pass instead of a per-ID Python loop.
 - perf(go): use a table-driven batch output check and add checked-in
   benchmarks.
+- fix(bulk): apply the same affinity, cgroup, and `RAILID_MAX_WORKERS` cap to
+  v1 worker counts that v4 already used.
 - bench: record multi-language v1/v4 ns/op, MB/s, B/op, allocs/op, IDs/s, and
   GC/op for Rust, Node, Python, Go, and WASI in
-  `benches/results/20261202-multilang-v4.md`.
+  `benches/results/20261202-multilang-v4.md`, plus randomness/encoding,
+  parallelism, batch-size, and duplicate checks in
+  `benches/results/20261202-random-encode-parallel-cache.md`.
 
 ## 4.3.3 - 2026-12-01
 

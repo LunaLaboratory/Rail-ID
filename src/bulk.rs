@@ -43,17 +43,16 @@ fn refresh_ticks(clock: &mut TickClock, ticks: &mut u64, index: usize) -> Result
 ///
 /// Returns `0` for `count == 0`, and otherwise caps workers so each chunk is
 /// around [`BULK_MIN_IDS_PER_WORKER`] IDs. Small batches return `1` and stay
-/// sequential; a tail chunk may be slightly smaller.
+/// sequential; a tail chunk may be slightly smaller. The cap also honors
+/// process affinity, cgroup CPU quotas, and `RAILID_MAX_WORKERS`.
 #[must_use]
 pub fn bulk_worker_count(count: usize) -> usize {
     if count == 0 {
         return 0;
     }
 
-    let cpus = std::thread::available_parallelism()
-        .map(|count| count.get())
-        .unwrap_or(1)
-        .max(1);
+    // Use the same affinity/cgroup/RAILID_MAX_WORKERS cap as v4 batches.
+    let cpus = crate::workers::effective_cpus();
     let by_work = (count / BULK_MIN_IDS_PER_WORKER).max(1);
     cpus.min(by_work).max(1)
 }

@@ -325,8 +325,9 @@ the duration of the call:
   150 bits per ID across byte boundaries, so the two excess bits are not wasted
   and `getrandom` is called once per buffer rather than once per ID. Workers are
   capped so each chunk is around `BULK_MIN_IDS_PER_WORKER` IDs; small batches
-  stay sequential to avoid thread-startup overhead. `generate_many_strings` also
-  performs Base64URL encoding inside the workers.
+  stay sequential to avoid thread-startup overhead. The worker cap also honors
+  the process affinity mask, a Linux cgroup CPU quota, and `RAILID_MAX_WORKERS`.
+  `generate_many_strings` also performs Base64URL encoding inside the workers.
 - **TPM profile:** the TPM is a single device, so commands remain serialized.
   The bulk path requests `TPM_BULK_READ_BYTES` (64) bytes per
   `TPM2_GetRandom`, slices them into fresh 19-byte chunks, and retains leftover
