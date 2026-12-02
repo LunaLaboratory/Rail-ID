@@ -26,6 +26,7 @@ answered. Normative format draft: [SPEC-v5.md](SPEC-v5.md).
 | Topic | Proposal | Rationale |
 |---|---|---|
 | Format selector | Explicit API/CLI flag; strings are not self-describing | Matches SPEC-v2's existing rule; no entropy lost to a tag nibble; no length change |
+| Cross-format storage | Callers must store an external tag covering the full format, not just length | v5 strings are *accepted* by v1/v2/v4 decoders and would be misread; `SPEC-v2.md` §12.3 documents this exact failure |
 | `v5-126` storage | 16 bytes, top 2 bits zero, same as v4's buffer | Reuses v4 masking/batch code and equals v2 `B126` values |
 | `v5-192` storage | 24 bytes, all bits random | Equals v2 custom 192/no-timestamp values |
 | Randomness | Same hybrid XOR + explicit OS-only, fail-closed | Preserves the security model |
@@ -48,15 +49,17 @@ Exit: decisions recorded, vectors agreed, no code changes.
 
 ### Phase 1 — Rust core
 
-- Add `src/v5/` with `Id192`, `Id126`, generation, decoding, and tests.
-- Implement width-specific random acquisition; for hybrid mode, read full-width
-  slices and XOR with OS bytes before use; mask the two leading bits for 126.
-- Add `tests/v5.rs` (vectors, round trips, invalid input, zero/all-ones, parts,
-  serde if enabled) and extend `tests/proptest.rs`.
-- Extend `src/bin/railid.rs` with `--v5-192` / `--v5-126` for `generate`,
-  `decode`, `inspect`; extend `tests/cli.rs`.
-- Add v5 to `docs/ARCHITECTURE.md`, `docs/TESTING.md`, `README.md`, and the
-  documentation index.
+- Add `src/v5/{mod,id,generate,batch,error}.rs` mirroring `src/v4/`, and
+  `tests/v5.rs` mirroring `tests/v4.rs` (vectors, round trips, invalid input,
+  zero/all-ones, parts, serde if enabled); extend `tests/proptest.rs`.
+- Random acquisition reuses `RandomSource` / `combine_hybrid` (`src/rand.rs`)
+  and the fail-closed TPM gate (`src/tpm.rs`). For hybrid, XOR full-width TPM
+  and OS bytes before masking the two leading bits for 126; never fall back.
+- Extend `src/bin/railid.rs` (`USAGE`, `parse_generate`, `run`, inspection
+  helpers) with `--v5-192` / `--v5-126` for `generate`, `decode`, `inspect`;
+  extend `tests/cli.rs`.
+- Add v5 to `docs/ARCHITECTURE.md`, `docs/TESTING.md`, `docs/SECURITY.md`,
+  `README.md`, and the documentation index.
 
 Exit: `cargo test`, `cargo test --features tpm`, clippy `-D warnings`, rustdoc
 `-D warnings`, scripted TPM tests and real-TPM opt-in test pass.
@@ -88,8 +91,13 @@ tests pass; throughput results recorded.
   validation, tests, `railid.h` update.
 - Node: v5 functions in `src/lib.rs`, `index.js`, `index.d.ts`, `v2.js` only if
   needed, `no-tpm.js`, `test.js`, README; republish platform packages.
-- Python/Go: expose the new C ABI functions; update READMEs and tests.
-- Fuzz: add `decode_v5_192` / `decode_v5_126` with seeds and CI smoke.
+- Python (`railid-native`): add explicit ctypes signatures in
+  `python/railid/__init__.py::_configure` and expose via `__all__`.
+- Go: decide deliberately whether v5 gets batch/decode entry points; Go
+  currently omits v4 batch/decode (`go/railid.go:138-139`). Update `ABIVersion`
+  consumers.
+- Fuzz: add `fuzz/fuzz_targets/decode_v5_192.rs` / `decode_v5_126.rs`,
+  `[[bin]]` entries in `fuzz/Cargo.toml`, and seeds under `fuzz/seeds/`.
 
 Exit: all binding tests pass; version check script passes; docs updated.
 
@@ -102,26 +110,33 @@ Exit: all binding tests pass; version check script passes; docs updated.
 
 ## 5. Optimization backlog (string conversion)
 
-Current hot path, from `src/id.rs`:
+Current hot paths, confirmed by code survey:
 
-- `encode_scalar`: 3 bytes → one `u32` → two 12-bit lookups in `PAIR_TABLE`
-  → four stores, eight iterations for 192 bits.
-- `encode()`: `encode_array()` then `as_str().to_owned()` (one `String`
-  allocation per ID).
-- `decode_base64url`: per-character `match` to a sextet, four sextets → `u32`
-  → three stores.
-- `decode()`: calls `id.encode()` again to prove canonicality (an allocation
-  per decode).
-- Batch string paths in `src/bulk.rs` create one `String` per ID, so allocation
-  and string handling dominate once generation is ~8 ns/ID.
+- `src/id.rs:375-389` `encode_scalar`: 3 bytes → `u32` → two 12-bit lookups in
+  `PAIR_TABLE` (`:30-46`) → four stores, eight iterations for 192 bits.
+- `src/id.rs:346-348` `encode()` → `encode_array()` (`:322-326`, stack) then
+  `as_str().to_owned()` (one `String` per ID). `src/id.rs:357-372` `decode()`
+  re-encodes with `encode()`, so **v1 decode allocates once**.
+- `src/v2/id.rs:333-411` uses the same triple-byte/accumulator encoder;
+  `src/v2/id.rs:258-300` re-encodes with `encode()` → `String` allocation.
+- `src/v4/id.rs:195-236` already uses a `u128` shift encoder and a **stack**
+  `encode_array()` for canonicality, i.e. no per-decode allocation. v5 should
+  copy this pattern, not v1/v2's.
+- `src/bulk.rs:97-151` `generate_many_strings` / `for_each_many_strings` create
+  one `String` per ID; `src/bulk.rs:166-191` `for_each_many_encoded` already
+  passes borrowed `&str` with no per-ID allocation.
+- Binding-side conversions that must be preserved: `node/src/lib.rs:109-149`
+  Latin-1 N-API strings, `node/src/lib.rs:56-107` V8 external-memory accounting,
+  `python/railid/__init__.py:434-453` `bytes.translate`, and C ABI caller-owned
+  buffers (`railid-capi/src/lib.rs:105-129,172-196,213-255`).
 
 Candidate optimizations, in order of risk:
 
 1. **Decoder LUT**: one 256-byte table mapping byte → sextet or `0xFF` for
    invalid; accumulate four sextets with shifts; no per-character branch.
-   Replace the re-encode canonicality check with an explicit unused-bit check
-   (for 192/126 there are none, so only length/alphabet matter). This removes
-   the per-decode allocation.
+   Canonicality for 192/126 bits needs no re-encode (both widths are exact
+   multiples of 6 bits); use the v4-style stack check and omit the v1/v2
+   `String` allocation.
 2. **Encoder word chunking**: process 6 bytes → 8 characters using a `u64`
    load and a wider lookup table, or unroll the existing 12-bit table with
    fixed-size array writes so bounds checks vanish. Keep output byte-identical.
@@ -135,9 +150,11 @@ Candidate optimizations, in order of risk:
 
 Measurement plan:
 
-- Extend `benches/native.rs` with `v5-192`/`v5-126` single, encode-only,
-  decode-only, `generate_many_encoded_into`, `generate_many_strings`, and thread
-  scaling cases; keep v1/v4 cases as controls.
+- Extend `benches/native.rs` (registration in `Cargo.toml:26-32`) with
+  `v5-192`/`v5-126` single, encode-only, decode-only,
+  `generate_many_encoded_into`, `generate_many_strings`, and thread-scaling
+  cases; keep v1/v4 cases as controls. Add micro rows to `benches/v4.rs` where
+  widths are compared.
 - Record before/after on the same host into `benches/results/`, including
   ns/op, MB/s, allocations/op, and CPU. Use the existing release+LTO profile.
 - Publish a comparison against UUIDv4/NanoID only with the same harness; do
@@ -154,10 +171,12 @@ Acceptance targets (proposed, revisit after baseline measurement):
 
 | Risk | Mitigation |
 |---|---|
-| v5-192 string confused with v1; v5-126 with v4/B126 | Explicit decode API/CLI flag everywhere; docs warn; no auto-detect |
+| v5-192 string confused with v1; v5-126 with v4/B126 | Explicit decode API/CLI flag everywhere; callers store an external format tag; docs warn; no auto-detect (`SPEC-v2.md` §12.3) |
 | Codec change breaks canonical vectors | Byte-for-byte differential test old vs new across random inputs and vectors before removing old code |
-| TPM batch > 64-byte response | Chunk-size tests with scripted TPM; fail-closed on partial/empty responses |
-| Binding version skew | `scripts/check-versions.sh --tag` in release gate; republish all platform packages |
+| TPM batch > 64-byte response | Chunk-size tests with scripted TPM; fail-closed on partial/empty responses (`railid-tpm/src/lib.rs:59-85`) |
+| Worker cap drift | Reuse `src/workers.rs` (`RAILID_MAX_WORKERS`, affinity, cgroup); do not use v2's `available_parallelism` path (`src/v2/bulk.rs:167-176`) |
+| Binding version skew | `scripts/check-versions.sh --tag` in release gate; bump `RAILID_ABI_VERSION` in `railid.h:25` **and** `railid-capi/src/lib.rs:57`, Python `ABI_VERSION` (`python/railid/__init__.py:80`), Go `ABIVersion`; extend the header/constant consistency test (`railid-capi/src/lib.rs:537-599`); republish all platform packages |
+| Node binding omissions | Add new `#[napi]` functions **and** `node/index.js:118-136` denylist, `node/errors.js` caps/codes, `index.d.ts`, `no-tpm.js/.d.ts`, and v2-style cache/stride handling; release JS and native together |
 | Fork replay | Reuse generation counter and `reset_after_fork`; add v5 fork regression test |
 | macOS runner shortage | Per-platform npm publish from 4.4.0; v5 native releases do not depend on one runner for all platforms |
 
