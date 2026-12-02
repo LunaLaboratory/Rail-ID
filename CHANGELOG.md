@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- docs: add the draft v5 specification and implementation plan. v5 proposes timestamp-less 192-bit and 126-bit formats plus a faster Base64URL codec; planning only, no code or wire commitment yet.
 - release: publish 
 ailid-native 4.4.0 to PyPI (wheel and sdist), and register a GitHub Actions trusted publisher for future releases from python.yml.
 - docs: update the Node and Python READMEs for the per-platform npm packages and the PyPI release.

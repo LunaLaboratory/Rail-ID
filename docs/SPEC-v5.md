@@ -1,0 +1,137 @@
+# RailID v5 specification (draft)
+
+**Status:** draft for planning only. No v5 code, API, or wire commitment yet.
+**Target release:** 5.0.0 (major), pending the decisions in
+[PLAN-v5.md](PLAN-v5.md).
+
+## 1. Scope
+
+v5 adds two **timestamp-less** formats with first-class APIs:
+
+| Name | Random | Binary | Encoded | Equivalent wire format today |
+|---|---:|---:|---:|---|
+| `v5-192` | 192 bits | 24 bytes | 32 unpadded Base64URL chars | v2 custom `total_bits=192, timestamp_bits=0` |
+| `v5-126` | 126 bits | 16 bytes (top 2 bits zero) | 21 unpadded Base64URL chars | v2 preset `B126` |
+
+v5 does **not** change v1, v2, v4, or the C ABI revision 4 contract. The new
+formats are additive. They exist because the timestamp-less variants are
+currently only reachable through v2's generic/custom API, which carries format
+objects, warnings, and a slower path. v5 makes them explicit and fast.
+
+## 2. Layout
+
+```text
+v5-192 (24 bytes, 192 bits)
+  bit 191                                                  bit 0
+  |                    192 random bits                          |
+
+v5-126 (16 bytes, 126 bits used)
+  bit 127 bit 126 bit 125                              bit 0
+  |   0       0  |              126 random bits              |
+```
+
+- Bits are MSB-first and storage is big-endian, as in v1 and v4.
+- For `v5-126`, `from_bytes`/`from_parts` mask off the two leading bits; encode
+  uses only the low 126 bits. This is the same representation as v4's 16-byte
+  buffer with the day field removed, and the same value space as v2 `B126`.
+
+## 3. Randomness
+
+- Standard profile: TPM 2.0 `GetRandom` XOR OS CSPRNG, **fail-closed**. A TPM
+  failure is an error, never a silent downgrade to OS-only.
+- Explicit degraded profile: OS CSPRNG only, selected deliberately
+  (`generate_os_only`).
+- Per-ID entropy need: 24 bytes (`v5-192`) and 16 bytes (`v5-126`), with the
+  top two bits of the last byte masked for 126.
+- TPM batching must respect the 64-byte response limit. `v5-192` can read up to
+  60 bytes per command (20 × 3-byte groups) or a simpler 48 bytes (2 IDs);
+  `v5-126` can read up to 48 bytes (3 IDs). Exact chunk sizing is a Phase 1
+  decision, verified with the scripted TPM tests.
+- Fork safety reuses `reset_after_fork()` and the existing process generation
+  counter; no inherited buffered bytes may be reused.
+
+Collision bounds: approximately `n² / 2^193` for `v5-192` and `n² / 2^127` for
+`v5-126`, within a single process/run. There is no day or tick bucket.
+
+## 4. Encoding and decoding
+
+- Alphabet: unpadded Base64URL (`A-Z a-z 0-9 - _`). Length is exactly 32 or 21
+  characters. Both widths are multiples of 6 bits, so there are **no padding
+  bits** and every alphabet string of the right length is canonical.
+- Decode rejects non-ASCII, non-alphabet bytes, padding, and wrong length.
+- Canonicality: for these two widths a re-encode comparison is redundant; a
+  decode table with invalid sentinels is sufficient. This is an explicit
+  optimization item (see PLAN-v5.md).
+- **Strings are not self-describing.** A `v5-192` string has the same shape as a
+  v1 string; a `v5-126` string has the same shape as v4-126 and v2 `B126`.
+  This follows the existing v2 rule ("the format is not encoded in the value").
+  Generation and decoding must use the same explicitly named format; CLI
+  `decode`/`inspect` require a `--v5-192` / `--v5-126` selector. No auto-detection.
+
+## 5. Ordering
+
+No timestamp means no creation-time ordering. Binary comparison yields a
+random order. Callers that need sortability must use v1 or v4. Document this in
+the README and in the API docs to prevent accidental misuse (e.g., databases
+that assume an ordered primary key).
+
+## 6. API sketch (Rust, not implemented)
+
+```rust
+pub mod v5;
+
+// v5::Id192 and v5::Id126:
+//   generate(), generate_os_only(), generate_with_profile(profile)
+//   generate_many(count, profile), generate_many_encoded(count, profile)
+//   from_parts/from_bytes (deterministic fixtures)
+//   encode(), encode_into(), encode_array()
+//   decode(&str) -> Result<Self, RailIdError>
+//   random() -> &[u8]
+//   VERSION constant
+```
+
+Construction from arbitrary bytes must validate width and mask/ignore the two
+leading bits for 126. All existing error variants are reused; no new failure
+modes are introduced beyond format selection.
+
+## 7. Cross-language sketch (not implemented)
+
+- CLI: `railid generate --v5-192` / `--v5-126`, `decode --v5-* <id>`,
+  `inspect --v5-* <id>`.
+- C ABI: additive revision 5, e.g. `railid_v5_192_generate_encoded`,
+  `railid_v5_126_generate_encoded`, matching `*_os_only_*` entry points, and
+  explicit decode functions. Revision 4 symbols remain unchanged.
+- Node: `generateV5_192()`, `generateV5_126()`, buffer and batch variants,
+  `decodeV5_192()`, `decodeV5_126()`, `no-tpm.js` mappings, `index.d.ts`.
+- Python (`railid-native`) and Go (`github.com/LunaLaboratory/Rail-ID/go`):
+  expose the C ABI functions after the core and C ABI are stable.
+- Fuzz: `decode_v5_192` and `decode_v5_126` targets with seeds.
+
+Native addon changes require republishing all platform packages with a new
+native version; the per-platform packaging from 4.4.0 makes that safe to do
+without a macOS runner blocking the release.
+
+## 8. Known vectors (to be generated in Phase 1)
+
+| Format | Input | Encoded |
+|---|---|---|
+| v5-192 | all zero | `AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA` |
+| v5-192 | all `0xFF` | `________________________________` |
+| v5-126 | all zero | `AAAAAAAAAAAAAAAAAAAAA` |
+| v5-126 | all `0xFF` (masked) | `_____________________` |
+
+These are provisional. Phase 1 must add fixed pseudo-random vectors with known
+byte arrays and round trips, and freeze them in `tests/conformance.rs`.
+
+## 9. Compatibility
+
+- v1/v2/v4 wire formats, conformance vectors, and behaviors are unchanged.
+- No cross-format decoding: an explicit API/flag selects the format.
+- Existing C ABI revision 4 continues to work; revision 5 is additive.
+- The crate version moves to 5.0.0; MSRV changes are a separate decision.
+
+## 10. Open questions
+
+See [PLAN-v5.md](PLAN-v5.md) §8. The main ones are the format discriminator
+(explicit selector vs. self-describing prefix), whether to replace the v1/v4
+codec with the optimized one, and the binding scope for the first release.
