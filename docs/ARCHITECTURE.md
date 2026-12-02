@@ -35,7 +35,10 @@ invariants. `tests/conformance.rs` contains known vectors and round-trip checks.
 | `v2/id.rs` | v2 bit packing (16–1024 bits), Base64URL, canonical decoding |
 | `v2/generate.rs` | v2 clock (128-bit), monotonic ticks, variable-length entropy |
 | `v2/error.rs` | `v2::Error` and mapping from `RailIdError` |
-| `bin/railid.rs` | CLI (`generate`, `generate-many`, `decode`, `inspect`, v2 flags) |
+| `v5/id.rs` | `v5::Id192`, `v5::Id126`, stack encodings, canonical decoding |
+| `v5/generate.rs` | Timestamp-less generation with fail-closed hybrid and OS-only profiles |
+| `v5/error.rs` | `v5::Error` and mapping from `RailIdError` |
+| `bin/railid.rs` | CLI (`generate`, `generate-many`, `decode`, `inspect`, v2/v4/v5 flags) |
 | `railid-capi/` | C ABI `cdylib`, `railid.h`, status codes, ABI version |
 | `tests/conformance.rs` | Public-API conformance and behavior tests |
 | `tests/v2.rs` | v2 public-API conformance tests |

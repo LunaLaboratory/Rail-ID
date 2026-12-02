@@ -78,3 +78,30 @@ fn invalid_v4_strings_are_rejected() {
         );
     }
 }
+
+#[test]
+fn json_roundtrip_v5_ids() {
+    use railid::v5::{EncodedId126 as EncodedV5_126, EncodedId192, Id126 as V5_126, Id192};
+
+    let id192 = Id192::from_parts([0xA5u8; 24]);
+    let json = serde_json::to_string(&id192).expect("serialize");
+    assert_eq!(json, format!("\"{}\"", id192.encode()));
+    let decoded: Id192 = serde_json::from_str(&json).expect("deserialize");
+    assert_eq!(decoded, id192);
+
+    let encoded: EncodedId192 = id192.encode_array();
+    let json = serde_json::to_string(&encoded).expect("serialize");
+    let decoded: EncodedId192 = serde_json::from_str(&json).expect("deserialize");
+    assert_eq!(decoded, encoded);
+
+    let id126 = V5_126::from_parts([0x5Au8; 16]);
+    let json = serde_json::to_string(&id126).expect("serialize");
+    assert_eq!(json, format!("\"{}\"", id126.encode()));
+    let decoded: V5_126 = serde_json::from_str(&json).expect("deserialize");
+    assert_eq!(decoded, id126);
+
+    let encoded: EncodedV5_126 = id126.encode_array();
+    let json = serde_json::to_string(&encoded).expect("serialize");
+    let decoded: EncodedV5_126 = serde_json::from_str(&json).expect("deserialize");
+    assert_eq!(decoded, encoded);
+}

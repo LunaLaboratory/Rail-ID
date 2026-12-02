@@ -5,7 +5,7 @@
 | Layer | Location | Checks |
 |---|---|---|
 | Unit tests | `src/rand.rs`, `src/os_random.rs`, `src/clock.rs`, `src/fork.rs`, `src/tpm.rs` (Windows TBS only), `src/lib.rs`, `src/v2/` | bit reduction, buffer refills, fork invalidation, partial/empty responses, TBS wire format, time conversion, v2 formats and warnings |
-| Integration tests | `tests/conformance.rs`, `tests/v2.rs`, `tests/cli.rs`, `tests/serde.rs` | v1 and v2 vectors, encode/decode, length/alphabet/padding, timestamp range, ordering, bulk, streaming, batch, warnings, CLI subcommands, serde round-trip |
+| Integration tests | `tests/conformance.rs`, `tests/v2.rs`, `tests/v4.rs`, `tests/v5.rs`, `tests/cli.rs`, `tests/serde.rs` | v1/v2/v4/v5 vectors, encode/decode, length/alphabet/padding, timestamp range, ordering, bulk, streaming, batch, warnings, CLI subcommands, serde round-trip |
 | Property tests | `tests/proptest.rs` | v1 byte/parts round-trip, malformed decode does not panic, v2 preset round-trip |
 | Fuzz smoke | `fuzz/` | `cargo-fuzz` targets for v1 and v2 decoders; seeds in `fuzz/seeds/` |
 | C ABI | `railid-capi/src/lib.rs` | buffer validation, status codes, batch layout, static metadata |
@@ -25,6 +25,8 @@ cargo test --features serde                    # serde round-trip tests
 cargo test --features tpm                       # core + TPM backend
 cargo test --manifest-path railid-tpm/Cargo.toml # backend unit tests (stub by default)
 cargo test --manifest-path railid-capi/Cargo.toml # C ABI tests
+cargo test --test v5                             # timestamp-less v5 formats
+cargo test --features serde --test serde          # includes v5 serde round trips
 cargo test --manifest-path railid-capi/Cargo.toml --features tpm
 cargo test --test fork -- --ignored             # manual fork regression test
 cargo +nightly fuzz run decode_v1               # from the repository root

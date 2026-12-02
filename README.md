@@ -314,6 +314,38 @@ variants. C ABI revision 4 exposes `railid_v4_generate_encoded` and
 [`docs/SPEC-v4.md`](docs/SPEC-v4.md). v4-126 is not v2 `B126` (v2 B126 has no
 timestamp).
 
+## RailID v5 (draft)
+
+`railid::v5` provides timestamp-less identifiers in two widths. They are
+wire-identical to the equivalent v2 values (custom 192-bit with no timestamp,
+and the `B126` preset) but use dedicated types instead of v2 format objects.
+
+| Item | `v5-192` | `v5-126` |
+|---|---|---|
+| Random | 192 bits | 126 bits |
+| Binary | 24 bytes | 16 bytes (two trailing bits zero) |
+| Encoded | 32 unpadded Base64URL characters | 21 unpadded Base64URL characters |
+| Clock | not read | not read |
+| Ordering | none | none |
+| Collision | `n² / 2^193` | `n² / 2^127` |
+
+```rust
+use railid::v5::{Id126, Id192};
+
+let id = Id192::generate_os_only()?;   // or Id192::generate(Profile::TpmHybrid)
+let text = id.encode();                // 32 characters
+let parsed = Id192::decode(&text)?;
+
+let id = Id126::generate_os_only()?;   // 21 characters, no timestamp
+```
+
+CLI: `railid generate --v5-192 [--degraded]`, `--v5-126`, and
+`decode` / `inspect` with the matching flag. Encoded strings are **not**
+self-describing: a 32-character v5 value looks like v1, and a 21-character v5
+value looks like v4/B126. Always decode with the intended type and store an
+external format tag when values are mixed. See
+[`docs/SPEC-v5.md`](docs/SPEC-v5.md).
+
 ## Bulk generation
 
 `generate_many(count, profile)` avoids an ID pool and creates workers only for

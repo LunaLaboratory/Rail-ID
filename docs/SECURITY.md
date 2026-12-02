@@ -32,7 +32,15 @@ The 150-bit random field gives a birthday-bound collision probability of about
 `n² / 2^151` for `n` IDs in the same 100 ms tick. This is negligible for normal
 use, but it is probabilistic, not a mathematical uniqueness guarantee. This
 150-bit model applies to the 192-bit v1 format only; see [v4-126](#v4-126) for
-the 102-bit v4 model.
+the 102-bit v4 model and [v5](#v5-timestamp-less-formats) for the 192/126-bit
+random-only models.
+
+### v5 timestamp-less formats
+
+`v5::Id192` uses all 192 bits for randomness (`n² / 2^193`) and `v5::Id126`
+uses 126 bits (`n² / 2^127`). Neither reads a clock, so there is no timestamp
+disclosure and no creation-time ordering. They keep the same fail-closed TPM
+hybrid and explicit OS-only profiles as the other formats.
 
 ### Fail-closed entropy
 
@@ -45,7 +53,10 @@ explicit opt-in and is distinguishable at the call site.
 `decode()` rejects wrong lengths, non-Base64URL characters, padding, and
 non-canonical spellings. This protects parsers from ambiguous encodings. It does
 **not** authenticate who created an ID; `from_parts()` is public and can
-construct any well-formed value.
+construct any well-formed value. Encoded strings do not carry a format tag: a
+v5-192 value has the same length as v1, and a v5-126 value the same length as
+v4/B126. Validate with the expected format and store an external tag covering
+the full format when values are mixed.
 
 ### Timestamp semantics
 

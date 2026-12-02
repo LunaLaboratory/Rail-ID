@@ -298,3 +298,70 @@ fn v4_default_profile_is_fail_closed_without_tpm() {
         }
     }
 }
+
+#[test]
+fn v5_generation_and_explicit_decoding() {
+    for (flag, len) in [("--v5-192", 32usize), ("--v5-126", 21)] {
+        let output = railid()
+            .args(["generate", flag, "--degraded"])
+            .output()
+            .expect("run railid");
+        assert!(
+            output.status.success(),
+            "{flag}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let text = String::from_utf8(output.stdout).expect("utf-8");
+        let id = text.trim();
+        assert_eq!(id.len(), len);
+
+        let decoded = railid()
+            .args(["decode", flag, id])
+            .output()
+            .expect("run railid");
+        assert!(decoded.status.success());
+        assert_eq!(String::from_utf8(decoded.stdout).expect("utf-8").trim(), id);
+
+        let inspected = railid()
+            .args(["inspect", flag, id])
+            .output()
+            .expect("run railid");
+        assert!(inspected.status.success());
+        let report = String::from_utf8(inspected.stdout).expect("utf-8");
+        assert!(report.contains("timestamp:       none"));
+        assert!(report.contains("random_hex:"));
+    }
+}
+
+#[test]
+fn v5_decode_requires_the_explicit_selector() {
+    let id = "A".repeat(32);
+    let output = railid()
+        .args(["decode", "--v5-192", &id])
+        .output()
+        .expect("run railid");
+    assert!(output.status.success());
+
+    // Without a selector the 32-character string is read as v1, which is a
+    // different format. This is why callers must store an external format tag.
+    let output = railid().args(["decode", &id]).output().expect("run railid");
+    assert!(output.status.success());
+
+    let invalid = railid()
+        .args(["decode", "--v5-126", "AAAA"])
+        .output()
+        .expect("run railid");
+    assert_eq!(invalid.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&invalid.stderr).contains("decode failed"));
+}
+
+#[test]
+fn v5_flags_cannot_be_combined_with_other_formats() {
+    for extra in [&["--v4"][..], &["--bits", "126", "--force"][..]] {
+        let mut args: Vec<&str> = vec!["generate", "--v5-192"];
+        args.extend_from_slice(extra);
+        let output = railid().args(&args).output().expect("run railid");
+        assert_eq!(output.status.code(), Some(2), "args: {args:?}");
+        assert!(String::from_utf8_lossy(&output.stderr).contains("cannot be combined"));
+    }
+}

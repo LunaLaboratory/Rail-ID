@@ -26,8 +26,8 @@ implementation.
 | [SPEC-v1.md](SPEC-v1.md) | Normative 192-bit format, encoding, validation, implementation appendix |
 | [SPEC-v2.md](SPEC-v2.md) | Normative v2 format: variable length, optional timestamp, presets, custom formats, warnings |
 | [SPEC-v4.md](SPEC-v4.md) | Normative v4 126-bit format: layout, day timestamp, encoding, vectors, APIs |
-| [SPEC-v5.md](SPEC-v5.md) | **Draft** timestamp-less v5-192 / v5-126 formats (planning only) |
-| [PLAN-v5.md](PLAN-v5.md) | **Draft** v5 work breakdown, optimization backlog, open questions |
+| [SPEC-v5.md](SPEC-v5.md) | **Draft** timestamp-less v5-192 / v5-126 formats (Rust core and CLI implemented in Phase 1) |
+| [PLAN-v5.md](PLAN-v5.md) | **Draft** v5 work breakdown, optimization backlog, decisions |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Module map, single-ID/bulk pipelines, TPM backends, concurrency, safety |
 | [BUILD.md](BUILD.md) | Toolchain, platform prerequisites, feature matrix, scripts, troubleshooting |
 | [TESTING.md](TESTING.md) | Test layers, hardware TPM checks, conformance coverage, known gaps |

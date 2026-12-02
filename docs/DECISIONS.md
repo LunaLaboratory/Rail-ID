@@ -304,7 +304,7 @@ string and a `v5-192` string are both 32 characters, and a v4-126 string and a
 and would misinterpret them (documented in SPEC-v2 §12.3).
 
 **Decision:** Add first-class `v5::Id192` (192 random bits, 24 bytes, 32
-characters) and `v5::Id126` (126 random bits, 16 bytes with two leading zero
+characters) and `v5::Id126` (126 random bits, 16 bytes with two trailing zero
 bits, 21 characters). They are wire-identical to the equivalent v2 values and
 are documented as optimized aliases, not a new wire format. Formats remain
 selected explicitly by the caller through Rust types, CLI flags, and distinct

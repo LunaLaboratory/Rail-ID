@@ -55,6 +55,7 @@ mod workers;
 
 pub mod v2;
 pub mod v4;
+pub mod v5;
 
 use std::time::{SystemTime, UNIX_EPOCH};
 

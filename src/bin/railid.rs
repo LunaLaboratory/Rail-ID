@@ -15,12 +15,15 @@ railid - RailID generator and decoder
 Usage:
   railid generate [options]       Generate a v1 ID (32 characters)
   railid generate --v4 [--degraded]
+  railid generate --v5-192 [--degraded]
+  railid generate --v5-126 [--degraded]
                                   Generate a v4 ID (21 characters)
   railid generate-many <count> [--degraded] [--raw] [--output PATH]
                                   Generate a v1 batch (lines by default)
-  railid decode [--v4] <id> [options]
+  railid decode [--v4 | --v5-192 | --v5-126] <id> [options]
                                   Validate and print a canonical ID
-  railid inspect [--v4] <id>      Show timestamp and random fields
+  railid inspect [--v4 | --v5-192 | --v5-126] <id>
+                                  Show format fields
   railid --version                Show the RailID version
   railid --help                   Show this help
 
@@ -29,6 +32,12 @@ v1 options:
 
 v4 options:
   --v4                            Use the native 126-bit, 21-character format
+  --degraded, --os-only           OS randomness only (NOT the TPM profile)
+
+
+v5 options (no timestamp; not valid with --v4 or v2 options):
+  --v5-192                        Use the timestamp-less 192-bit format
+  --v5-126                        Use the timestamp-less 126-bit format
   --degraded, --os-only           OS randomness only (NOT the TPM profile)
 
 generate-many options:
@@ -199,9 +208,16 @@ struct V2Options {
     force: bool,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum V5Width {
+    Bits192,
+    Bits126,
+}
+
 struct GenerateOptions {
     degraded: bool,
     v4: bool,
+    v5: Option<V5Width>,
     v2: Option<V2Options>,
 }
 
@@ -218,6 +234,24 @@ fn run(args: &[String]) -> Result<(), String> {
                 }
                 .map_err(|error| format!("generation failed: {error}"))?;
                 println!("{id}");
+                return Ok(());
+            }
+            if let Some(width) = options.v5 {
+                let profile = if options.degraded {
+                    eprintln!("warning: degraded profile: OS CSPRNG only, TPM not used");
+                    Profile::OsOnlyDegraded
+                } else {
+                    Profile::TpmHybrid
+                };
+                let text = match width {
+                    V5Width::Bits192 => railid::v5::Id192::generate(profile)
+                        .map(|id| id.encode())
+                        .map_err(|error| format!("generation failed: {error}")),
+                    V5Width::Bits126 => railid::v5::Id126::generate(profile)
+                        .map(|id| id.encode())
+                        .map_err(|error| format!("generation failed: {error}")),
+                }?;
+                println!("{text}");
                 return Ok(());
             }
             if let Some(v2) = options.v2 {
@@ -332,9 +366,13 @@ fn run(args: &[String]) -> Result<(), String> {
         }
         Some("decode") => {
             let (v4, remaining) = split_v4(&args[1..]);
+            let (v5, remaining) = split_v5(&remaining);
+            if v4 && v5.is_some() {
+                return Err("--v4 and --v5-* cannot be combined".to_owned());
+            }
             let input = remaining
                 .first()
-                .ok_or("usage: railid decode [--v4] <id> [--bits N ...]")?;
+                .ok_or("usage: railid decode [--v4 | --v5-192 | --v5-126] <id> [--bits N ...]")?;
             if v4 {
                 if remaining.len() > 1 {
                     return Err("--v4 cannot be combined with v2 options".to_owned());
@@ -342,6 +380,21 @@ fn run(args: &[String]) -> Result<(), String> {
                 let id = railid::v4::Id126::decode(input)
                     .map_err(|error| format!("decode failed: {error}"))?;
                 println!("{id}");
+                return Ok(());
+            }
+            if let Some(width) = v5 {
+                if remaining.len() > 1 {
+                    return Err("--v5-* accepts only one ID".to_owned());
+                }
+                let text = match width {
+                    V5Width::Bits192 => railid::v5::Id192::decode(input)
+                        .map(|id| id.to_string())
+                        .map_err(|error| format!("decode failed: {error}")),
+                    V5Width::Bits126 => railid::v5::Id126::decode(input)
+                        .map(|id| id.to_string())
+                        .map_err(|error| format!("decode failed: {error}")),
+                }?;
+                println!("{text}");
                 return Ok(());
             }
             if let Some(v2) = parse_v2(&remaining[1..])? {
@@ -360,9 +413,13 @@ fn run(args: &[String]) -> Result<(), String> {
         }
         Some("inspect") => {
             let (v4, remaining) = split_v4(&args[1..]);
+            let (v5, remaining) = split_v5(&remaining);
+            if v4 && v5.is_some() {
+                return Err("--v4 and --v5-* cannot be combined".to_owned());
+            }
             let input = remaining
                 .first()
-                .ok_or("usage: railid inspect [--v4] <id>")?;
+                .ok_or("usage: railid inspect [--v4 | --v5-192 | --v5-126] <id>")?;
             if v4 {
                 if remaining.len() > 1 {
                     return Err("inspect --v4 accepts only one ID".to_owned());
@@ -370,6 +427,24 @@ fn run(args: &[String]) -> Result<(), String> {
                 let id = railid::v4::Id126::decode(input)
                     .map_err(|error| format!("decode failed: {error}"))?;
                 print_v4_inspection(&id);
+                return Ok(());
+            }
+            if let Some(width) = v5 {
+                if remaining.len() > 1 {
+                    return Err("--v5-* accepts only one ID".to_owned());
+                }
+                match width {
+                    V5Width::Bits192 => {
+                        let id = railid::v5::Id192::decode(input)
+                            .map_err(|error| format!("decode failed: {error}"))?;
+                        print_v5_inspection(192, id.as_bytes());
+                    }
+                    V5Width::Bits126 => {
+                        let id = railid::v5::Id126::decode(input)
+                            .map_err(|error| format!("decode failed: {error}"))?;
+                        print_v5_inspection(126, id.as_bytes());
+                    }
+                }
                 return Ok(());
             }
             let id = RailId::decode(input).map_err(|error| format!("decode failed: {error}"))?;
@@ -391,6 +466,7 @@ fn run(args: &[String]) -> Result<(), String> {
 fn parse_generate(arguments: &[String]) -> Result<GenerateOptions, String> {
     let mut degraded = false;
     let mut v4 = false;
+    let mut v5 = None;
     let mut v2_arguments = Vec::new();
     let mut index = 0;
     while index < arguments.len() {
@@ -401,6 +477,14 @@ fn parse_generate(arguments: &[String]) -> Result<GenerateOptions, String> {
             }
             "--v4" => {
                 v4 = true;
+                index += 1;
+            }
+            "--v5-192" => {
+                v5 = Some(V5Width::Bits192);
+                index += 1;
+            }
+            "--v5-126" => {
+                v5 = Some(V5Width::Bits126);
                 index += 1;
             }
             flag if flag.starts_with("--") && is_v2_flag(flag) => {
@@ -423,7 +507,15 @@ fn parse_generate(arguments: &[String]) -> Result<GenerateOptions, String> {
     if v4 && v2.is_some() {
         return Err("--v4 cannot be combined with --bits or v2 options".to_owned());
     }
-    Ok(GenerateOptions { degraded, v4, v2 })
+    if v5.is_some() && (v4 || v2.is_some()) {
+        return Err("--v5-* cannot be combined with --v4 or v2 options".to_owned());
+    }
+    Ok(GenerateOptions {
+        degraded,
+        v4,
+        v5,
+        v2,
+    })
 }
 
 fn is_v2_flag(flag: &str) -> bool {
@@ -537,6 +629,26 @@ fn print_v4_inspection(id: &railid::v4::Id126) {
     println!("unix_seconds:    {}", id.timestamp_unix_seconds());
     println!("unix_millis:     {}", id.timestamp_unix_millis());
     println!("random_hex:      {}", hex(&id.random()));
+}
+
+fn print_v5_inspection(bits: usize, bytes: &[u8]) {
+    println!("format:          v5-{bits}");
+    println!("timestamp:       none");
+    println!("random_bits:     {bits}");
+    println!("random_hex:      {}", hex(bytes));
+}
+
+fn split_v5(arguments: &[String]) -> (Option<V5Width>, Vec<String>) {
+    let mut width = None;
+    let mut remaining = Vec::with_capacity(arguments.len());
+    for argument in arguments {
+        match argument.as_str() {
+            "--v5-192" => width = Some(V5Width::Bits192),
+            "--v5-126" => width = Some(V5Width::Bits126),
+            _ => remaining.push(argument.clone()),
+        }
+    }
+    (width, remaining)
 }
 
 fn split_v4(arguments: &[String]) -> (bool, Vec<String>) {

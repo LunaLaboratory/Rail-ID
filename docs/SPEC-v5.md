@@ -1,7 +1,7 @@
 # RailID v5 specification (draft)
 
-**Status:** draft for planning only. The design decisions are recorded in
-[PLAN-v5.md](PLAN-v5.md) §8. No v5 code, API, or wire commitment yet.
+**Status:** draft format. Phase 1 (Rust core, conformance tests, CLI) is
+implemented; C ABI and bindings are not. See [PLAN-v5.md](PLAN-v5.md) §8.
 **Target release:** 5.0.0 (major), with all bindings in the same release.
 
 ## 1. Scope
@@ -11,7 +11,7 @@ v5 adds two **timestamp-less** formats with first-class APIs:
 | Name | Random | Binary | Encoded | Equivalent wire format today |
 |---|---:|---:|---:|---|
 | `v5-192` | 192 bits | 24 bytes | 32 unpadded Base64URL chars | v2 custom `total_bits=192, timestamp_bits=0` |
-| `v5-126` | 126 bits | 16 bytes (top 2 bits zero) | 21 unpadded Base64URL chars | v2 preset `B126` |
+| `v5-126` | 126 bits | 16 bytes (low 2 bits zero) | 21 unpadded Base64URL chars | v2 preset `B126` |
 
 v5 does **not** introduce a new wire format. `v5-126` is an optimized alias of
 v2 `B126`, and `v5-192` is an optimized alias of the v2 custom format
@@ -31,14 +31,14 @@ v5-192 (24 bytes, 192 bits)
   |                    192 random bits                          |
 
 v5-126 (16 bytes, 126 bits used)
-  bit 127 bit 126 bit 125                              bit 0
-  |   0       0  |              126 random bits              |
+  bit 127                              bit 2 bit 1 bit 0
+  |              126 random bits           |   0     0   |
 ```
 
 - Bits are MSB-first and storage is big-endian, as in v1 and v4.
-- For `v5-126`, `from_bytes`/`from_parts` mask off the two leading bits; encode
-  uses only the low 126 bits. This is the same representation as v4's 16-byte
-  buffer with the day field removed, and the same value space as v2 `B126`.
+- For `v5-126`, `from_bytes`/`from_parts` mask off the two trailing bits; encode
+  uses the leading 126 bits. This is byte-for-byte the same storage as v2
+  `B126`, and differs from v4-126, which right-aligns its 102-bit random field.
 
 ## 3. Randomness
 

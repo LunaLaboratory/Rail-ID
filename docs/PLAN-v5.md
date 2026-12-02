@@ -27,7 +27,7 @@ answered. Normative format draft: [SPEC-v5.md](SPEC-v5.md).
 |---|---|---|
 | Format selector | Explicit API/CLI flag; strings are not self-describing | Matches SPEC-v2's existing rule; no entropy lost to a tag nibble; no length change |
 | Cross-format storage | Callers must store an external tag covering the full format, not just length | v5 strings are *accepted* by v1/v2/v4 decoders and would be misread; `SPEC-v2.md` §12.3 documents this exact failure |
-| `v5-126` storage | 16 bytes, top 2 bits zero, same as v4's buffer | Reuses v4 masking/batch code and equals v2 `B126` values |
+| `v5-126` storage | 16 bytes, low 2 bits zero (v2 B126 storage), same as v4's buffer | Reuses v4 masking/batch code and equals v2 `B126` values |
 | `v5-192` storage | 24 bytes, all bits random | Equals v2 custom 192/no-timestamp values |
 | v2 relationship | v5-126/192 are **optimized aliases** of the equivalent v2 values, not distinct wire formats | Existing v2 users migrate without re-encoding; documented in `SPEC-v2.md` §12.3 terms |
 | Rust names | `v5::Id192`, `v5::Id126`; functions carry the width (`generate_v5_126`, etc.) | Parallels `v4::Id126`, unambiguous in bindings |
