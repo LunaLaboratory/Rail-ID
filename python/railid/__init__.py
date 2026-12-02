@@ -261,6 +261,7 @@ _LIBRARY_LOCK = threading.Lock()
 _ALPHABET = frozenset(
     "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
 )
+_ALPHABET_BYTES = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
 
 
 def _library_filename() -> str:
@@ -437,13 +438,17 @@ def _decode_batch(raw: bytes, count: int) -> bytes:
             "unexpected batch length from RailID: expected %d, got %d"
             % (expected, len(raw))
         )
-    try:
-        text = raw.decode("ascii")
-    except UnicodeDecodeError as exc:
-        raise RuntimeError("non-ASCII batch returned by RailID") from exc
-    for offset in range(0, expected, ENCODED_LEN):
-        _validate_encoded_text(
-            text[offset : offset + ENCODED_LEN], ENCODED_LEN, "v1 ID"
+    # Validate the whole block in one C-level translate call instead of
+    # looping over every 32-byte segment in Python. The alphabet is ASCII, so
+    # an invalid byte is also a non-ASCII/invalid-character failure.
+    invalid = raw.translate(None, _ALPHABET_BYTES)
+    if invalid:
+        offset = next(
+            index for index, byte in enumerate(raw) if byte not in _ALPHABET_BYTES
+        )
+        raise RuntimeError(
+            "invalid Base64URL character in v1 batch at offset %d: %r"
+            % (offset, chr(raw[offset]))
         )
     return raw
 

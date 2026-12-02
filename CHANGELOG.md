@@ -11,6 +11,13 @@
 - docs: record `wasm32-wasip1` and browser WASM feasibility.
 - ci: add CodeQL, dependency review, OpenSSF Scorecard, Dependabot, release
   asset re-attestation, and a reproducible C ABI check.
+- perf(python): validate v1 batch output in one C-level `bytes.translate`
+  pass instead of a per-ID Python loop.
+- perf(go): use a table-driven batch output check and add checked-in
+  benchmarks.
+- bench: record multi-language v1/v4 ns/op, MB/s, B/op, allocs/op, IDs/s, and
+  GC/op for Rust, Node, Python, Go, and WASI in
+  `benches/results/20261202-multilang-v4.md`.
 
 ## 4.3.3 - 2026-12-01
 

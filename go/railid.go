@@ -166,12 +166,31 @@ func GenerateManyEncoded(profile Profile, count int) ([]byte, error) {
 	if err := statusError(code); err != nil {
 		return nil, err
 	}
-	for offset := 0; offset < len(buf); offset += EncodedLen {
-		if err := validate(buf[offset:offset+EncodedLen], EncodedLen); err != nil {
-			return nil, err
-		}
+	if err := validateBatch(buf, count); err != nil {
+		return nil, err
 	}
 	return buf, nil
+}
+
+// validateBatch checks the whole contiguous block once instead of calling
+// validate for every ID. The per-segment loop dominated large batches.
+func validateBatch(buf []byte, count int) error {
+	want := count * EncodedLen
+	if len(buf) != want {
+		return &Error{
+			Code:    CodeInvalidInput,
+			Message: fmt.Sprintf("malformed library batch: got %d bytes, want %d", len(buf), want),
+		}
+	}
+	for index, b := range buf {
+		if !isBase64URL(b) {
+			return &Error{
+				Code:    CodeInvalidInput,
+				Message: fmt.Sprintf("malformed library batch: byte %#02x at offset %d is not unpadded Base64URL", b, index),
+			}
+		}
+	}
+	return nil
 }
 
 // bytePtr returns a writable pointer to buf. Callers guarantee len(buf) > 0.
@@ -211,9 +230,14 @@ func validate(buf []byte, want int) error {
 	return nil
 }
 
+var base64URLTable = func() [256]bool {
+	var table [256]bool
+	for _, b := range []byte("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_") {
+		table[b] = true
+	}
+	return table
+}()
+
 func isBase64URL(b byte) bool {
-	return b >= 'A' && b <= 'Z' ||
-		b >= 'a' && b <= 'z' ||
-		b >= '0' && b <= '9' ||
-		b == '-' || b == '_'
+	return base64URLTable[b]
 }
