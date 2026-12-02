@@ -43,8 +43,8 @@
     "pack:check": "npm pack --dry-run"
   },
   "optionalDependencies": {
-    "@neko-makura/railid-darwin-arm64": ">=4.4.0 <5",
-    "@neko-makura/railid-darwin-x64": ">=4.4.0 <5",
+    "@neko-makura/railid-darwin-arm64": ">=4.3.3 <5",
+    "@neko-makura/railid-darwin-x64": ">=4.3.3 <5",
     "@neko-makura/railid-linux-arm-gnu": ">=4.4.0 <5",
     "@neko-makura/railid-linux-arm64-gnu": ">=4.4.0 <5",
     "@neko-makura/railid-linux-arm64-musl": ">=4.4.0 <5",

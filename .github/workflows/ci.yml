@@ -13,11 +13,10 @@ jobs:
     # macOS runner acquisition can fail through no fault of the change. Keep
     # the job visible, but do not let it block a release; Linux and Windows
     # remain required.
-    continue-on-error: ${{ matrix.os == 'macos-latest' }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest]
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -95,11 +94,10 @@ jobs:
   capi:
     name: C ABI (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    continue-on-error: ${{ matrix.os == 'macos-latest' }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest]
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -299,6 +297,185 @@ jobs:
 
       - name: Check C ABI (i686)
         run: cargo check --manifest-path railid-capi/Cargo.toml --target i686-unknown-linux-gnu
+
+  release-gate:
+    name: release gate
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: "1.85"
+
+      - name: Verify signed tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          ref=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG")
+          type=$(printf '%s' "$ref" | jq -r .object.type)
+          sha=$(printf '%s' "$ref" | jq -r .object.sha)
+          test "$type" = "tag" || {
+            echo "tag $TAG must be annotated and signed" >&2
+            exit 1
+          }
+          verified=$(gh api "repos/$GITHUB_REPOSITORY/git/tags/$sha" --jq .verification.verified)
+          test "$verified" = "true" || {
+            echo "tag $TAG is not verified by GitHub" >&2
+            exit 1
+          }
+
+      - name: Verify tag and versions
+        run: bash scripts/check-versions.sh --tag
+
+  # Each native slice is published from its own package. The build jobs are
+  # unchanged: their artifacts are downloaded, copied into npm/<target>/ and
+  # published with provenance. The darwin jobs depend on node-macos so they can
+  # lag a release when a macOS runner is unavailable; nothing else does.
+  platform-packages:
+    name: npm addon (${{ matrix.target }})
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs:
+      - release-gate
+      - node-linux-gnu
+      - node-linux-musl-x64
+      - node-linux-arm64
+      - node-linux-cross
+      - node-windows-x64
+      - node-windows-arm64
+    runs-on: ubuntu-22.04
+    environment: npm-release
+    permissions:
+      contents: read
+      id-token: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: linux-x64-gnu
+            files: railid.linux-x64-gnu.node railid-tpm.linux-x64-gnu.node
+          - target: linux-x64-musl
+            files: railid.linux-x64-musl.node
+          - target: linux-arm64-gnu
+            files: railid.linux-arm64-gnu.node
+          - target: linux-arm64-musl
+            files: railid.linux-arm64-musl.node
+          - target: linux-arm-gnu
+            files: railid.linux-arm-gnu.node
+          - target: linux-riscv64-gnu
+            files: railid.linux-riscv64-gnu.node
+          - target: win32-x64-msvc
+            files: railid.win32-x64-msvc.node
+          - target: win32-arm64-msvc
+            files: railid.win32-arm64-msvc.node
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: "24"
+          registry-url: "https://registry.npmjs.org"
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: railid-node-*
+          path: node
+          merge-multiple: true
+
+      - name: Stage platform package
+        working-directory: node
+        run: |
+          set -euo pipefail
+          node scripts/create-npm-dirs.js --target "${{ matrix.target }}"
+          for file in ${{ matrix.files }}; do
+            cp "$file" "npm/${{ matrix.target }}/$file"
+          done
+          ls -l "npm/${{ matrix.target }}"
+
+      - name: Check whether the version is published
+        id: published
+        working-directory: node/npm/${{ matrix.target }}
+        run: |
+          set -eu
+          name=$(node -p "require('./package.json').name")
+          version=$(node -p "require('./package.json').version")
+          if npm view "$name@$version" version >/dev/null 2>&1; then
+            echo "already=true" >> "$GITHUB_OUTPUT"
+            echo "$name@$version is already published; skipping"
+          else
+            echo "already=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Verify tarball
+        working-directory: node/npm/${{ matrix.target }}
+        run: npm pack --dry-run
+
+      - name: Publish with provenance
+        if: steps.published.outputs.already != 'true'
+        working-directory: node/npm/${{ matrix.target }}
+        run: npm publish --access public --provenance
+
+  darwin-packages:
+    name: npm addon (${{ matrix.target }})
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs:
+      - release-gate
+      - node-macos
+    runs-on: ubuntu-22.04
+    environment: npm-release
+    permissions:
+      contents: read
+      id-token: write
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [darwin-x64, darwin-arm64]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: "24"
+          registry-url: "https://registry.npmjs.org"
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: railid-node-darwin
+          path: node
+
+      - name: Stage platform package
+        working-directory: node
+        run: |
+          set -euo pipefail
+          node scripts/create-npm-dirs.js --target "${{ matrix.target }}"
+          cp "railid.${{ matrix.target }}.node" "npm/${{ matrix.target }}/"
+          ls -l "npm/${{ matrix.target }}"
+
+      - name: Check whether the version is published
+        id: published
+        working-directory: node/npm/${{ matrix.target }}
+        run: |
+          set -eu
+          name=$(node -p "require('./package.json').name")
+          version=$(node -p "require('./package.json').version")
+          if npm view "$name@$version" version >/dev/null 2>&1; then
+            echo "already=true" >> "$GITHUB_OUTPUT"
+            echo "$name@$version is already published; skipping"
+          else
+            echo "already=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Verify tarball
+        working-directory: node/npm/${{ matrix.target }}
+        run: npm pack --dry-run
+
+      - name: Publish with provenance
+        if: steps.published.outputs.already != 'true'
+        working-directory: node/npm/${{ matrix.target }}
+        run: npm publish --access public --provenance
 
   node-linux-gnu:
     name: node (linux-x64-gnu)
@@ -592,7 +769,6 @@ jobs:
       - node-linux-cross
       - node-windows-x64
       - node-windows-arm64
-      - node-macos
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -621,24 +797,16 @@ jobs:
           set -eu
           TARBALL=$(ls *.tgz)
           tar -tzf "$TARBALL"
-          for addon in \
-            railid.linux-x64-gnu.node \
-            railid-tpm.linux-x64-gnu.node \
-            railid.linux-x64-musl.node \
-            railid.linux-arm64-gnu.node \
-            railid.linux-arm64-musl.node \
-            railid.linux-arm-gnu.node \
-            railid.linux-riscv64-gnu.node \
-            railid.win32-x64-msvc.node \
-            railid.win32-arm64-msvc.node \
-            railid.darwin-x64.node \
-            railid.darwin-arm64.node; do
-            tar -tzf "$TARBALL" | grep -qx "package/$addon" || {
-              echo "missing $addon" >&2
+          for file in index.js index.d.ts errors.js no-tpm.js no-tpm.d.ts v2.js; do
+            tar -tzf "$TARBALL" | grep -qx "package/$file" || {
+              echo "missing $file" >&2
               exit 1
             }
           done
-          test "$(tar -tzf "$TARBALL" | grep -c '\.node$')" -eq 11
+          if tar -tzf "$TARBALL" | grep -q '\.node$'; then
+            echo "native addons belong in separate platform packages" >&2
+            exit 1
+          fi
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
@@ -689,7 +857,7 @@ jobs:
 
       - name: Audit npm runtime dependencies
         working-directory: node
-        run: npm audit --omit=dev --audit-level=high
+        run: npm audit --omit=dev --omit=optional --audit-level=high
 
   # Requires the npm package to trust this repository and workflow through
   # npmjs.com Trusted Publishing (id-token: write). Without that setup, publish
