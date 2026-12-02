@@ -22,6 +22,10 @@
   `benches/results/20261202-multilang-v4.md`, plus randomness/encoding,
   parallelism, batch-size, and duplicate checks in
   `benches/results/20261202-random-encode-parallel-cache.md`.
+- bench: add 100M/1B/10B native release+LTO runs with caller buffers,
+  exact duplicate checks, v4 day/v1 tick validation, CPU and peak-memory
+  measurements, and per-chunk time series in
+  `benches/results/20261202-large-scale.md`.
 
 ## 4.3.3 - 2026-12-01
 
