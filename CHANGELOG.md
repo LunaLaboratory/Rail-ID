@@ -1,7 +1,10 @@
 # Changelog
 
-## Unreleased
+## 4.4.0 - 2026-12-03
 
+- release: publish the Python and Go bindings, Node v2 async batch APIs, and
+  the WASI feasibility work. No v1/v2/v4 wire-format changes; existing APIs
+  remain compatible.
 - feat(node): add `generateV2ManyAsync` and `generateV2ManyEncodedAsync` with
   the existing v2 format arguments, TPM/OS-only caps, error mapping, and
   no-tpm mapping.

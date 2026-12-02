@@ -21,7 +21,7 @@ from enum import Enum, IntEnum
 from pathlib import Path
 from typing import List, NoReturn, Optional, Union
 
-__version__ = "4.3.3"
+__version__ = "4.4.0"
 
 __all__ = [
     "ABI_VERSION",
@@ -487,7 +487,7 @@ def abi_version() -> int:
 
 
 def version() -> str:
-    """Return the native library's crate version (for example ``"4.3.3"``)."""
+    """Return the native library's crate version (for example ``"4.4.0"``)."""
     raw = _library().railid_version()
     if not raw:
         raise RuntimeError("railid_version returned a null pointer")

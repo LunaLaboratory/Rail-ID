@@ -9,7 +9,7 @@ The distribution is named `railid-native`; the import package is `railid`.
 ```python
 import railid
 
-print(railid.version(), railid.abi_version())   # e.g. 4.3.3 4
+print(railid.version(), railid.abi_version())   # e.g. 4.4.0 4
 print(railid.generate("os-only"))               # 32-char RailID v1
 print(railid.generate_v4("os-only"))            # 21-char RailID v4
 ```
@@ -53,7 +53,7 @@ Install or build the C ABI separately and point `RAILID_LIBRARY` at it.
 
 The loader is lazy and uses the first library that loads successfully:
 
-1. `RAILID_LIBRARY` — a path to the shared library, or to a directory
+1. `RAILID_LIBRARY`  Ea path to the shared library, or to a directory
    containing it. If this variable is set, it is authoritative: a load
    failure raises `LibraryError` instead of falling back.
 2. Platform names (`railid.dll`, `librailid.so`, `librailid.dylib`) in
@@ -79,7 +79,7 @@ $env:RAILID_LIBRARY = "$PWD\railid-capi\target\release\railid.dll"
 | Function | Result |
 | --- | --- |
 | `abi_version() -> int` | C ABI revision (4). |
-| `version() -> str` | Native crate version, e.g. `"4.3.3"`. |
+| `version() -> str` | Native crate version, e.g. `"4.4.0"`. |
 | `generate(profile="tpm") -> str` | One 32-character v1 ID. |
 | `generate_v4(profile="tpm") -> str` | One 21-character v4 ID (126 bits). |
 | `generate_many_encoded(profile="tpm", count=0) -> bytes` | `count * 32` v1 IDs, contiguous, no separators. |
@@ -107,9 +107,9 @@ entry point, so neither is invented here.
 
 All native failures raise `RailidError`, a `RuntimeError` subclass with:
 
-- `code` — the negative C status code (`ErrorCode.TpmUnavailable`, etc.);
-- `message` — the library's `railid_error_message` text;
-- `detail` — optional wrapper context.
+- `code`  Ethe negative C status code (`ErrorCode.TpmUnavailable`, etc.);
+- `message`  Ethe library's `railid_error_message` text;
+- `detail`  Eoptional wrapper context.
 
 The TPM profile is fail-closed. If the library was built without `--features
 tpm`, or no usable TPM 2.0 device exists, `generate("tpm")`,
