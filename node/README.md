@@ -9,7 +9,9 @@ Native N-API bindings for [RailID](https://crates.io/crates/railid).
 npm install @neko-makura/railid
 ```
 
-The package includes prebuilt N-API binaries. Node.js 18 or newer is required.
+The npm install pulls in one of the ten optional `@neko-makura/railid-<target>`
+packages, each containing that platform's prebuilt N-API addon. The main
+package itself is JavaScript only. Node.js 18 or newer is required.
 
 ## Platforms
 
@@ -26,8 +28,12 @@ The package includes prebuilt N-API binaries. Node.js 18 or newer is required.
 | macOS | x64 | — | OS-only |
 | macOS | arm64 | — | OS-only |
 
-`index.js` selects the addon from `process.platform`, `process.arch` and, on
-Linux, whether the Node process runs on glibc or musl.
+`index.js` selects the platform package from `process.platform`, `process.arch`
+and, on Linux, whether the Node process runs on glibc or musl. A local `.node`
+file in the checkout takes precedence, so `npm run build` still works. When the
+addon's version differs from the JavaScript package, loading warns (minor)
+or fails (major). The darwin packages may lag a release while a macOS runner
+is unavailable; check `railid.version()` before relying on new APIs.
 
 The riscv64 addon targets the `riscv64gc` glibc ABI used by distribution Node
 builds (for example Ubuntu 24.04). Node.js does not publish official riscv64
@@ -326,8 +332,9 @@ sudo apt install libtss2
 ```
 
 Alpine, arm64, armv7 and riscv64 ship the OS-only backend only. Those
-platforms load `railid.<platform>-<arch>[-<libc>].node` directly, so `generate()`
-throws `TpmUnavailable` and `generateOsOnly()` is the supported profile.
+platforms resolve a per-platform `@neko-makura/railid-<target>` package, so
+`generate()` throws `TpmUnavailable` and `generateOsOnly()` is the supported
+profile.
 
 Windows uses the system TBS service (`Tbs.dll`) and needs no extra DLL. macOS
 ships the OS-only backend.

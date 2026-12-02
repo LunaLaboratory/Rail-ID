@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- release: publish 
+ailid-native 4.4.0 to PyPI (wheel and sdist), and register a GitHub Actions trusted publisher for future releases from python.yml.
+- docs: update the Node and Python READMEs for the per-platform npm packages and the PyPI release.
 - release: npm @neko-makura/railid@4.4.0 is published as a JS-only package with ten optional per-platform addon packages. The Linux and Windows slices ship at 4.4.0. The two darwin slices ship at 4.3.3, taken from the official 4.3.3 npm tarball, until a macOS runner becomes available; a minor-version mismatch produces a load-time warning.
 - feat(node): move the native addons into per-platform npm packages
   (`@neko-makura/railid-<target>`). The main package becomes pure JavaScript and

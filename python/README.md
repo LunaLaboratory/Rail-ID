@@ -33,7 +33,13 @@ need `pkg-config` and `libtss2-dev`; Windows TPM builds use TBS.
 
 ## Installation
 
-From a checkout (no PyPI release is produced):
+From PyPI:
+
+```bash
+python -m pip install railid-native==4.4.0
+```
+
+From a checkout:
 
 ```bash
 python -m pip install ./python
@@ -144,8 +150,8 @@ raised with the paths that were tried.
 
 ## Limitations
 
-- No bundled native binaries and no PyPI publication; build `railid-capi`
-  yourself.
+- No bundled native binaries; build or install `railid-capi` yourself. The
+  PyPI wheel is pure Python.
 - The wrapper targets C ABI 4 and refuses other revisions.
 - No v4 batch generation and no decode/parse functions (not exposed by the C
   ABI).
