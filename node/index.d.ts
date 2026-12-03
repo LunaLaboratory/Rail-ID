@@ -43,6 +43,49 @@ export declare function generateBuffer(): Buffer;
 /** Generate one OS-only RailID as 32 ASCII bytes, without a JS string. */
 export declare function generateOsOnlyBuffer(): Buffer;
 
+
+/** Generate one timestamp-less 192-bit v5 RailID (32 characters) with TPM hybrid. */
+export declare function generateV5192(): string;
+
+/** Generate one timestamp-less 192-bit v5 RailID with the OS-only profile. */
+export declare function generateV5192OsOnly(): string;
+
+/** Generate one timestamp-less 126-bit v5 RailID (21 characters) with TPM hybrid. */
+export declare function generateV5126(): string;
+
+/** Generate one timestamp-less 126-bit v5 RailID with the OS-only profile. */
+export declare function generateV5126OsOnly(): string;
+
+/** Generate one v5-192 value as 32 ASCII bytes with the TPM hybrid profile. */
+export declare function generateV5192Buffer(): Buffer;
+
+/** Generate one v5-192 value as 32 ASCII bytes with the OS-only profile. */
+export declare function generateV5192BufferOsOnly(): Buffer;
+
+/** Generate one v5-126 value as 21 ASCII bytes with the TPM hybrid profile. */
+export declare function generateV5126Buffer(): Buffer;
+
+/** Generate one v5-126 value as 21 ASCII bytes with the OS-only profile. */
+export declare function generateV5126BufferOsOnly(): Buffer;
+
+/** Generate `count` v5-192 IDs as one contiguous `count * 32` Buffer. */
+export declare function generateV5192ManyEncoded(count: number): Buffer;
+
+/** Generate `count` v5-192 IDs with the OS-only profile. */
+export declare function generateV5192ManyEncodedOsOnly(count: number): Buffer;
+
+/** Generate `count` v5-126 IDs as one contiguous `count * 21` Buffer. */
+export declare function generateV5126ManyEncoded(count: number): Buffer;
+
+/** Generate `count` v5-126 IDs with the OS-only profile. */
+export declare function generateV5126ManyEncodedOsOnly(count: number): Buffer;
+
+/** Validate a v5-192 string and return its canonical spelling. */
+export declare function decodeV5192(input: string): string;
+
+/** Validate a v5-126 string and return its canonical spelling. */
+export declare function decodeV5126(input: string): string;
+
 /**
  * Generate one 126-bit v4 RailID as a 21-character string with the TPM hybrid
  * profile. Throws `TpmUnavailable` rather than falling back to OS-only.

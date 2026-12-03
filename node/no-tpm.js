@@ -19,6 +19,13 @@ module.exports = {
   generateV4ManyEncoded: (count) => core.generateV4ManyEncodedOsOnly(count),
   generateV4ManyEncodedAsync: (count) => core.generateV4ManyEncodedOsOnlyAsync(count),
   generateV4ManyEncodedInto: (buffer) => core.generateV4ManyEncodedOsOnlyInto(buffer),
+  // v5 is timestamp-less; these entry points never touch the TPM.
+  generateV5192: () => core.generateV5192OsOnly(),
+  generateV5192Buffer: () => core.generateV5192BufferOsOnly(),
+  generateV5192ManyEncoded: (count) => core.generateV5192ManyEncodedOsOnly(count),
+  generateV5126: () => core.generateV5126OsOnly(),
+  generateV5126Buffer: () => core.generateV5126BufferOsOnly(),
+  generateV5126ManyEncoded: (count) => core.generateV5126ManyEncodedOsOnly(count),
   // The `osOnly` argument is accepted for signature compatibility and always
   // resolves to the OS-only profile.
   generateMany: (count) => core.generateMany(count, true),

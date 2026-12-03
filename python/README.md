@@ -2,7 +2,7 @@
 
 Dependency-free Python bindings for [RailID](https://github.com/LunaLaboratory/Rail-ID),
 implemented with the standard library's `ctypes` module on top of the
-`railid-capi` C ABI (ABI revision 4).
+`railid-capi` C ABI (ABI revision 5).
 
 The distribution is named `railid-native`; the import package is `railid`.
 
@@ -54,6 +54,16 @@ python -m pip install -e ./python
 The wheel contains only this package and `py.typed` (the sdist also carries
 the tests and packaging metadata); it does **not** bundle a native library.
 Install or build the C ABI separately and point `RAILID_LIBRARY` at it.
+
+```python
+import railid
+
+print(railid.generate_v5_192(railid.Profile.OS_ONLY))  # 32 characters
+print(railid.generate_v5_126(railid.Profile.OS_ONLY))  # 21 characters
+```
+
+The v5 formats contain only random bits; they read no clock and provide no
+creation-time ordering. They require C ABI revision 5.
 
 ## Library discovery
 

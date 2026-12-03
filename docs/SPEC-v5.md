@@ -1,7 +1,8 @@
 # RailID v5 specification (draft)
 
-**Status:** draft format. Phase 1 (Rust core, conformance tests, CLI) is
-implemented; C ABI and bindings are not. See [PLAN-v5.md](PLAN-v5.md) §8.
+**Status:** draft format. Rust core, CLI, batches, C ABI revision 5, Node,
+Python, Go, and fuzz targets are implemented. Release 5.0.0 is pending.
+See [PLAN-v5.md](PLAN-v5.md) §8.
 **Target release:** 5.0.0 (major), with all bindings in the same release.
 
 ## 1. Scope
@@ -20,8 +21,8 @@ identical to those v2 values. v5 gives them first-class types (`v5::Id192`,
 `v5::Id126`) and a fast path, so callers do not need v2's format objects or
 warnings to use a plain random identifier.
 
-v5 does **not** change v1, v2, v4, or the C ABI revision 4 contract. The new
-formats are additive.
+v5 does **not** change v1, v2, or v4. The C ABI gains additive revision 5
+symbols; revision 4 symbols remain unchanged. The new formats are additive.
 
 ## 2. Layout
 
@@ -103,7 +104,7 @@ modes are introduced beyond format selection.
 
 - CLI: `railid generate --v5-192` / `--v5-126`, `decode --v5-* <id>`,
   `inspect --v5-* <id>`.
-- C ABI: additive revision 5, e.g. `railid_v5_192_generate_encoded`,
+- C ABI: additive revision 5 (implemented), `railid_v5_192_generate_encoded`,
   `railid_v5_126_generate_encoded`, matching `*_os_only_*` entry points, and
   explicit decode functions. Revision 4 symbols remain unchanged.
 - Node: `generateV5_192()`, `generateV5_126()`, buffer and batch variants,

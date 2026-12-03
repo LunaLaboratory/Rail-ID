@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- feat(v5): bump the C ABI to revision 5 and add `railid_v5_192_*` / `railid_v5_126_*` generation entry points, plus matching Node, Python and Go bindings and v5 decode fuzz targets. Binding tests updated for the new ABI (Phase 4).
 - feat(v5): add batch APIs (generate_many_192_*, generate_many_126_*, or_each_many_*) with contiguous encoded buffers and the shared affinity/cgroup/RAILID_MAX_WORKERS cap. TPM batches stay serialized and fail-closed (Phase 3).
 - perf(codec): replace the v1/v2/v4/v5 Base64URL implementations with one shared src/base64url.rs using a decode lookup table, word-oriented encoding, and no re-encode String allocation in decode. The old codecs remain as test-only differential oracles; randomized byte comparisons and all conformance vectors pass.
 - bench: add v5-192/v5-126 encode and decode rows to enches/native.rs and record a quick post-change run in enches/results/20261204-v5-codec-quick.md.

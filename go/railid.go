@@ -32,6 +32,10 @@ const (
 	EncodedLen = 32
 	// V4EncodedLen is the number of ASCII bytes in one v4 RailID.
 	V4EncodedLen = 21
+	// V5_192EncodedLen and V5_126EncodedLen are the encoded widths of the
+	// timestamp-less v5 formats.
+	V5_192EncodedLen = 32
+	V5_126EncodedLen = 21
 )
 
 // Profile selects the randomness backend.
@@ -127,6 +131,40 @@ func GenerateV4(profile Profile) (string, error) {
 		return "", err
 	}
 	if err := validate(buf, V4EncodedLen); err != nil {
+		return "", err
+	}
+	return string(buf), nil
+}
+
+// GenerateV5_192 returns one timestamp-less 192-bit RailID (32 characters).
+func GenerateV5_192(profile Profile) (string, error) {
+	return generateV5(profile, V5_192EncodedLen,
+		C.railid_v5_192_generate_encoded, C.railid_v5_192_generate_os_only_encoded)
+}
+
+// GenerateV5_126 returns one timestamp-less 126-bit RailID (21 characters).
+func GenerateV5_126(profile Profile) (string, error) {
+	return generateV5(profile, V5_126EncodedLen,
+		C.railid_v5_126_generate_encoded, C.railid_v5_126_generate_os_only_encoded)
+}
+
+type v5Generator func(*C.uint8_t, C.size_t) C.int32_t
+
+func generateV5(profile Profile, length int, hybrid, osOnly v5Generator) (string, error) {
+	buf := make([]byte, length)
+	var code C.int32_t
+	switch profile {
+	case TPM:
+		code = hybrid(bytePtr(buf), C.size_t(len(buf)))
+	case OSOnly:
+		code = osOnly(bytePtr(buf), C.size_t(len(buf)))
+	default:
+		return "", statusError(C.RAILID_ERROR_INVALID_PROFILE)
+	}
+	if err := statusError(code); err != nil {
+		return "", err
+	}
+	if err := validate(buf, length); err != nil {
 		return "", err
 	}
 	return string(buf), nil

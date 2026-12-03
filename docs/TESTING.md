@@ -7,7 +7,7 @@
 | Unit tests | `src/rand.rs`, `src/os_random.rs`, `src/clock.rs`, `src/fork.rs`, `src/tpm.rs` (Windows TBS only), `src/lib.rs`, `src/v2/` | bit reduction, buffer refills, fork invalidation, partial/empty responses, TBS wire format, time conversion, v2 formats and warnings |
 | Integration tests | `tests/conformance.rs`, `tests/v2.rs`, `tests/v4.rs`, `tests/v5.rs`, `tests/cli.rs`, `tests/serde.rs` | v1/v2/v4/v5 vectors, encode/decode, length/alphabet/padding, timestamp range, ordering, bulk, streaming, batch, warnings, CLI subcommands, serde round-trip |
 | Property tests | `tests/proptest.rs` | v1 byte/parts round-trip, malformed decode does not panic, v2 preset round-trip |
-| Fuzz smoke | `fuzz/` | `cargo-fuzz` targets for v1 and v2 decoders; seeds in `fuzz/seeds/` |
+| Fuzz smoke | `fuzz/` | `cargo-fuzz` targets for v1, v2, v4 and v5-192/v5-126 decoders; seeds in `fuzz/seeds/` |
 | C ABI | `railid-capi/src/lib.rs` | buffer validation, status codes, batch layout, static metadata |
 | Doc tests | `src/lib.rs`, `src/v2/mod.rs` | public examples compile/run |
 | Node addon | `node/test.js` | v1/v2 generation, no-tpm entry, format warnings, limits |
@@ -137,5 +137,5 @@ the target hardware.
 - 32-bit targets are `cargo check` only; CI has no 32-bit runtime job.
 - macOS core/C ABI tests run in CI, but real macOS TPM hardware is not exercised.
 - Fuzz smoke runs for 20 seconds per target in CI; long-running fuzzing is
-  manual. The targets cover the v1 and v2 string decoders.
+  manual. The targets cover the v1, v2, v4 and both v5 string decoders.
 - Benchmark numbers are machine-, power-plan-, and firmware-dependent.

@@ -76,7 +76,7 @@ differential oracle until all vectors and randomized byte comparisons pass.
 Exit: all existing conformance vectors unchanged plus v5 vectors; benchmark
 results committed under `benches/results/`; no measured regression for v1/v4.
 
-### Phase 3 — Batch APIs
+### Phase 3 — Batch APIs (implemented)
 
 - `generate_many`, `generate_many_strings`, `generate_many_encoded`,
   `generate_many_encoded_into`, `for_each_many_*` for both widths.
@@ -89,7 +89,7 @@ results committed under `benches/results/`; no measured regression for v1/v4.
 Exit: uniqueness, chunking, partial-write semantics, and error propagation
 tests pass; throughput results recorded.
 
-### Phase 4 — C ABI and language bindings
+### Phase 4 — C ABI and language bindings (implemented)
 
 - `railid-capi`: revision 5 enum/version, new functions, buffer-size/status
   validation, tests, `railid.h` update.
@@ -105,7 +105,7 @@ tests pass; throughput results recorded.
 
 Exit: all binding tests pass; version check script passes; docs updated.
 
-### Phase 5 — Release
+### Phase 5 — Release (pending)
 
 - Bump all manifests/locks to 5.0.0; update CHANGELOG.
 - Publish crates.io (`railid-tpm` first), npm main + platform packages, PyPI,

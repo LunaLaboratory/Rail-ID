@@ -15,6 +15,24 @@ export declare function generateBuffer(): Buffer;
 /** Same as `generateBuffer()`; kept for symmetry. */
 export declare function generateOsOnlyBuffer(): Buffer;
 
+
+/** Generate one timestamp-less 192-bit v5 value (32 characters). */
+export declare function generateV5192(): string;
+/** Generate one timestamp-less 192-bit v5 value as 32 ASCII bytes. */
+export declare function generateV5192Buffer(): Buffer;
+/** Generate `count` v5-192 IDs as one contiguous `count * 32` Buffer. */
+export declare function generateV5192ManyEncoded(count: number): Buffer;
+/** Generate one timestamp-less 126-bit v5 value (21 characters). */
+export declare function generateV5126(): string;
+/** Generate one timestamp-less 126-bit v5 value as 21 ASCII bytes. */
+export declare function generateV5126Buffer(): Buffer;
+/** Generate `count` v5-126 IDs as one contiguous `count * 21` Buffer. */
+export declare function generateV5126ManyEncoded(count: number): Buffer;
+/** Validate a v5-192 string and return its canonical spelling. */
+export declare function decodeV5192(input: string): string;
+/** Validate a v5-126 string and return its canonical spelling. */
+export declare function decodeV5126(input: string): string;
+
 /** Generate one 126-bit v4 RailID as a 21-character string with the OS-only profile. */
 export declare function generateV4(): string;
 

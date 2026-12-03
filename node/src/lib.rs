@@ -223,6 +223,117 @@ pub fn generate_v4_buffer_os_only(env: Env) -> Result<Buffer> {
     BufferSlice::copy_from(&env, id.encode_array().as_bytes())?.into_buffer(&env)
 }
 
+
+fn v5_error(error: railid::v5::Error) -> napi::Error {
+    napi::Error::from_reason(error.to_string())
+}
+
+/// Generate one timestamp-less 192-bit v5 RailID (32 characters) with TPM hybrid.
+#[napi(js_name = "generateV5192")]
+pub fn generate_v5_192() -> Result<Latin1Fixed<32>> {
+    let id = railid::v5::Id192::generate(Profile::TpmHybrid).map_err(v5_error)?;
+    Ok(Latin1Fixed(*id.encode_array().as_bytes()))
+}
+
+/// Generate one timestamp-less 192-bit v5 RailID with the OS-only profile.
+#[napi(js_name = "generateV5192OsOnly")]
+pub fn generate_v5_192_os_only() -> Result<Latin1Fixed<32>> {
+    let id = railid::v5::Id192::generate_os_only().map_err(v5_error)?;
+    Ok(Latin1Fixed(*id.encode_array().as_bytes()))
+}
+
+/// Generate one timestamp-less 126-bit v5 RailID (21 characters) with TPM hybrid.
+#[napi(js_name = "generateV5126")]
+pub fn generate_v5_126() -> Result<Latin1Fixed<21>> {
+    let id = railid::v5::Id126::generate(Profile::TpmHybrid).map_err(v5_error)?;
+    Ok(Latin1Fixed(*id.encode_array().as_bytes()))
+}
+
+/// Generate one timestamp-less 126-bit v5 RailID with the OS-only profile.
+#[napi(js_name = "generateV5126OsOnly")]
+pub fn generate_v5_126_os_only() -> Result<Latin1Fixed<21>> {
+    let id = railid::v5::Id126::generate_os_only().map_err(v5_error)?;
+    Ok(Latin1Fixed(*id.encode_array().as_bytes()))
+}
+
+/// Generate one v5-192 value as 32 ASCII bytes with the TPM hybrid profile.
+#[napi(js_name = "generateV5192Buffer")]
+pub fn generate_v5_192_buffer(env: Env) -> Result<Buffer> {
+    let id = railid::v5::Id192::generate(Profile::TpmHybrid).map_err(v5_error)?;
+    BufferSlice::copy_from(&env, id.encode_array().as_bytes())?.into_buffer(&env)
+}
+
+/// Generate one v5-192 value as 32 ASCII bytes with the OS-only profile.
+#[napi(js_name = "generateV5192BufferOsOnly")]
+pub fn generate_v5_192_buffer_os_only(env: Env) -> Result<Buffer> {
+    let id = railid::v5::Id192::generate_os_only().map_err(v5_error)?;
+    BufferSlice::copy_from(&env, id.encode_array().as_bytes())?.into_buffer(&env)
+}
+
+/// Generate one v5-126 value as 21 ASCII bytes with the TPM hybrid profile.
+#[napi(js_name = "generateV5126Buffer")]
+pub fn generate_v5_126_buffer(env: Env) -> Result<Buffer> {
+    let id = railid::v5::Id126::generate(Profile::TpmHybrid).map_err(v5_error)?;
+    BufferSlice::copy_from(&env, id.encode_array().as_bytes())?.into_buffer(&env)
+}
+
+/// Generate one v5-126 value as 21 ASCII bytes with the OS-only profile.
+#[napi(js_name = "generateV5126BufferOsOnly")]
+pub fn generate_v5_126_buffer_os_only(env: Env) -> Result<Buffer> {
+    let id = railid::v5::Id126::generate_os_only().map_err(v5_error)?;
+    BufferSlice::copy_from(&env, id.encode_array().as_bytes())?.into_buffer(&env)
+}
+
+/// Generate `count` v5-192 IDs as one contiguous `count * 32` Buffer.
+#[napi(js_name = "generateV5192ManyEncoded", catch_unwind)]
+pub fn generate_v5_192_many_encoded(count: u32) -> Result<AccountedBuffer> {
+    let count = check_count(count, MAX_ENCODED_BATCH_IDS.min(MAX_TPM_BATCH_IDS))?;
+    railid::v5::generate_many_192_encoded(count, Profile::TpmHybrid)
+        .map(|bytes| AccountedBuffer(Buffer::from(bytes)))
+        .map_err(v5_error)
+}
+
+/// Generate `count` v5-192 IDs with the OS-only profile.
+#[napi(js_name = "generateV5192ManyEncodedOsOnly", catch_unwind)]
+pub fn generate_v5_192_many_encoded_os_only(count: u32) -> Result<AccountedBuffer> {
+    let count = check_count(count, MAX_ENCODED_BATCH_IDS)?;
+    railid::v5::generate_many_192_encoded(count, Profile::OsOnlyDegraded)
+        .map(|bytes| AccountedBuffer(Buffer::from(bytes)))
+        .map_err(v5_error)
+}
+
+/// Generate `count` v5-126 IDs as one contiguous `count * 21` Buffer.
+#[napi(js_name = "generateV5126ManyEncoded", catch_unwind)]
+pub fn generate_v5_126_many_encoded(count: u32) -> Result<AccountedBuffer> {
+    let count = check_count(count, MAX_ENCODED_BATCH_IDS.min(MAX_TPM_BATCH_IDS))?;
+    railid::v5::generate_many_126_encoded(count, Profile::TpmHybrid)
+        .map(|bytes| AccountedBuffer(Buffer::from(bytes)))
+        .map_err(v5_error)
+}
+
+/// Generate `count` v5-126 IDs with the OS-only profile.
+#[napi(js_name = "generateV5126ManyEncodedOsOnly", catch_unwind)]
+pub fn generate_v5_126_many_encoded_os_only(count: u32) -> Result<AccountedBuffer> {
+    let count = check_count(count, MAX_ENCODED_BATCH_IDS)?;
+    railid::v5::generate_many_126_encoded(count, Profile::OsOnlyDegraded)
+        .map(|bytes| AccountedBuffer(Buffer::from(bytes)))
+        .map_err(v5_error)
+}
+
+/// Validate a v5-192 string and return its canonical spelling.
+#[napi(js_name = "decodeV5192")]
+pub fn decode_v5_192(input: String) -> Result<Latin1Fixed<32>> {
+    let id = railid::v5::Id192::decode(&input).map_err(v5_error)?;
+    Ok(Latin1Fixed(*id.encode_array().as_bytes()))
+}
+
+/// Validate a v5-126 string and return its canonical spelling.
+#[napi(js_name = "decodeV5126")]
+pub fn decode_v5_126(input: String) -> Result<Latin1Fixed<21>> {
+    let id = railid::v5::Id126::decode(&input).map_err(v5_error)?;
+    Ok(Latin1Fixed(*id.encode_array().as_bytes()))
+}
+
 /// Generate `count` v4 IDs as one contiguous Base64URL Buffer (`count * 21`).
 ///
 /// The TPM hybrid profile is fail-closed, and the batch is capped at 1,024 IDs

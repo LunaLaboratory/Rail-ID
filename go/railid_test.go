@@ -42,8 +42,8 @@ func asRailIDError(t *testing.T, err error) *railid.Error {
 }
 
 func TestABIVersionAndVersion(t *testing.T) {
-	if got := railid.ABIVersion(); got != 4 {
-		t.Fatalf("ABIVersion() = %d, want 4", got)
+	if got := railid.ABIVersion(); got != 5 {
+		t.Fatalf("ABIVersion() = %d, want 5", got)
 	}
 	version := railid.Version()
 	if !regexp.MustCompile(`^\d+\.\d+\.\d+$`).MatchString(version) {
@@ -185,5 +185,24 @@ func TestErrorString(t *testing.T) {
 	plain := (&railid.Error{Code: -123})
 	if got, want := plain.Error(), "railid: error code -123"; got != want {
 		t.Fatalf("Error() without message = %q, want %q", got, want)
+	}
+}
+
+func TestGenerateV5Widths(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		fn     func(railid.Profile) (string, error)
+		length int
+	}{
+		{"v5-192", railid.GenerateV5_192, railid.V5_192EncodedLen},
+		{"v5-126", railid.GenerateV5_126, railid.V5_126EncodedLen},
+	} {
+		value, err := tc.fn(railid.OSOnly)
+		if err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		if len(value) != tc.length {
+			t.Fatalf("%s length = %d, want %d", tc.name, len(value), tc.length)
+		}
 	}
 }

@@ -47,8 +47,8 @@ def _crate_version():
 
 
 def test_abi_version():
-    assert railid.abi_version() == 4
-    assert railid.ABI_VERSION == 4
+    assert railid.abi_version() == 5
+    assert railid.ABI_VERSION == 5
 
 
 def test_version_matches_repository():
@@ -234,7 +234,7 @@ def test_explicit_railid_library_discovery():
     )
     assert completed.returncode == 0, completed.stderr
     lines = completed.stdout.splitlines()
-    assert lines[0] == "4"
+    assert lines[0] == "5"
 
     expected = Path(configured)
     if expected.is_dir():
@@ -251,3 +251,13 @@ def test_explicit_railid_library_discovery():
 def test_package_has_no_runtime_dependencies():
     manifest = (_PYTHON_ROOT / "pyproject.toml").read_text(encoding="utf-8")
     assert re.search(r"(?ms)^\[project\].*?^dependencies\s*=\s*\[\s*\]", manifest)
+
+
+def test_generate_v5_widths():
+    for function, length in (
+        (railid.generate_v5_192, railid.V5_192_ENCODED_LEN),
+        (railid.generate_v5_126, railid.V5_126_ENCODED_LEN),
+    ):
+        value = function(railid.Profile.OS_ONLY)
+        assert len(value) == length
+        value.encode("ascii")

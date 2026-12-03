@@ -40,6 +40,19 @@ builds (for example Ubuntu 24.04). Node.js does not publish official riscv64
 binaries; use a distribution package.
 
 
+
+## v5 timestamp-less formats
+
+`generateV5192()` / `generateV5126()` produce 32- / 21-character identifiers
+with no timestamp and no time ordering. Their values are identical to the
+equivalent v2 formats (custom 192-bit without a timestamp and the `B126`
+preset). Buffer variants (`generateV5192Buffer`, `generateV5126Buffer`) and
+contiguous batch variants (`generateV5192ManyEncoded`, `generateV5126ManyEncoded`)
+avoid JavaScript string allocations. `decodeV5192()` / `decodeV5126()` validate
+and return the canonical spelling. The strings are not self-describing: decode
+with the intended function and store an external format tag when formats are
+mixed. The `no-tpm` entry point maps each v5 generator to its OS-only variant.
+
 ## Usage
 
 ```js

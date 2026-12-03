@@ -14,6 +14,10 @@ extern "C" {
 /* One RailID v4 value: 21 unpadded Base64URL bytes, no terminator. */
 #define RAILID_V4_ENCODED_LEN 21u
 
+/* Timestamp-less v5 values: 32 (v5-192) and 21 (v5-126) bytes. */
+#define RAILID_V5_192_ENCODED_LEN 32u
+#define RAILID_V5_126_ENCODED_LEN 21u
+
 #define RAILID_PROFILE_TPM_HYBRID 0u
 #define RAILID_PROFILE_OS_ONLY 1u
 
@@ -22,7 +26,7 @@ extern "C" {
 #define RAILID_MAX_OS_ONLY_BATCH_IDS 1000000u
 
 /* C ABI revision, independent of the crate version. */
-#define RAILID_ABI_VERSION 4u
+#define RAILID_ABI_VERSION 5u
 
 #define RAILID_OK 0
 #define RAILID_ERROR_NULL_POINTER (-1)
@@ -58,6 +62,16 @@ int32_t railid_v4_generate_encoded(uint8_t *out, size_t len);
  * degraded OS-only profile. `len` must be at least RAILID_V4_ENCODED_LEN (21).
  */
 int32_t railid_v4_generate_os_only_encoded(uint8_t *out, size_t len);
+
+/*
+ * Generate one timestamp-less v5-192 (192 random bits, 32 characters) or
+ * v5-126 (126 random bits, 21 characters) value. Fail-closed: the TPM
+ * profile never falls back to OS-only randomness.
+ */
+int32_t railid_v5_192_generate_encoded(uint8_t *out, size_t len);
+int32_t railid_v5_192_generate_os_only_encoded(uint8_t *out, size_t len);
+int32_t railid_v5_126_generate_encoded(uint8_t *out, size_t len);
+int32_t railid_v5_126_generate_os_only_encoded(uint8_t *out, size_t len);
 
 /*
  * Generate `count` IDs into one contiguous block (`count * 32` bytes, no

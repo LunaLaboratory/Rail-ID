@@ -69,6 +69,9 @@ func main() {
 
 ## API
 
+- `GenerateV5_192(profile)` / `GenerateV5_126(profile)` return
+  timestamp-less 32- / 21-character identifiers (C ABI revision 5).
+
 | Function | Result |
 | --- | --- |
 | `ABIVersion() uint32` | C ABI revision (currently 4) |

@@ -52,9 +52,13 @@ pub const RAILID_PROFILE_OS_ONLY: u32 = 1;
 /// Number of ASCII bytes in an encoded RailID v4 value (126 bits).
 pub const RAILID_V4_ENCODED_LEN: usize = 21;
 
+/// Number of ASCII bytes in an encoded v5-192 / v5-126 value.
+pub const RAILID_V5_192_ENCODED_LEN: usize = 32;
+pub const RAILID_V5_126_ENCODED_LEN: usize = 21;
+
 /// C ABI revision. This is independent of the crate version and only changes
 /// when an exported signature or the status-code contract changes.
-pub const RAILID_ABI_VERSION: u32 = 4;
+pub const RAILID_ABI_VERSION: u32 = 5;
 
 /// Largest TPM-hybrid batch accepted by [`railid_generate_many_encoded`].
 pub const RAILID_MAX_TPM_BATCH_IDS: usize = 1_024;
@@ -195,6 +199,116 @@ unsafe fn v4_generate_encoded(profile: Profile, out: *mut u8, len: usize) -> i32
     }
 }
 
+
+fn v5_error_code(error: railid::v5::Error) -> i32 {
+    use railid::v5::Error;
+    match error {
+        Error::InvalidLength | Error::InvalidEncoding => RAILID_ERROR_INVALID_INPUT,
+        Error::CapacityOverflow => RAILID_ERROR_CAPACITY_OVERFLOW,
+        Error::OsRandomFailure => RAILID_ERROR_OS_RANDOM_FAILURE,
+        Error::TpmUnavailable => RAILID_ERROR_TPM_UNAVAILABLE,
+        Error::TpmRandomFailure => RAILID_ERROR_TPM_RANDOM_FAILURE,
+        Error::WorkerFailure => RAILID_ERROR_PANIC,
+    }
+}
+
+macro_rules! v5_generate {
+    ($name:ident, $os_only:ident, $id:ty, $encoded_len:expr) => {
+        #[doc = concat!("Generate one timestamp-less v5 value (", stringify!($encoded_len), " bytes) with TPM hybrid.")]
+        ///
+        /// # Safety
+        ///
+        /// `out` must point to at least `len` writable bytes.
+        #[no_mangle]
+        pub unsafe extern "C" fn $name(out: *mut u8, len: usize) -> i32 {
+            v5_generate_encoded::<$id>(Profile::TpmHybrid, out, len, $encoded_len)
+        }
+
+        #[doc = concat!("Generate one timestamp-less v5 value (", stringify!($encoded_len), " bytes) with OS-only randomness.")]
+        ///
+        /// # Safety
+        ///
+        /// `out` must point to at least `len` writable bytes.
+        #[no_mangle]
+        pub unsafe extern "C" fn $os_only(out: *mut u8, len: usize) -> i32 {
+            v5_generate_encoded::<$id>(Profile::OsOnlyDegraded, out, len, $encoded_len)
+        }
+    };
+}
+
+v5_generate!(
+    railid_v5_192_generate_encoded,
+    railid_v5_192_generate_os_only_encoded,
+    railid::v5::Id192,
+    RAILID_V5_192_ENCODED_LEN
+);
+v5_generate!(
+    railid_v5_126_generate_encoded,
+    railid_v5_126_generate_os_only_encoded,
+    railid::v5::Id126,
+    RAILID_V5_126_ENCODED_LEN
+);
+
+unsafe fn v5_generate_encoded<Id>(
+    profile: Profile,
+    out: *mut u8,
+    len: usize,
+    encoded_len: usize,
+) -> i32
+where
+    Id: V5Generate,
+{
+    if out.is_null() {
+        return RAILID_ERROR_NULL_POINTER;
+    }
+    if len < encoded_len {
+        return RAILID_ERROR_BUFFER_TOO_SMALL;
+    }
+
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        let text = match profile {
+            Profile::TpmHybrid => Id::hybrid()?,
+            Profile::OsOnlyDegraded => Id::os_only()?,
+        };
+        let output = slice::from_raw_parts_mut(out, encoded_len);
+        output.copy_from_slice(text.as_bytes());
+        Ok(())
+    }));
+
+    match result {
+        Ok(Ok(())) => RAILID_OK,
+        Ok(Err(error)) => v5_error_code(error),
+        Err(_) => RAILID_ERROR_PANIC,
+    }
+}
+
+trait V5Generate {
+    fn hybrid() -> Result<String, railid::v5::Error>;
+    fn os_only() -> Result<String, railid::v5::Error>;
+}
+
+impl V5Generate for railid::v5::Id192 {
+    fn hybrid() -> Result<String, railid::v5::Error> {
+        use railid::Profile;
+        Self::generate(Profile::TpmHybrid).map(|id| id.encode())
+    }
+
+    fn os_only() -> Result<String, railid::v5::Error> {
+        Self::generate_os_only().map(|id| id.encode())
+    }
+}
+
+impl V5Generate for railid::v5::Id126 {
+    fn hybrid() -> Result<String, railid::v5::Error> {
+        use railid::Profile;
+        Self::generate(Profile::TpmHybrid).map(|id| id.encode())
+    }
+
+    fn os_only() -> Result<String, railid::v5::Error> {
+        Self::generate_os_only().map(|id| id.encode())
+    }
+}
+
 /// Generate `count` IDs and write `count * 32` unpadded Base64URL bytes to
 /// `out`.
 ///
@@ -314,7 +428,7 @@ mod tests {
     use super::*;
     use std::ffi::CStr;
 
-    const ABI_VERSION: u32 = 4;
+    const ABI_VERSION: u32 = 5;
 
     fn decode_one(bytes: &[u8]) -> String {
         let text = std::str::from_utf8(bytes).expect("ASCII");
@@ -326,6 +440,61 @@ mod tests {
         let text = std::str::from_utf8(bytes).expect("ASCII");
         railid::v4::Id126::decode(text).expect("valid RailID v4");
         text.to_owned()
+    }
+
+
+    fn decode_v5_192(bytes: &[u8]) -> String {
+        let text = std::str::from_utf8(bytes).expect("ASCII");
+        railid::v5::Id192::decode(text).expect("valid RailID v5-192");
+        text.to_owned()
+    }
+
+    fn decode_v5_126(bytes: &[u8]) -> String {
+        let text = std::str::from_utf8(bytes).expect("ASCII");
+        railid::v5::Id126::decode(text).expect("valid RailID v5-126");
+        text.to_owned()
+    }
+
+    #[test]
+    fn v5_os_only_encoded_round_trips() {
+        let mut out192 = [0u8; RAILID_V5_192_ENCODED_LEN];
+        assert_eq!(
+            unsafe { railid_v5_192_generate_os_only_encoded(out192.as_mut_ptr(), out192.len()) },
+            RAILID_OK
+        );
+        assert_eq!(decode_v5_192(&out192).len(), 32);
+
+        let mut out126 = [0u8; RAILID_V5_126_ENCODED_LEN];
+        assert_eq!(
+            unsafe { railid_v5_126_generate_os_only_encoded(out126.as_mut_ptr(), out126.len()) },
+            RAILID_OK
+        );
+        assert_eq!(decode_v5_126(&out126).len(), 21);
+    }
+
+    #[test]
+    fn v5_short_and_null_buffers_are_rejected() {
+        assert_eq!(
+            unsafe { railid_v5_192_generate_os_only_encoded(std::ptr::null_mut(), 32) },
+            RAILID_ERROR_NULL_POINTER
+        );
+        let mut short = [0u8; 20];
+        assert_eq!(
+            unsafe { railid_v5_126_generate_os_only_encoded(short.as_mut_ptr(), short.len()) },
+            RAILID_ERROR_BUFFER_TOO_SMALL
+        );
+    }
+
+    #[test]
+    fn v5_tpm_profile_fails_closed_without_tpm() {
+        let mut output = [0u8; RAILID_V5_192_ENCODED_LEN];
+        let code = unsafe { railid_v5_192_generate_encoded(output.as_mut_ptr(), output.len()) };
+        // The stub backend reports unavailability; with real TPM hardware a
+        // well-formed ID is produced instead.
+        assert!(matches!(
+            code,
+            RAILID_OK | RAILID_ERROR_TPM_UNAVAILABLE | RAILID_ERROR_TPM_RANDOM_FAILURE
+        ));
     }
 
     #[test]
@@ -529,7 +698,7 @@ mod tests {
     }
 
     #[test]
-    fn abi_version_is_four() {
+    fn abi_version_is_five() {
         assert_eq!(railid_abi_version(), ABI_VERSION);
         assert_eq!(RAILID_ABI_VERSION, ABI_VERSION);
     }
@@ -585,6 +754,10 @@ mod tests {
             "railid_generate_os_only_encoded",
             "railid_v4_generate_encoded",
             "railid_v4_generate_os_only_encoded",
+            "railid_v5_192_generate_encoded",
+            "railid_v5_192_generate_os_only_encoded",
+            "railid_v5_126_generate_encoded",
+            "railid_v5_126_generate_os_only_encoded",
             "railid_generate_many_encoded",
             "railid_reset_after_fork",
             "railid_version",

@@ -71,17 +71,22 @@ __all__ = [
     "error_message",
     "generate",
     "generate_v4",
+    "generate_v5_192",
+    "generate_v5_126",
     "generate_many_encoded",
     "reset_after_fork",
     "library_path",
 ]
 
 #: C ABI revision this wrapper expects (``RAILID_ABI_VERSION``).
-ABI_VERSION = 4
+ABI_VERSION = 5
 #: Bytes in one v1 RailID (192 bits, unpadded Base64URL).
 ENCODED_LEN = 32
 #: Bytes in one v4 RailID (126 bits, unpadded Base64URL).
 V4_ENCODED_LEN = 21
+#: Bytes in one timestamp-less v5 RailID (192 / 126 random bits).
+V5_192_ENCODED_LEN = 32
+V5_126_ENCODED_LEN = 21
 #: Largest TPM batch accepted by the C ABI.
 MAX_TPM_BATCH_IDS = 1_024
 #: Largest OS-only batch accepted by the C ABI.
@@ -315,6 +320,10 @@ def _configure(library: ctypes.CDLL) -> None:
             "railid_generate_os_only_encoded",
             "railid_v4_generate_encoded",
             "railid_v4_generate_os_only_encoded",
+            "railid_v5_192_generate_encoded",
+            "railid_v5_192_generate_os_only_encoded",
+            "railid_v5_126_generate_encoded",
+            "railid_v5_126_generate_os_only_encoded",
         ):
             function = getattr(library, function_name)
             function.argtypes = [ctypes.POINTER(ctypes.c_ubyte), ctypes.c_size_t]
@@ -533,6 +542,36 @@ def generate_v4(profile: Union[Profile, str] = Profile.TPM) -> str:
         )
     _check(status)
     return _decode_output(bytes(buffer), V4_ENCODED_LEN, "v4 ID")
+
+
+def generate_v5_192(profile: Union[Profile, str] = Profile.TPM) -> str:
+    """Generate one timestamp-less 32-character v5-192 value."""
+    library = _library()
+    selected = _coerce_profile(profile)
+    buffer = (ctypes.c_ubyte * V5_192_ENCODED_LEN)()
+    if selected.code == 0:
+        status = library.railid_v5_192_generate_encoded(buffer, V5_192_ENCODED_LEN)
+    else:
+        status = library.railid_v5_192_generate_os_only_encoded(
+            buffer, V5_192_ENCODED_LEN
+        )
+    _check(status)
+    return _decode_output(bytes(buffer), V5_192_ENCODED_LEN, "v5-192 ID")
+
+
+def generate_v5_126(profile: Union[Profile, str] = Profile.TPM) -> str:
+    """Generate one timestamp-less 21-character v5-126 value."""
+    library = _library()
+    selected = _coerce_profile(profile)
+    buffer = (ctypes.c_ubyte * V5_126_ENCODED_LEN)()
+    if selected.code == 0:
+        status = library.railid_v5_126_generate_encoded(buffer, V5_126_ENCODED_LEN)
+    else:
+        status = library.railid_v5_126_generate_os_only_encoded(
+            buffer, V5_126_ENCODED_LEN
+        )
+    _check(status)
+    return _decode_output(bytes(buffer), V5_126_ENCODED_LEN, "v5-126 ID")
 
 
 def generate_many_encoded(

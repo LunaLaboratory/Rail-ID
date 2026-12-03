@@ -310,7 +310,8 @@ so a 1,024-ID batch issues 256 TPM commands instead of one per ID.
 A worker panic is returned as `WorkerFailure` instead of unwinding into the
 host. The `no-tpm` entry maps those names to the OS-only
 variants. C ABI revision 4 exposes `railid_v4_generate_encoded` and
-`railid_v4_generate_os_only_encoded`; the CLI uses `--v4`. See
+`railid_v4_generate_os_only_encoded`; the CLI uses `--v4`. Revision 5 adds
+the v5 entry points below. See
 [`docs/SPEC-v4.md`](docs/SPEC-v4.md). v4-126 is not v2 `B126` (v2 B126 has no
 timestamp).
 
@@ -346,7 +347,11 @@ CLI: `railid generate --v5-192 [--degraded]`, `--v5-126`, and
 cap, while TPM batches stay serialized. Encoded strings are **not**
 self-describing: a 32-character v5 value looks like v1, and a 21-character v5
 value looks like v4/B126. Always decode with the intended type and store an
-external format tag when values are mixed. See
+external format tag when values are mixed. C ABI revision 5 adds `railid_v5_192_generate_encoded`,
+`railid_v5_126_generate_encoded`, and their `*_os_only_encoded` variants;
+Node exposes `generateV5192` / `generateV5126` (plus Buffer, batch and
+decode forms), Python `generate_v5_192` / `generate_v5_126`, and Go
+`GenerateV5_192` / `GenerateV5_126`. See
 [`docs/SPEC-v5.md`](docs/SPEC-v5.md).
 
 ## Bulk generation

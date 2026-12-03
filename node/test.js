@@ -14,6 +14,24 @@ function assertCode(fn, code, label) {
   );
 }
 
+
+function testV5() {
+  assert.equal(railid.generateV5192OsOnly().length, 32);
+  assert.equal(railid.generateV5126OsOnly().length, 21);
+  assert.equal(railid.generateV5192BufferOsOnly().length, 32);
+  assert.equal(railid.generateV5126BufferOsOnly().length, 21);
+  const batch192 = railid.generateV5192ManyEncodedOsOnly(4);
+  assert.equal(batch192.length, 4 * 32);
+  const batch126 = railid.generateV5126ManyEncodedOsOnly(4);
+  assert.equal(batch126.length, 4 * 21);
+  const id = railid.generateV5192OsOnly();
+  assert.equal(railid.decodeV5192(id), id);
+  const id126 = railid.generateV5126OsOnly();
+  assert.equal(railid.decodeV5126(id126), id126);
+  assert.throws(() => railid.decodeV5192('bad'), (error) => error.code === 'InvalidInput');
+  console.log('v5: 32/21 characters, buffers, batches, decode OK');
+}
+
 async function main() {
   assert.match(railid.version(), /^\d+\.\d+\.\d+/);
   assert.ok(['tpm', 'os-only'].includes(railid.backend()));
@@ -591,3 +609,5 @@ main().catch((error) => {
   console.error(error);
   process.exitCode = 1;
 });
+
+testV5();
