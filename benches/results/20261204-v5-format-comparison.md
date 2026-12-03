@@ -21,6 +21,31 @@
 | v5-192 batch into vs generate_many_encoded_into | 31.1 | 32.6 | 1.05x – 1.05x |
 | v5-126 batch into vs generate_many_encoded_into | 29.6 | 32.6 | 1.10x – 1.10x |
 
+## Numbers (ns/ID; three full runs)
+
+| Workload | run2 | run3 | run4 | median ns/ID | run4 Mops/s |
+|---|---:|---:|---:|---:|---:|
+| generate_os_only | 12.81 | 13.07 | 11.97 | 12.81 | 83.53 |
+| generate_os_only + encode_into | 37.29 | 34.85 | 31.15 | 34.85 | 32.10 |
+| encode_into (varied input) | 17.87 | 18.74 | 17.67 | 17.87 | 56.59 |
+| v5-192 generate_os_only + encode | 31.45 | 31.00 | 28.69 | 31.00 | 34.86 |
+| v5-126 generate_os_only + encode | 38.99 | 34.76 | 33.84 | 34.76 | 29.55 |
+| v5-192 encode_into | 18.35 | 19.65 | 18.46 | 18.46 | 54.17 |
+| v5-126 encode_into | 26.35 | 31.35 | 27.23 | 27.23 | 36.73 |
+| v5-192 decode | 100.44 | 88.36 | 103.54 | 100.44 | 9.66 |
+| v5-126 decode | 76.24 | 68.13 | 91.54 | 76.24 | 10.92 |
+| decode (v1) | 114.02 | 136.70 | 99.66 | 114.02 | 10.03 |
+| v4 generate_os_only + encode | 55.90 | 73.25 | 59.36 | 59.36 | 16.85 |
+| v4 encode_into (varied input) | 40.84 | 46.21 | 56.49 | 46.21 | 17.70 |
+| v4 decode | 71.44 | 72.04 | 69.45 | 71.44 | 14.40 |
+| v2 B126 generate + encode | 119.63 | 80.58 | 93.40 | 93.40 | 10.71 |
+| v2 B126 encode (varied input) | 47.66 | 37.53 | 31.90 | 37.53 | 31.34 |
+| v2 B126 decode | 486.19 | 395.57 | 457.26 | 457.26 | 2.19 |
+| generate_many_encoded_batch | 68.05 | 38.51 | 66.35 | 66.35 | 15.07 |
+| generate_many_encoded_into | 61.70 | 27.37 | 32.64 | 32.64 | 30.63 |
+| v5-192 generate_many_encoded_into | - | - | 31.12 | 31.12 | 32.14 |
+| v5-126 generate_many_encoded_into | - | - | 29.59 | 29.59 | 33.79 |
+
 ## Interpretation
 
 - v5-192 generation + encoding is modestly faster than v1 (no clock read);
