@@ -123,3 +123,14 @@ cargo :     Finished `bench` profile [optimized] target(s) in 0.06s
 - `generate_many_encoded_batch` includes the output allocation; `generate_many_encoded_into` writes into a caller-owned buffer.
 - Thread scaling uses the single-ID API, with one thread-local 8 KiB OS pool per worker.
 - Absolute values are host-dependent. Run on an idle machine and pin the process when comparing.
+
+## Correction (2026-12-04)
+
+The earlier "v2 is 5-6x slower" conclusion was a benchmark artifact: the row
+consumed `Id::random_bytes()`, which allocated a `Vec` and extracted 126 bits in
+a bit-by-bit loop. `Id::decode` itself does no format validation — the `Format`
+accessors are `const` getters — and now uses the same shared codec as the other
+formats. With the benchmark consuming borrowed `as_bytes()`, v2 B126 decode is
+**18.9-27.2 ns/ID**, comparable to v4 and v5. `random_bytes()` was rewritten to
+extract up to 128 bits with a single `u128` load; the accessor costs about
+26 ns/ID instead of roughly 140 ns/ID.

@@ -179,6 +179,11 @@ impl Id {
         let random_bits = usize::from(self.random_bits());
         let timestamp_bits = usize::from(self.timestamp_bits());
         let byte_count = random_bits.div_ceil(8);
+        if let Some(value) = self.random_bits_u128(random_bits, timestamp_bits) {
+            let bytes = value.to_be_bytes();
+            return bytes[16 - byte_count..].to_vec();
+        }
+
         let mut output = vec![0u8; byte_count];
         for index in 0..random_bits {
             if get_bit(&self.bytes, timestamp_bits + index) != 0 {
@@ -187,6 +192,20 @@ impl Id {
             }
         }
         output
+    }
+
+    /// Return up to 128 random bits as the low bits of a `u128`.
+    ///
+    /// Wider formats keep the original bit-by-bit path.
+    fn random_bits_u128(&self, random_bits: usize, timestamp_bits: usize) -> Option<u128> {
+        if random_bits > 128 {
+            return None;
+        }
+        let byte_start = timestamp_bits / 8;
+        let mut raw = [0u8; 16];
+        raw.copy_from_slice(&self.bytes[byte_start..byte_start + 16]);
+        let shifted = u128::from_be_bytes(raw) << (timestamp_bits % 8);
+        Some(shifted >> (128 - random_bits))
     }
 
     /// Random field as left-aligned field bytes accepted by [`Id::from_parts`].
@@ -199,6 +218,12 @@ impl Id {
         let random_bits = usize::from(self.random_bits());
         let timestamp_bits = usize::from(self.timestamp_bits());
         let byte_count = random_bits.div_ceil(8);
+        if let Some(value) = self.random_bits_u128(random_bits, timestamp_bits) {
+            let padding = (8 - random_bits % 8) % 8;
+            let bytes = (value << padding).to_be_bytes();
+            return bytes[16 - byte_count..].to_vec();
+        }
+
         let mut output = vec![0u8; byte_count];
         for index in 0..random_bits {
             if get_bit(&self.bytes, timestamp_bits + index) != 0 {

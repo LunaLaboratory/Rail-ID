@@ -126,6 +126,9 @@ summary are in
 [`../benches/results/20261204-v5-format-comparison.md`](../benches/results/20261204-v5-format-comparison.md).
 The decoder pair-table optimization and its before/after numbers are in
 [`../benches/results/20261204-v5-decode-optimized.md`](../benches/results/20261204-v5-decode-optimized.md).
+Both result files carry a correction: the old v2 decode row measured a
+`random_bytes()` accessor, not decoding. The accessor now uses a `u128`
+extraction fast path.
 The Node harness and results are in [`../node/bench/`](../node/bench/); the
 Node binding is maintained for compatibility, not as the primary performance
 target. A WSL2 Linux run (with the OS CSPRNG caveat) is recorded in
