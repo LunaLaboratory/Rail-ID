@@ -139,13 +139,23 @@ func GenerateV4(profile Profile) (string, error) {
 // GenerateV5_192 returns one timestamp-less 192-bit RailID (32 characters).
 func GenerateV5_192(profile Profile) (string, error) {
 	return generateV5(profile, V5_192EncodedLen,
-		C.railid_v5_192_generate_encoded, C.railid_v5_192_generate_os_only_encoded)
+		func(p *C.uint8_t, n C.size_t) C.int32_t {
+			return C.railid_v5_192_generate_encoded(p, n)
+		},
+		func(p *C.uint8_t, n C.size_t) C.int32_t {
+			return C.railid_v5_192_generate_os_only_encoded(p, n)
+		})
 }
 
 // GenerateV5_126 returns one timestamp-less 126-bit RailID (21 characters).
 func GenerateV5_126(profile Profile) (string, error) {
 	return generateV5(profile, V5_126EncodedLen,
-		C.railid_v5_126_generate_encoded, C.railid_v5_126_generate_os_only_encoded)
+		func(p *C.uint8_t, n C.size_t) C.int32_t {
+			return C.railid_v5_126_generate_encoded(p, n)
+		},
+		func(p *C.uint8_t, n C.size_t) C.int32_t {
+			return C.railid_v5_126_generate_os_only_encoded(p, n)
+		})
 }
 
 type v5Generator func(*C.uint8_t, C.size_t) C.int32_t
