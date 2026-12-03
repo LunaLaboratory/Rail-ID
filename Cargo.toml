@@ -31,6 +31,10 @@ harness = false
 name = "v4"
 harness = false
 
+[[bench]]
+name = "avx2_probe"
+harness = false
+
 [features]
 default = []
 # TPM 2.0 hybrid profile. This enables the platform backend in `railid-tpm`.
