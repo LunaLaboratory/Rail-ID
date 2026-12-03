@@ -9,6 +9,10 @@ pub enum Error {
     InvalidLength,
     /// The input is not canonical unpadded Base64URL.
     InvalidEncoding,
+    /// A requested batch size cannot be represented in memory.
+    CapacityOverflow,
+    /// A batch worker thread panicked while generating output.
+    WorkerFailure,
     /// The operating system CSPRNG failed.
     OsRandomFailure,
     /// No usable TPM 2.0 device or TSS transport was available.
@@ -22,6 +26,8 @@ impl fmt::Display for Error {
         let message = match self {
             Self::InvalidLength => "RailID v5 must be exactly 32 or 21 characters",
             Self::InvalidEncoding => "invalid unpadded Base64URL encoding",
+            Self::CapacityOverflow => "requested RailID v5 batch is too large",
+            Self::WorkerFailure => "a RailID v5 batch worker panicked",
             Self::OsRandomFailure => "operating system CSPRNG failed",
             Self::TpmUnavailable => "TPM 2.0 is unavailable",
             Self::TpmRandomFailure => "TPM 2.0 random generation failed",

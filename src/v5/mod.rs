@@ -26,9 +26,15 @@
 //! assert_eq!(id.encode(), "_____________________");
 //! ```
 
+mod batch;
 mod error;
 mod generate;
 mod id;
 
+pub use batch::{
+    for_each_many_126_encoded, for_each_many_192_encoded, generate_many_126_encoded,
+    generate_many_126_encoded_into, generate_many_126_strings, generate_many_192_encoded,
+    generate_many_192_encoded_into, generate_many_192_strings,
+};
 pub use error::Error;
 pub use id::{EncodedId126, EncodedId192, Id126, Id192};

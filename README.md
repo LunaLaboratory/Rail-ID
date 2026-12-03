@@ -340,7 +340,10 @@ let id = Id126::generate_os_only()?;   // 21 characters, no timestamp
 ```
 
 CLI: `railid generate --v5-192 [--degraded]`, `--v5-126`, and
-`decode` / `inspect` with the matching flag. Encoded strings are **not**
+`decode` / `inspect` with the matching flag. Batch APIs are
+`generate_many_192_encoded` / `generate_many_126_encoded` (plus `_into`,
+`_strings`, and `for_each_many_*`); large OS-only batches use the shared worker
+cap, while TPM batches stay serialized. Encoded strings are **not**
 self-describing: a 32-character v5 value looks like v1, and a 21-character v5
 value looks like v4/B126. Always decode with the intended type and store an
 external format tag when values are mixed. See

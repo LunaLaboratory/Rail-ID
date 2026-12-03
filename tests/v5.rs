@@ -130,6 +130,38 @@ fn generation_uses_the_selected_profile() {
     }
 }
 
+#[test]
+fn batch_api_is_contiguous_and_well_formed() {
+    use railid::v5::{generate_many_126_encoded, generate_many_192_encoded};
+    use railid::Profile;
+
+    let batch = generate_many_192_encoded(64, Profile::OsOnlyDegraded).expect("batch");
+    assert_eq!(batch.len(), 64 * 32);
+    for segment in batch.chunks_exact(32) {
+        let text = std::str::from_utf8(segment).expect("ascii");
+        assert_eq!(
+            Id192::decode(text)
+                .expect("valid")
+                .encode_array()
+                .as_bytes(),
+            segment
+        );
+    }
+
+    let batch = generate_many_126_encoded(64, Profile::OsOnlyDegraded).expect("batch");
+    assert_eq!(batch.len(), 64 * 21);
+    for segment in batch.chunks_exact(21) {
+        let text = std::str::from_utf8(segment).expect("ascii");
+        assert_eq!(
+            Id126::decode(text)
+                .expect("valid")
+                .encode_array()
+                .as_bytes(),
+            segment
+        );
+    }
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(256))]
 
