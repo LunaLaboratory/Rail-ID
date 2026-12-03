@@ -13,6 +13,7 @@ use std::hint::black_box;
 use std::sync::Barrier;
 use std::time::Instant;
 
+use railid::v5::{Id126 as V5Id126, Id192 as V5Id192};
 use railid::{
     generate, generate_many_encoded_batch, generate_many_encoded_into, generate_os_only, Profile,
     RailId, BINARY_LEN, ENCODED_LEN,
@@ -134,6 +135,10 @@ fn run(config: Config) {
     let single = bench_single(config);
     let encoded = bench_encoded(config);
     let encode_only = bench_encode(config);
+    let v5_192_encode = bench_v5_encode_192(config);
+    let v5_126_encode = bench_v5_encode_126(config);
+    let v5_192_decode = bench_v5_decode_192(config);
+    let v5_126_decode = bench_v5_decode_126(config);
 
     println!("## Single-thread");
     println!();
@@ -142,6 +147,10 @@ fn run(config: Config) {
     print_row(&single);
     print_row(&encoded);
     print_row(&encode_only);
+    print_row(&v5_192_encode);
+    print_row(&v5_126_encode);
+    print_row(&v5_192_decode);
+    print_row(&v5_126_decode);
     println!();
 
     if config.single_only {
@@ -353,6 +362,148 @@ fn bench_encode(config: Config) -> Row {
     }
 }
 
+fn bench_v5_encode_192(config: Config) -> Row {
+    let inputs: Vec<[u8; 24]> = (0..1024u32)
+        .map(|index| {
+            let mut bytes = [0x5a; 24];
+            bytes[0] = index as u8;
+            bytes
+        })
+        .collect();
+    let mut output = [0u8; 32];
+    let mut sink = 0u8;
+
+    for _ in 0..config.warmups {
+        for input in &inputs {
+            V5Id192::from_parts(*input).encode_into(&mut output);
+            sink = sink.wrapping_add(consume_encoded(&output));
+        }
+    }
+
+    let mut samples = Vec::with_capacity(config.samples);
+    for _ in 0..config.samples {
+        let started = Instant::now();
+        for index in 0..config.single_iterations {
+            V5Id192::from_parts(inputs[index & 1023]).encode_into(&mut output);
+            sink = sink.wrapping_add(consume_encoded(&output));
+        }
+        samples.push(started.elapsed().as_nanos() as f64 / config.single_iterations as f64);
+    }
+    black_box(sink);
+
+    Row {
+        name: "`v5-192 encode_into`",
+        output: "32-byte string",
+        ns_per_id: median(&mut samples),
+    }
+}
+
+fn bench_v5_encode_126(config: Config) -> Row {
+    let inputs: Vec<[u8; 16]> = (0..1024u32)
+        .map(|index| {
+            let mut bytes = [0x5a; 16];
+            bytes[0] = index as u8;
+            bytes[15] &= 0xfc;
+            bytes
+        })
+        .collect();
+    let mut output = [0u8; 21];
+    let mut sink = 0u8;
+
+    for _ in 0..config.warmups {
+        for input in &inputs {
+            V5Id126::from_parts(*input).encode_into(&mut output);
+            sink = sink.wrapping_add(consume_encoded(&output));
+        }
+    }
+
+    let mut samples = Vec::with_capacity(config.samples);
+    for _ in 0..config.samples {
+        let started = Instant::now();
+        for index in 0..config.single_iterations {
+            V5Id126::from_parts(inputs[index & 1023]).encode_into(&mut output);
+            sink = sink.wrapping_add(consume_encoded(&output));
+        }
+        samples.push(started.elapsed().as_nanos() as f64 / config.single_iterations as f64);
+    }
+    black_box(sink);
+
+    Row {
+        name: "`v5-126 encode_into`",
+        output: "21-byte string",
+        ns_per_id: median(&mut samples),
+    }
+}
+
+fn bench_v5_decode_192(config: Config) -> Row {
+    let inputs: Vec<String> = (0..1024u32)
+        .map(|index| {
+            let mut bytes = [0x5a; 24];
+            bytes[0] = index as u8;
+            V5Id192::from_parts(bytes).encode()
+        })
+        .collect();
+    let mut sink = 0u8;
+
+    for _ in 0..config.warmups {
+        for input in &inputs {
+            sink = sink.wrapping_add(V5Id192::decode(input).expect("decode").random()[0]);
+        }
+    }
+
+    let mut samples = Vec::with_capacity(config.samples);
+    for _ in 0..config.samples {
+        let started = Instant::now();
+        for index in 0..config.single_iterations {
+            let id = V5Id192::decode(&inputs[index & 1023]).expect("decode");
+            sink = sink.wrapping_add(id.random()[0]);
+        }
+        samples.push(started.elapsed().as_nanos() as f64 / config.single_iterations as f64);
+    }
+    black_box(sink);
+
+    Row {
+        name: "`v5-192 decode`",
+        output: "24-byte ID",
+        ns_per_id: median(&mut samples),
+    }
+}
+
+fn bench_v5_decode_126(config: Config) -> Row {
+    let inputs: Vec<String> = (0..1024u32)
+        .map(|index| {
+            let mut bytes = [0x5a; 16];
+            bytes[0] = index as u8;
+            bytes[15] &= 0xfc;
+            V5Id126::from_parts(bytes).encode()
+        })
+        .collect();
+    let mut sink = 0u8;
+
+    for _ in 0..config.warmups {
+        for input in &inputs {
+            sink = sink.wrapping_add(V5Id126::decode(input).expect("decode").random()[0]);
+        }
+    }
+
+    let mut samples = Vec::with_capacity(config.samples);
+    for _ in 0..config.samples {
+        let started = Instant::now();
+        for index in 0..config.single_iterations {
+            let id = V5Id126::decode(&inputs[index & 1023]).expect("decode");
+            sink = sink.wrapping_add(id.random()[0]);
+        }
+        samples.push(started.elapsed().as_nanos() as f64 / config.single_iterations as f64);
+    }
+    black_box(sink);
+
+    Row {
+        name: "`v5-126 decode`",
+        output: "16-byte ID",
+        ns_per_id: median(&mut samples),
+    }
+}
+
 fn bench_batch(config: Config) -> (Row, Row) {
     let mut allocate = Vec::with_capacity(config.batch_samples);
     let mut reuse = Vec::with_capacity(config.batch_samples);
@@ -489,7 +640,7 @@ fn median(samples: &mut [f64]) -> f64 {
 
 /// Consume every encoded byte so the encoder's stores cannot be eliminated.
 #[inline(always)]
-fn consume_encoded(output: &[u8; ENCODED_LEN]) -> u8 {
+fn consume_encoded(output: &[u8]) -> u8 {
     output.iter().fold(0u8, |checksum, byte| checksum ^ byte)
 }
 

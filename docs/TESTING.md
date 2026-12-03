@@ -118,6 +118,9 @@ and thread scaling. The bench profile uses fat LTO to match the Node addon. On
 the reference Ryzen 5 8500G: 7.98 ns per OS-only `RailId`, 12.38 ns including
 encoding, and 3.54 ns/ID for `generate_many_encoded_into` at 1M IDs. Results
 from the reference host are in [`../benches/results/`](../benches/results/).
+The single-thread table also includes v5-192/v5-126 encode and decode rows, with a
+quick post-change run in
+[`../benches/results/20261204-v5-codec-quick.md`](../benches/results/20261204-v5-codec-quick.md).
 The Node harness and results are in [`../node/bench/`](../node/bench/); the
 Node binding is maintained for compatibility, not as the primary performance
 target. A WSL2 Linux run (with the OS CSPRNG caveat) is recorded in

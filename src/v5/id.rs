@@ -12,9 +12,6 @@ use core::str::FromStr;
 
 use crate::v5::error::Error;
 
-/// Base64URL alphabet, unpadded.
-const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
-
 /// Significant bits of the 126-bit value, left-aligned as in v2 `B126`.
 const MASK126: u128 = u128::MAX << 2;
 
@@ -27,7 +24,7 @@ impl EncodedId192 {
     /// Borrow the encoded value as a string slice.
     #[must_use]
     pub fn as_str(&self) -> &str {
-        // Every byte comes from ALPHABET, which is ASCII.
+        // The codec emits only ASCII Base64URL bytes.
         core::str::from_utf8(&self.0).expect("RailID v5 encoding is ASCII")
     }
 
@@ -105,9 +102,7 @@ impl Id192 {
     #[must_use]
     pub fn encode_array(&self) -> EncodedId192 {
         let mut output = [0u8; Self::ENCODED_LEN];
-        for (index, byte) in output.iter_mut().enumerate() {
-            *byte = ALPHABET[sextet_from_bytes(&self.0, index)];
-        }
+        crate::base64url::encode_into(&self.0, Self::BITS, &mut output);
         EncodedId192(output)
     }
 
@@ -144,25 +139,10 @@ impl Id192 {
         }
 
         let mut bytes = [0u8; Self::BINARY_LEN];
-        let mut accumulator = 0u64;
-        let mut available = 0u32;
-        let mut position = 0usize;
-        for byte in input.bytes() {
-            accumulator = (accumulator << 6) | u64::from(decode_sextet(byte)?);
-            available += 6;
-            if available >= 8 {
-                available -= 8;
-                bytes[position] = (accumulator >> available) as u8;
-                position += 1;
-                // Keep only the unconsumed low bits; the six-bit groups must
-                // never accumulate beyond 64 bits.
-                accumulator &= (1u64 << available) - 1;
-            }
-        }
+        crate::base64url::decode_into(input.as_bytes(), Self::BITS, Self::BINARY_LEN, &mut bytes)
+            .map_err(|_| Error::InvalidEncoding)?;
 
         let id = Self(bytes);
-        // 32 characters are exactly 192 bits, so every valid spelling is
-        // canonical. The comparison keeps that property explicit.
         if id.encode_array().as_str() != input {
             return Err(Error::InvalidEncoding);
         }
@@ -261,12 +241,8 @@ impl Id126 {
     /// Encode as a stack-allocated 21-character unpadded Base64URL value.
     #[must_use]
     pub fn encode_array(&self) -> EncodedId126 {
-        let value = self.value() >> 2;
         let mut output = [0u8; Self::ENCODED_LEN];
-        for (index, byte) in output.iter_mut().enumerate() {
-            let shift = Self::BITS - 6 * (index + 1);
-            *byte = ALPHABET[((value >> shift) & 0x3f) as usize];
-        }
+        crate::base64url::encode_into(&self.0, Self::BITS, &mut output);
         EncodedId126(output)
     }
 
@@ -302,44 +278,15 @@ impl Id126 {
             return Err(Error::InvalidLength);
         }
 
-        let mut value = 0u128;
-        for byte in input.bytes() {
-            value = (value << 6) | u128::from(decode_sextet(byte)?);
-        }
+        let mut bytes = [0u8; Self::BINARY_LEN];
+        crate::base64url::decode_into(input.as_bytes(), Self::BITS, Self::BINARY_LEN, &mut bytes)
+            .map_err(|_| Error::InvalidEncoding)?;
 
-        let id = Self((value << 2).to_be_bytes());
+        let id = Self(bytes);
         if id.encode_array().as_str() != input {
             return Err(Error::InvalidEncoding);
         }
         Ok(id)
-    }
-
-    /// Return the 126 significant bits as a big-endian integer.
-    fn value(&self) -> u128 {
-        u128::from_be_bytes(self.0) & MASK126
-    }
-}
-
-/// Extract the `index`-th six-bit group from a big-endian byte slice.
-fn sextet_from_bytes(bytes: &[u8], index: usize) -> usize {
-    let bit = index * 6;
-    let first = bit / 8;
-    let offset = bit % 8;
-    let mut window = u32::from(bytes[first]) << 8;
-    if first + 1 < bytes.len() {
-        window |= u32::from(bytes[first + 1]);
-    }
-    ((window >> (10 - offset)) & 0x3f) as usize
-}
-
-fn decode_sextet(byte: u8) -> Result<u8, Error> {
-    match byte {
-        b'A'..=b'Z' => Ok(byte - b'A'),
-        b'a'..=b'z' => Ok(byte - b'a' + 26),
-        b'0'..=b'9' => Ok(byte - b'0' + 52),
-        b'-' => Ok(62),
-        b'_' => Ok(63),
-        _ => Err(Error::InvalidEncoding),
     }
 }
 

@@ -27,23 +27,9 @@ const _: () = assert!(BINARY_LEN * 8 == BITS);
 const _: () = assert!(TIMESTAMP_BITS + RANDOM_BITS == BITS as u32);
 const _: () = assert!(RANDOM_ACQUIRE_BYTES * 8 == RANDOM_BITS as usize + 2);
 
+#[cfg(test)]
 const BASE64URL_ALPHABET: &[u8; 64] =
     b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
-
-/// Two Base64URL characters for each 12-bit value, packed low byte first.
-const PAIR_TABLE: [u16; 4096] = build_pair_table();
-
-const fn build_pair_table() -> [u16; 4096] {
-    let mut table = [0u16; 4096];
-    let mut value = 0usize;
-    while value < 4096 {
-        let first = BASE64URL_ALPHABET[value >> 6] as u16;
-        let second = BASE64URL_ALPHABET[value & 0x3f] as u16;
-        table[value] = first | (second << 8);
-        value += 1;
-    }
-    table
-}
 
 /// A fixed-size Base64URL encoding of a [`RailId`].
 ///
@@ -335,10 +321,7 @@ impl RailId {
             output.len() >= ENCODED_LEN,
             "output buffer must be at least 32 bytes"
         );
-        let output: &mut [u8; ENCODED_LEN] = (&mut output[..ENCODED_LEN])
-            .try_into()
-            .expect("length checked");
-        encode_scalar(&self.0, output);
+        crate::base64url::encode_into(&self.0, BITS, output);
     }
 
     /// Encode as 32-character unpadded Base64URL.
@@ -359,65 +342,10 @@ impl RailId {
             return Err(RailIdError::InvalidLength);
         }
 
-        let bytes = decode_base64url(input.as_bytes())?;
-        let id = Self(bytes);
-
-        // Reject non-canonical spellings. For 24-byte payloads there are no
-        // unused trailing bits, but this keeps the check explicit and future-proof.
-        if id.encode() != input {
-            return Err(RailIdError::InvalidEncoding);
-        }
-
-        Ok(id)
-    }
-}
-
-fn encode_scalar(input: &[u8; BINARY_LEN], output: &mut [u8; ENCODED_LEN]) {
-    for group in 0..(BINARY_LEN / 3) {
-        let source = group * 3;
-        let target = group * 4;
-        let value = (u32::from(input[source]) << 16)
-            | (u32::from(input[source + 1]) << 8)
-            | u32::from(input[source + 2]);
-        let first_pair = PAIR_TABLE[(value >> 12) as usize].to_le_bytes();
-        let second_pair = PAIR_TABLE[(value & 0x0fff) as usize].to_le_bytes();
-        output[target] = first_pair[0];
-        output[target + 1] = first_pair[1];
-        output[target + 2] = second_pair[0];
-        output[target + 3] = second_pair[1];
-    }
-}
-
-fn decode_base64url(input: &[u8]) -> Result<[u8; BINARY_LEN], RailIdError> {
-    if input.len() != ENCODED_LEN {
-        return Err(RailIdError::InvalidLength);
-    }
-
-    let mut output = [0u8; BINARY_LEN];
-    for (index, chunk) in input.chunks_exact(4).enumerate() {
-        let first = u32::from(decode_base64url_char(chunk[0])?);
-        let second = u32::from(decode_base64url_char(chunk[1])?);
-        let third = u32::from(decode_base64url_char(chunk[2])?);
-        let fourth = u32::from(decode_base64url_char(chunk[3])?);
-        let value = (first << 18) | (second << 12) | (third << 6) | fourth;
-
-        let start = index * 3;
-        output[start] = (value >> 16) as u8;
-        output[start + 1] = (value >> 8) as u8;
-        output[start + 2] = value as u8;
-    }
-
-    Ok(output)
-}
-
-fn decode_base64url_char(byte: u8) -> Result<u8, RailIdError> {
-    match byte {
-        b'A'..=b'Z' => Ok(byte - b'A'),
-        b'a'..=b'z' => Ok(byte - b'a' + 26),
-        b'0'..=b'9' => Ok(byte - b'0' + 52),
-        b'-' => Ok(62),
-        b'_' => Ok(63),
-        _ => Err(RailIdError::InvalidEncoding),
+        let mut bytes = [0u8; BINARY_LEN];
+        crate::base64url::decode_into(input.as_bytes(), BITS, BINARY_LEN, &mut bytes)
+            .map_err(|_| RailIdError::InvalidEncoding)?;
+        Ok(Self(bytes))
     }
 }
 

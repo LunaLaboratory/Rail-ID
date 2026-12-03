@@ -37,6 +37,7 @@ const RANDOM_MASK: u128 = (1u128 << RANDOM_BITS) - 1;
 /// Bytes of leading storage that are not part of the 13-byte random field.
 const RANDOM_OFFSET: usize = BINARY_LEN - RANDOM_BYTES;
 
+#[cfg(test)]
 const BASE64URL_ALPHABET: &[u8; 64] =
     b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 
@@ -193,12 +194,12 @@ impl Id126 {
     /// Encode as a stack-allocated 21-character unpadded Base64URL value.
     #[must_use]
     pub fn encode_array(&self) -> EncodedId126 {
-        let value = self.value();
+        // v4 right-aligns its 126 bits in 16 bytes; the shared codec reads the
+        // bit string from the start of the byte slice, so shift it left by the
+        // two storage padding bits before encoding.
+        let shifted = (self.value() << 2).to_be_bytes();
         let mut output = [0u8; ENCODED_LEN];
-        for (index, byte) in output.iter_mut().enumerate() {
-            let shift = BITS - 6 * (index + 1);
-            *byte = BASE64URL_ALPHABET[((value >> shift) & 0x3f) as usize];
-        }
+        crate::base64url::encode_into(&shifted, BITS, &mut output);
         EncodedId126(output)
     }
 
@@ -220,35 +221,16 @@ impl Id126 {
             return Err(Error::InvalidLength);
         }
 
-        let mut value = 0u128;
-        for byte in input.bytes() {
-            value = (value << 6) | u128::from(decode_base64url_char(byte)?);
-        }
-
-        // 21 characters are exactly 126 bits, so every valid spelling is
-        // canonical and the two high storage bits are zero.
-        let id = Self(value.to_be_bytes());
-        if id.encode_array().as_str() != input {
-            return Err(Error::InvalidEncoding);
-        }
-
-        Ok(id)
+        let mut shifted = [0u8; BINARY_LEN];
+        crate::base64url::decode_into(input.as_bytes(), BITS, BINARY_LEN, &mut shifted)
+            .map_err(|_| Error::InvalidEncoding)?;
+        let value = u128::from_be_bytes(shifted) >> 2;
+        Ok(Self(value.to_be_bytes()))
     }
 
     /// Return the 126 significant bits as a big-endian integer.
     fn value(&self) -> u128 {
         u128::from_be_bytes(self.0) & VALUE_MASK
-    }
-}
-
-fn decode_base64url_char(byte: u8) -> Result<u8, Error> {
-    match byte {
-        b'A'..=b'Z' => Ok(byte - b'A'),
-        b'a'..=b'z' => Ok(byte - b'a' + 26),
-        b'0'..=b'9' => Ok(byte - b'0' + 52),
-        b'-' => Ok(62),
-        b'_' => Ok(63),
-        _ => Err(Error::InvalidEncoding),
     }
 }
 
@@ -442,5 +424,24 @@ mod tests {
         assert_eq!(id.to_string(), id.encode());
         assert_eq!("".parse::<Id126>(), Err(Error::InvalidLength));
         assert_eq!(id.encode().parse::<Id126>().unwrap(), id);
+    }
+
+    #[test]
+    fn codec_matches_legacy_u128_encoding() {
+        for days in [0u32, 1, 42, 1_000_000, TIMESTAMP_MAX] {
+            for seed in 0u8..64 {
+                let random = [seed.wrapping_mul(37).wrapping_add(days as u8); RANDOM_BYTES];
+                let id = Id126::from_parts(days, random).expect("from_parts");
+
+                // The previous encoder shifted the 126-bit value directly.
+                let value = id.value();
+                let mut legacy = [0u8; ENCODED_LEN];
+                for (index, byte) in legacy.iter_mut().enumerate() {
+                    let shift = BITS - 6 * (index + 1);
+                    *byte = BASE64URL_ALPHABET[((value >> shift) & 0x3f) as usize];
+                }
+                assert_eq!(id.encode_array().as_bytes(), &legacy);
+            }
+        }
     }
 }

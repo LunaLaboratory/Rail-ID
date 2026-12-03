@@ -1,0 +1,384 @@
+//! Shared, canonical Base64URL codec for every RailID format.
+//!
+//! Values are bit strings, MSB-first. `total_bits` may be any length; a format
+//! with a non-multiple-of-6 length gets zero padding bits, which decoders
+//! reject when set. Encoders are byte-for-byte identical to the previous
+//! per-format implementations (see the differential tests at the bottom).
+
+/// Unpadded Base64URL alphabet.
+pub const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+
+/// Byte-to-sextet table. `0xFF` marks bytes outside the alphabet.
+pub const DECODE_TABLE: [u8; 256] = build_decode_table();
+
+const fn build_decode_table() -> [u8; 256] {
+    let mut table = [0xFFu8; 256];
+    let mut index = 0usize;
+    while index < 64 {
+        table[ALPHABET[index] as usize] = index as u8;
+        index += 1;
+    }
+    table
+}
+
+/// Codec errors. Each format maps these to its own public error type.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Error {
+    /// The encoded input has the wrong length for the format.
+    Length,
+    /// A byte is outside the Base64URL alphabet.
+    Alphabet,
+    /// A padding bit (character padding or byte padding) is set.
+    Padding,
+}
+
+/// Encode `total_bits` MSB-first bits from `bytes` into `output`.
+///
+/// Returns the number of characters written, `total_bits.div_ceil(6)`. Any
+/// unused trailing bits of the last character are zero.
+///
+/// # Panics
+///
+/// Panics if `bytes` is too short for `total_bits` or `output` is too short for
+/// the encoded length.
+pub fn encode_into(bytes: &[u8], total_bits: usize, output: &mut [u8]) -> usize {
+    let full_bytes = total_bits / 8;
+    let remainder = total_bits % 8;
+    let encoded_len = total_bits.div_ceil(6);
+    assert!(bytes.len() >= full_bytes + usize::from(remainder > 0));
+    assert!(output.len() >= encoded_len);
+
+    // Three bytes map to exactly four characters for whole byte groups.
+    let triple_bytes = (full_bytes / 3) * 3;
+    let mut index = 0usize;
+    for chunk in bytes[..triple_bytes].chunks_exact(3) {
+        let (first, second, third) = (chunk[0], chunk[1], chunk[2]);
+        output[index] = ALPHABET[usize::from(first >> 2)];
+        output[index + 1] = ALPHABET[usize::from(((first & 0x03) << 4) | (second >> 4))];
+        output[index + 2] = ALPHABET[usize::from(((second & 0x0f) << 2) | (third >> 6))];
+        output[index + 3] = ALPHABET[usize::from(third & 0x3f)];
+        index += 4;
+    }
+
+    let mut accumulator: u32 = 0;
+    let mut pending: u32 = 0;
+    for byte in &bytes[triple_bytes..full_bytes] {
+        accumulator = (accumulator << 8) | u32::from(*byte);
+        pending += 8;
+        while pending >= 6 {
+            pending -= 6;
+            output[index] = ALPHABET[((accumulator >> pending) & 0x3f) as usize];
+            index += 1;
+        }
+        accumulator &= if pending == 0 {
+            0
+        } else {
+            (1u32 << pending) - 1
+        };
+    }
+
+    if remainder > 0 {
+        let last = u32::from(bytes[full_bytes]) >> (8 - remainder);
+        accumulator = (accumulator << remainder) | last;
+        pending += remainder as u32;
+        while pending >= 6 {
+            pending -= 6;
+            output[index] = ALPHABET[((accumulator >> pending) & 0x3f) as usize];
+            index += 1;
+        }
+    }
+
+    if pending > 0 {
+        output[index] = ALPHABET[((accumulator << (6 - pending)) & 0x3f) as usize];
+        index += 1;
+    }
+
+    debug_assert_eq!(index, encoded_len);
+    index
+}
+
+/// Decode `input` into the first `total_bits` bits of `output`.
+///
+/// `byte_len` is the format's storage length in bytes; the caller passes a
+/// buffer of at least that length. The whole buffer is cleared first, so byte
+/// padding is zero and any trailing bytes of a larger buffer stay zero.
+///
+/// # Errors
+///
+/// Returns [`Error::Length`] for a wrong input length,
+/// [`Error::Alphabet`] for a byte outside the alphabet, and
+/// [`Error::Padding`] when a padding bit is set. Padding checks make
+/// every accepted spelling canonical, so no re-encode comparison is needed.
+pub fn decode_into(
+    input: &[u8],
+    total_bits: usize,
+    byte_len: usize,
+    output: &mut [u8],
+) -> Result<(), Error> {
+    let encoded_len = total_bits.div_ceil(6);
+    if input.len() != encoded_len {
+        return Err(Error::Length);
+    }
+    assert!(output.len() >= byte_len);
+    output.fill(0);
+
+    let char_pad = encoded_len * 6 - total_bits;
+    let mut accumulator = 0u64;
+    let mut pending = 0u32;
+    let mut position = 0usize;
+
+    for (index, &byte) in input.iter().enumerate() {
+        let digit = DECODE_TABLE[byte as usize];
+        if digit == 0xFF {
+            return Err(Error::Alphabet);
+        }
+        if index + 1 == input.len() && char_pad > 0 && digit & ((1u8 << char_pad) - 1) != 0 {
+            return Err(Error::Padding);
+        }
+        accumulator = (accumulator << 6) | u64::from(digit);
+        pending += 6;
+        while pending >= 8 {
+            pending -= 8;
+            output[position] = (accumulator >> pending) as u8;
+            position += 1;
+        }
+        accumulator &= (1u64 << pending) - 1;
+    }
+    if pending > 0 && position < byte_len {
+        // Flush the final partial byte, left-aligned like every other byte.
+        // Remaining pending bits are character padding and are discarded.
+        output[position] = (accumulator << (8 - pending)) as u8;
+        position += 1;
+    }
+
+    debug_assert_eq!(position, byte_len);
+    let byte_pad = byte_len * 8 - total_bits;
+    if byte_pad > 0 && output[byte_len - 1] & ((1u8 << byte_pad) - 1) != 0 {
+        return Err(Error::Padding);
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // The previous per-format implementations, kept only as a differential
+    // oracle. They are removed once the new codec is proven byte-identical.
+    mod legacy {
+        const ALPHABET: &[u8; 64] =
+            b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+
+        pub fn pair_table_encode(input: &[u8]) -> [u8; 32] {
+            let mut table = [0u16; 4096];
+            for (value, pair) in table.iter_mut().enumerate() {
+                *pair = u16::from(ALPHABET[value >> 6]) | (u16::from(ALPHABET[value & 0x3f]) << 8);
+            }
+            let mut output = [0u8; 32];
+            for group in 0..8 {
+                let source = group * 3;
+                let value = (u32::from(input[source]) << 16)
+                    | (u32::from(input[source + 1]) << 8)
+                    | u32::from(input[source + 2]);
+                let first = table[(value >> 12) as usize].to_le_bytes();
+                let second = table[(value & 0x0fff) as usize].to_le_bytes();
+                let target = group * 4;
+                output[target..target + 2].copy_from_slice(&first);
+                output[target + 2..target + 4].copy_from_slice(&second);
+            }
+            output
+        }
+
+        pub fn generic_encode(bytes: &[u8], total_bits: usize) -> Vec<u8> {
+            let full_bytes = total_bits / 8;
+            let remainder = total_bits % 8;
+            let triple_bytes = if full_bytes >= 9 {
+                (full_bytes / 3) * 3
+            } else {
+                0
+            };
+            let mut output = Vec::new();
+            for chunk in bytes[..triple_bytes].chunks_exact(3) {
+                let (first, second, third) = (chunk[0], chunk[1], chunk[2]);
+                output.push(ALPHABET[usize::from(first >> 2)]);
+                output.push(ALPHABET[usize::from(((first & 0x03) << 4) | (second >> 4))]);
+                output.push(ALPHABET[usize::from(((second & 0x0f) << 2) | (third >> 6))]);
+                output.push(ALPHABET[usize::from(third & 0x3f)]);
+            }
+            let mut accumulator: u32 = 0;
+            let mut pending: u32 = 0;
+            for byte in &bytes[triple_bytes..full_bytes] {
+                accumulator = (accumulator << 8) | u32::from(*byte);
+                pending += 8;
+                while pending >= 6 {
+                    pending -= 6;
+                    output.push(ALPHABET[((accumulator >> pending) & 0x3f) as usize]);
+                }
+                accumulator &= if pending == 0 {
+                    0
+                } else {
+                    (1u32 << pending) - 1
+                };
+            }
+            if remainder > 0 {
+                let last = u32::from(bytes[full_bytes]) >> (8 - remainder);
+                accumulator = (accumulator << remainder) | last;
+                pending += remainder as u32;
+                while pending >= 6 {
+                    pending -= 6;
+                    output.push(ALPHABET[((accumulator >> pending) & 0x3f) as usize]);
+                }
+            }
+            if pending > 0 {
+                output.push(ALPHABET[((accumulator << (6 - pending)) & 0x3f) as usize]);
+            }
+            output
+        }
+
+        pub fn generic_decode(input: &[u8], total_bits: usize) -> Vec<u8> {
+            fn digit(byte: u8) -> Option<u8> {
+                match byte {
+                    b'A'..=b'Z' => Some(byte - b'A'),
+                    b'a'..=b'z' => Some(byte - b'a' + 26),
+                    b'0'..=b'9' => Some(byte - b'0' + 52),
+                    b'-' => Some(62),
+                    b'_' => Some(63),
+                    _ => None,
+                }
+            }
+            let mut bytes = vec![0u8; total_bits.div_ceil(8)];
+            for (index, &byte) in input.iter().enumerate() {
+                let value = digit(byte).expect("legacy test uses valid input");
+                for offset in 0..6 {
+                    if (value >> (5 - offset)) & 1 == 1 {
+                        let bit = index * 6 + offset;
+                        bytes[bit / 8] |= 1 << (7 - bit % 8);
+                    }
+                }
+            }
+            bytes
+        }
+    }
+
+    fn pseudo_random(seed: &mut u64) -> u8 {
+        *seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+        (*seed >> 56) as u8
+    }
+
+    #[test]
+    fn matches_legacy_192_bit_encoders() {
+        let mut seed = 1u64;
+        for _ in 0..2048 {
+            let mut bytes = [0u8; 24];
+            for byte in &mut bytes {
+                *byte = pseudo_random(&mut seed);
+            }
+            let mut output = [0u8; 32];
+            let written = encode_into(&bytes, 192, &mut output);
+            assert_eq!(written, 32);
+            assert_eq!(output, legacy::pair_table_encode(&bytes));
+            assert_eq!(output.as_slice(), legacy::generic_encode(&bytes, 192));
+
+            let mut decoded = [0u8; 24];
+            decode_into(&output, 192, 24, &mut decoded).expect("decode");
+            assert_eq!(decoded, bytes);
+            assert_eq!(decoded.as_slice(), legacy::generic_decode(&output, 192));
+        }
+    }
+
+    #[test]
+    fn matches_legacy_126_bit_encoders() {
+        let mut seed = 2u64;
+        for _ in 0..2048 {
+            let mut bytes = [0u8; 16];
+            for byte in &mut bytes {
+                *byte = pseudo_random(&mut seed);
+            }
+            // v5 left-aligns the 126 bits, so the two trailing bits are zero.
+            let mut bytes = [0u8; 16];
+            for byte in &mut bytes {
+                *byte = pseudo_random(&mut seed);
+            }
+            bytes[15] &= 0xfc;
+            let mut output = [0u8; 21];
+            let written = encode_into(&bytes, 126, &mut output);
+            assert_eq!(written, 21);
+            assert_eq!(output.as_slice(), legacy::generic_encode(&bytes, 126));
+
+            let mut decoded = [0u8; 16];
+            decode_into(&output, 126, 16, &mut decoded).expect("decode");
+            assert_eq!(decoded, bytes);
+        }
+    }
+
+    #[test]
+    fn matches_legacy_variable_width_formats() {
+        let mut seed = 3u64;
+        for total_bits in [16usize, 22, 32, 64, 126, 128, 192, 256, 512, 1000] {
+            let byte_len = total_bits.div_ceil(8);
+            let encoded_len = total_bits.div_ceil(6);
+            let mut bytes = vec![0u8; byte_len];
+            for byte in &mut bytes {
+                *byte = pseudo_random(&mut seed);
+            }
+            // The v2 encoder only looks at `total_bits` bits; clear trailing
+            // byte padding so both implementations see the same bit string.
+            let byte_pad = byte_len * 8 - total_bits;
+            if byte_pad > 0 {
+                let mask = !((1u8 << byte_pad) - 1);
+                bytes[byte_len - 1] &= mask;
+            }
+            let char_pad = encoded_len * 6 - total_bits;
+            if char_pad > 0 {
+                let mask = !((1u8 << char_pad) - 1);
+                bytes[byte_len - 1] &= mask;
+            }
+
+            let mut output = vec![0u8; encoded_len];
+            let written = encode_into(&bytes, total_bits, &mut output);
+            assert_eq!(written, encoded_len);
+            assert_eq!(output, legacy::generic_encode(&bytes, total_bits));
+
+            let mut decoded = vec![0u8; byte_len];
+            decode_into(&output, total_bits, byte_len, &mut decoded).expect("decode");
+            assert_eq!(decoded, bytes);
+            assert_eq!(decoded, legacy::generic_decode(&output, total_bits));
+        }
+    }
+
+    #[test]
+    fn rejects_bad_alphabet_and_padding() {
+        let valid = b"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+        let mut decoded = [0u8; 24];
+        assert_eq!(decode_into(valid, 192, 24, &mut decoded), Ok(()));
+
+        let mut bad = *valid;
+        bad[0] = b'=';
+        assert_eq!(
+            decode_into(&bad, 192, 24, &mut decoded),
+            Err(Error::Alphabet)
+        );
+        assert_eq!(
+            decode_into(&valid[..31], 192, 24, &mut decoded),
+            Err(Error::Length)
+        );
+
+        // 21 characters are exactly 126 bits, so all-ones is canonical; the
+        // two unused bits of the 16-byte storage are written as zero.
+        let ones = b"_____________________";
+        let mut decoded126 = [0u8; 16];
+        assert_eq!(decode_into(ones, 126, 16, &mut decoded126), Ok(()));
+        assert_eq!(decoded126[15] & 0x03, 0);
+        let mut zeroed = *ones;
+        zeroed[20] = b'8'; // sextet 60
+        assert!(decode_into(&zeroed, 126, 16, &mut decoded126).is_ok());
+
+        // A 22-bit format has four characters with two character-padding bits;
+        // 'B' (sextet 1) has a set low bit and must be rejected.
+        let padded = b"AAAB";
+        assert_eq!(
+            decode_into(padded, 22, 3, &mut [0u8; 3]),
+            Err(Error::Padding)
+        );
+    }
+}

@@ -67,7 +67,7 @@ Exit: decisions recorded, vectors agreed, no code changes.
 Exit: `cargo test`, `cargo test --features tpm`, clippy `-D warnings`, rustdoc
 `-D warnings`, scripted TPM tests and real-TPM opt-in test pass.
 
-### Phase 2 — Codec and string-conversion optimization
+### Phase 2 — Codec and string-conversion optimization (implemented)
 
 See §5. Build one shared codec in `src/base64url.rs` and replace the v1/v2/v4
 paths in the same change as v5; keep the old codec only as a test-only

@@ -14,6 +14,7 @@ pub const MAX_BYTES: usize = MAX_BITS / 8;
 /// Largest supported encoded v2 value in characters.
 pub const MAX_ENCODED_LEN: usize = MAX_BITS.div_ceil(6);
 
+#[cfg(test)]
 const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 
 /// A fixed-capacity v2 Base64URL encoding.
@@ -263,40 +264,19 @@ impl Id {
         }
 
         let mut bytes = [0u8; MAX_BYTES];
-        let mut last_digit = 0u8;
-        for (index, byte) in input.bytes().enumerate() {
-            let digit = decode_char(byte)?;
-            last_digit = digit;
-            for offset in 0..6 {
-                if (digit >> (5 - offset)) & 1 == 1 {
-                    set_bit(&mut bytes, index * 6 + offset);
-                }
-            }
-        }
+        crate::base64url::decode_into(input.as_bytes(), total_bits, format.byte_len(), &mut bytes)
+            .map_err(|error| match error {
+                crate::base64url::Error::Length => Error::InvalidLength,
+                crate::base64url::Error::Alphabet => Error::InvalidAlphabet,
+                crate::base64url::Error::Padding => Error::InvalidPadding,
+            })?;
 
-        let char_pad = expected_len * 6 - total_bits;
-        if char_pad > 0 && last_digit & ((1u8 << char_pad) - 1) != 0 {
-            return Err(Error::InvalidPadding);
-        }
-
-        for index in total_bits..format.byte_len() * 8 {
-            if get_bit(&bytes, index) != 0 {
-                return Err(Error::InvalidPadding);
-            }
-        }
-
-        let id = Self {
+        Ok(Self {
             bytes,
             bits: format.total_bits(),
             timestamp_bits: format.timestamp_bits(),
             tick: format.tick(),
-        };
-
-        if id.encode() != input {
-            return Err(Error::NonCanonical);
-        }
-
-        Ok(id)
+        })
     }
 }
 
@@ -331,65 +311,7 @@ pub fn decode(format: &Format, input: &str) -> Result<Id, Error> {
 }
 
 pub(crate) fn encode_into(bytes: &[u8], total_bits: usize, output: &mut [u8]) -> usize {
-    let full_bytes = total_bits / 8;
-    let remainder = total_bits % 8;
-    // Small formats are already cheap with the accumulator; the triple loop
-    // only pays off once there are several groups.
-    let triple_bytes = if full_bytes >= 9 {
-        (full_bytes / 3) * 3
-    } else {
-        0
-    };
-    let mut index = 0usize;
-    debug_assert!(output.len() >= total_bits.div_ceil(6));
-
-    // Three bytes map to exactly four characters. Handling them as a group
-    // avoids the per-byte accumulator shift for most preset lengths.
-    for chunk in bytes[..triple_bytes].chunks_exact(3) {
-        let first = chunk[0];
-        let second = chunk[1];
-        let third = chunk[2];
-        output[index] = ALPHABET[usize::from(first >> 2)];
-        output[index + 1] = ALPHABET[usize::from(((first & 0x03) << 4) | (second >> 4))];
-        output[index + 2] = ALPHABET[usize::from(((second & 0x0f) << 2) | (third >> 6))];
-        output[index + 3] = ALPHABET[usize::from(third & 0x3f)];
-        index += 4;
-    }
-
-    let mut accumulator: u32 = 0;
-    let mut pending: u32 = 0;
-    for byte in &bytes[triple_bytes..full_bytes] {
-        accumulator = (accumulator << 8) | u32::from(*byte);
-        pending += 8;
-        while pending >= 6 {
-            pending -= 6;
-            output[index] = ALPHABET[usize::from(((accumulator >> pending) & 0x3f) as u8)];
-            index += 1;
-        }
-        accumulator &= if pending == 0 {
-            0
-        } else {
-            (1u32 << pending) - 1
-        };
-    }
-
-    if remainder > 0 {
-        let last = u32::from(bytes[full_bytes]) >> (8 - remainder);
-        accumulator = (accumulator << remainder) | last;
-        pending += remainder as u32;
-        while pending >= 6 {
-            pending -= 6;
-            output[index] = ALPHABET[usize::from(((accumulator >> pending) & 0x3f) as u8)];
-            index += 1;
-        }
-    }
-
-    if pending > 0 {
-        output[index] = ALPHABET[usize::from(((accumulator << (6 - pending)) & 0x3f) as u8)];
-        index += 1;
-    }
-
-    index
+    crate::base64url::encode_into(bytes, total_bits, output)
 }
 
 pub(crate) fn encode_fixed<const CHARS: usize>(bytes: &[u8], total_bits: usize) -> [u8; CHARS] {
@@ -399,29 +321,11 @@ pub(crate) fn encode_fixed<const CHARS: usize>(bytes: &[u8], total_bits: usize) 
     output
 }
 
-fn decode_char(byte: u8) -> Result<u8, Error> {
-    match byte {
-        b'A'..=b'Z' => Ok(byte - b'A'),
-        b'a'..=b'z' => Ok(byte - b'a' + 26),
-        b'0'..=b'9' => Ok(byte - b'0' + 52),
-        b'-' => Ok(62),
-        b'_' => Ok(63),
-        _ => Err(Error::InvalidAlphabet),
-    }
-}
-
 fn get_bit(bytes: &[u8; MAX_BYTES], index: usize) -> u8 {
     if index >= MAX_BITS {
         return 0;
     }
     (bytes[index / 8] >> (7 - index % 8)) & 1
-}
-
-fn set_bit(bytes: &mut [u8; MAX_BYTES], index: usize) {
-    if index >= MAX_BITS {
-        return;
-    }
-    bytes[index / 8] |= 1 << (7 - index % 8);
 }
 
 fn read_bits(bytes: &[u8; MAX_BYTES], start: usize, len: usize) -> u64 {
