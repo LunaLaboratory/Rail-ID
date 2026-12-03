@@ -11,6 +11,26 @@ pub const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrst
 /// Byte-to-sextet table. `0xFF` marks bytes outside the alphabet.
 pub const DECODE_TABLE: [u8; 256] = build_decode_table();
 
+/// Two sextets (12 bits) to one full byte plus the remaining four bits.
+///
+/// Index is `d0 << 6 | d1`; the value is `(byte << 4) | low_nibble`, where
+/// `byte = (d0 << 2) | (d1 >> 4)` and `low_nibble = d1 & 0x0f`.
+/// Four characters need two lookups and produce three bytes.
+const PAIR_DECODE_TABLE: [u16; 4096] = build_pair_decode_table();
+
+const fn build_pair_decode_table() -> [u16; 4096] {
+    let mut table = [0u16; 4096];
+    let mut index = 0usize;
+    while index < 4096 {
+        let first = ((index >> 6) & 0x3f) as u16;
+        let second = (index & 0x3f) as u16;
+        let byte = (first << 2) | (second >> 4);
+        table[index] = (byte << 4) | (second & 0x0f);
+        index += 1;
+    }
+    table
+}
+
 const fn build_decode_table() -> [u8; 256] {
     let mut table = [0xFFu8; 256];
     let mut index = 0usize;
@@ -123,17 +143,39 @@ pub fn decode_into(
     output.fill(0);
 
     let char_pad = encoded_len * 6 - total_bits;
+    let mut position = 0usize;
+    let mut index = 0usize;
+
+    // Four characters carry exactly three bytes. A single lookup replaces four
+    // shifts and stores, and one OR of the sextets validates the whole group.
+    while index + 4 <= input.len() {
+        let first = DECODE_TABLE[input[index] as usize];
+        let second = DECODE_TABLE[input[index + 1] as usize];
+        let third = DECODE_TABLE[input[index + 2] as usize];
+        let fourth = DECODE_TABLE[input[index + 3] as usize];
+        // Valid sextets are at most 0x3f; a 0xFF sentinel sets a high bit.
+        if first | second | third | fourth > 0x3f {
+            return Err(Error::Alphabet);
+        }
+        let first_key = ((u16::from(first) << 6) | u16::from(second)) as usize;
+        let second_key = ((u16::from(third) << 6) | u16::from(fourth)) as usize;
+        let left = PAIR_DECODE_TABLE[first_key] as usize;
+        let right = PAIR_DECODE_TABLE[second_key] as usize;
+        output[position] = (left >> 4) as u8;
+        output[position + 1] = (((left & 0x0f) << 4) | (right >> 8)) as u8;
+        output[position + 2] = ((((right >> 4) & 0x0f) << 4) | (right & 0x0f)) as u8;
+        position += 3;
+        index += 4;
+    }
+
+    // Formats whose length is not a multiple of four characters finish with
+    // the bit accumulator (at most three characters remain).
     let mut accumulator = 0u64;
     let mut pending = 0u32;
-    let mut position = 0usize;
-
-    for (index, &byte) in input.iter().enumerate() {
+    for &byte in &input[index..] {
         let digit = DECODE_TABLE[byte as usize];
         if digit == 0xFF {
             return Err(Error::Alphabet);
-        }
-        if index + 1 == input.len() && char_pad > 0 && digit & ((1u8 << char_pad) - 1) != 0 {
-            return Err(Error::Padding);
         }
         accumulator = (accumulator << 6) | u64::from(digit);
         pending += 6;
@@ -145,10 +187,15 @@ pub fn decode_into(
         accumulator &= (1u64 << pending) - 1;
     }
     if pending > 0 && position < byte_len {
-        // Flush the final partial byte, left-aligned like every other byte.
-        // Remaining pending bits are character padding and are discarded.
         output[position] = (accumulator << (8 - pending)) as u8;
         position += 1;
+    }
+
+    if char_pad > 0 {
+        let last = DECODE_TABLE[*input.last().expect("non-empty input") as usize];
+        if last & ((1u8 << char_pad) - 1) != 0 {
+            return Err(Error::Padding);
+        }
     }
 
     debug_assert_eq!(position, byte_len);

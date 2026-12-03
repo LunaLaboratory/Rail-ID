@@ -124,6 +124,8 @@ quick post-change run in
 The format-comparison rows (v1/v2/v4/v5, including batches) and the four-run
 summary are in
 [`../benches/results/20261204-v5-format-comparison.md`](../benches/results/20261204-v5-format-comparison.md).
+The decoder pair-table optimization and its before/after numbers are in
+[`../benches/results/20261204-v5-decode-optimized.md`](../benches/results/20261204-v5-decode-optimized.md).
 The Node harness and results are in [`../node/bench/`](../node/bench/); the
 Node binding is maintained for compatibility, not as the primary performance
 target. A WSL2 Linux run (with the OS CSPRNG caveat) is recorded in

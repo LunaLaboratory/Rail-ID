@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- perf(codec): decode four Base64URL characters per iteration using a 12-bit pair table (two lookups for three bytes) instead of a per-character accumulator. v5 decode dropped from ~100 ns/ID to ~17-25 ns/ID; all conformance and differential tests still pass. Recorded in `benches/results/20261204-v5-decode-optimized.md`.
 - bench: add v1/v2/v4/v5 decode, encode and generation comparisons (including v5 batches) to `benches/native.rs`, drop the redundant re-encode check from v5 decode, and record four full runs plus ratio analysis in `benches/results/20261204-v5-format-comparison.md`.
 - feat(v5): bump the C ABI to revision 5 and add `railid_v5_192_*` / `railid_v5_126_*` generation entry points, plus matching Node, Python and Go bindings and v5 decode fuzz targets. Binding tests updated for the new ABI (Phase 4).
 - feat(v5): add batch APIs (generate_many_192_*, generate_many_126_*, or_each_many_*) with contiguous encoded buffers and the shared affinity/cgroup/RAILID_MAX_WORKERS cap. TPM batches stay serialized and fail-closed (Phase 3).

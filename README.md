@@ -352,10 +352,13 @@ external format tag when values are mixed. C ABI revision 5 adds `railid_v5_192_
 Node exposes `generateV5192` / `generateV5126` (plus Buffer, batch and
 decode forms), Python `generate_v5_192` / `generate_v5_126`, and Go
 `GenerateV5_192` / `GenerateV5_126`. In the native benchmark, v5-126
-generation plus encoding is roughly 1.7-2.1x faster than v4 and 2.3-2.8x
-faster than v2 `B126`; v5-192 is about 1.1x faster than v1 (no clock read).
-See [`benches/results/20261204-v5-format-comparison.md`](benches/results/20261204-v5-format-comparison.md)
-for the full comparison. See [`docs/SPEC-v5.md`](docs/SPEC-v5.md).
+generation plus encoding is roughly 1.4x faster than v4 and 2.1x faster than
+v2 `B126`; v5-192 is about 1.25x faster than v1 (no clock read). Decoding
+is now about 17-25 ns/ID for v5 and 1.02-1.03x the speed of v1/v4, with v2
+still around 9x slower. See
+[`benches/results/20261204-v5-format-comparison.md`](benches/results/20261204-v5-format-comparison.md)
+and [`benches/results/20261204-v5-decode-optimized.md`](benches/results/20261204-v5-decode-optimized.md)
+for the full comparison and the decoder optimization. See [`docs/SPEC-v5.md`](docs/SPEC-v5.md).
 
 ## Bulk generation
 
