@@ -351,8 +351,11 @@ external format tag when values are mixed. C ABI revision 5 adds `railid_v5_192_
 `railid_v5_126_generate_encoded`, and their `*_os_only_encoded` variants;
 Node exposes `generateV5192` / `generateV5126` (plus Buffer, batch and
 decode forms), Python `generate_v5_192` / `generate_v5_126`, and Go
-`GenerateV5_192` / `GenerateV5_126`. See
-[`docs/SPEC-v5.md`](docs/SPEC-v5.md).
+`GenerateV5_192` / `GenerateV5_126`. In the native benchmark, v5-126
+generation plus encoding is roughly 1.7-2.1x faster than v4 and 2.3-2.8x
+faster than v2 `B126`; v5-192 is about 1.1x faster than v1 (no clock read).
+See [`benches/results/20261204-v5-format-comparison.md`](benches/results/20261204-v5-format-comparison.md)
+for the full comparison. See [`docs/SPEC-v5.md`](docs/SPEC-v5.md).
 
 ## Bulk generation
 

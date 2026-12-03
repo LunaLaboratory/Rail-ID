@@ -142,11 +142,7 @@ impl Id192 {
         crate::base64url::decode_into(input.as_bytes(), Self::BITS, Self::BINARY_LEN, &mut bytes)
             .map_err(|_| Error::InvalidEncoding)?;
 
-        let id = Self(bytes);
-        if id.encode_array().as_str() != input {
-            return Err(Error::InvalidEncoding);
-        }
-        Ok(id)
+        Ok(Self(bytes))
     }
 }
 
@@ -282,11 +278,7 @@ impl Id126 {
         crate::base64url::decode_into(input.as_bytes(), Self::BITS, Self::BINARY_LEN, &mut bytes)
             .map_err(|_| Error::InvalidEncoding)?;
 
-        let id = Self(bytes);
-        if id.encode_array().as_str() != input {
-            return Err(Error::InvalidEncoding);
-        }
-        Ok(id)
+        Ok(Self(bytes))
     }
 }
 
