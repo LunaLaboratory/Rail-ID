@@ -137,6 +137,8 @@ fn run(config: Config) {
     let single = bench_single(config);
     let encoded = bench_encoded(config);
     let encode_only = bench_encode(config);
+    let v5_192_generate = bench_v5_generate_192(config);
+    let v5_126_generate = bench_v5_generate_126(config);
     let v5_192_generate_encoded = bench_v5_generate_encoded_192(config);
     let v5_126_generate_encoded = bench_v5_generate_encoded_126(config);
     let v5_192_encode = bench_v5_encode_192(config);
@@ -159,6 +161,8 @@ fn run(config: Config) {
     print_row(&single);
     print_row(&encoded);
     print_row(&encode_only);
+    print_row(&v5_192_generate);
+    print_row(&v5_126_generate);
     print_row(&v5_192_generate_encoded);
     print_row(&v5_126_generate_encoded);
     print_row(&v5_192_encode);
@@ -388,6 +392,45 @@ fn bench_encode(config: Config) -> Row {
     Row {
         name: "`encode_into` (varied input)",
         output: "32-byte string",
+        ns_per_id: median(&mut samples),
+    }
+}
+
+
+fn bench_v5_generate_192(config: Config) -> Row {
+    for _ in 0..config.warmups {
+        black_box(V5Id192::generate_os_only().expect("v5-192 generation"));
+    }
+    let mut samples = Vec::with_capacity(config.samples);
+    for _ in 0..config.samples {
+        let started = Instant::now();
+        for _ in 0..config.single_iterations {
+            black_box(V5Id192::generate_os_only().expect("v5-192 generation"));
+        }
+        samples.push(started.elapsed().as_nanos() as f64 / config.single_iterations as f64);
+    }
+    Row {
+        name: "`v5-192 generate_os_only`",
+        output: "24-byte ID",
+        ns_per_id: median(&mut samples),
+    }
+}
+
+fn bench_v5_generate_126(config: Config) -> Row {
+    for _ in 0..config.warmups {
+        black_box(V5Id126::generate_os_only().expect("v5-126 generation"));
+    }
+    let mut samples = Vec::with_capacity(config.samples);
+    for _ in 0..config.samples {
+        let started = Instant::now();
+        for _ in 0..config.single_iterations {
+            black_box(V5Id126::generate_os_only().expect("v5-126 generation"));
+        }
+        samples.push(started.elapsed().as_nanos() as f64 / config.single_iterations as f64);
+    }
+    Row {
+        name: "`v5-126 generate_os_only`",
+        output: "16-byte ID",
         ns_per_id: median(&mut samples),
     }
 }

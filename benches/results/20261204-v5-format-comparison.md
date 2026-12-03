@@ -146,3 +146,19 @@ formats. With the benchmark consuming borrowed `as_bytes()`, v2 B126 decode is
 **18.9-27.2 ns/ID**, comparable to v4 and v5. `random_bytes()` was rewritten to
 extract up to 128 bits with a single `u128` load; the accessor costs about
 26 ns/ID instead of roughly 140 ns/ID.
+
+## Generation only: clock overhead is negligible (3 runs, ns/ID)
+
+| Workload | run1 | run2 | run3 |
+|---|---:|---:|---:|
+| v1 `generate_os_only` (reads cached clock) | 6.67 | 7.59 | 6.41 |
+| v5-192 `generate_os_only` (no clock) | 11.91 | 11.90 | 12.15 |
+| v5-126 `generate_os_only` (no clock) | 3.30 | 3.30 | 3.30 |
+
+The v1 clock is a thread-local cached 100 ms tick with a monotonic floor, so a
+single-ID generation pays roughly a cached load and a `max`, not a system call.
+v5-192 is actually slower than v1 per generation because it fills 24 OS bytes
+instead of v1's 19 bytes plus reduction. v5-126 is faster only because it fills
+16 bytes. The earlier format comparison's advantage for v5 therefore comes
+mostly from the simpler layout and the absence of a v2 format object, not from
+skipping the clock.
