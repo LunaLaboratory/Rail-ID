@@ -20,6 +20,7 @@ use railid::{
     generate, generate_many_encoded_batch, generate_many_encoded_into, generate_os_only, Profile,
     RailId, BINARY_LEN, ENCODED_LEN,
 };
+use railid::{RandomSource, SystemRandomSource};
 
 #[derive(Clone, Copy)]
 struct Config {
@@ -134,6 +135,8 @@ fn run(config: Config) {
     print_environment();
     println!();
 
+    let fill19 = bench_fill_os(config, 19);
+    let fill24 = bench_fill_os(config, 24);
     let single = bench_single(config);
     let encoded = bench_encoded(config);
     let encode_only = bench_encode(config);
@@ -158,6 +161,8 @@ fn run(config: Config) {
     println!();
     println!("| Workload | Output | Median/ID | Throughput |");
     println!("|---|---:|---:|---:|");
+    print_row(&fill19);
+    print_row(&fill24);
     print_row(&single);
     print_row(&encoded);
     print_row(&encode_only);
@@ -309,6 +314,33 @@ fn cpu_model() -> String {
     }
 }
 
+fn bench_fill_os(config: Config, bytes: usize) -> Row {
+    let mut source = SystemRandomSource;
+    let mut buffer = vec![0u8; bytes];
+    for _ in 0..config.warmups {
+        source.fill_os(&mut buffer).expect("OS randomness");
+        black_box(&buffer);
+    }
+    let mut samples = Vec::with_capacity(config.samples);
+    for _ in 0..config.samples {
+        let started = Instant::now();
+        for _ in 0..config.single_iterations {
+            source.fill_os(&mut buffer).expect("OS randomness");
+            black_box(&buffer);
+        }
+        samples.push(started.elapsed().as_nanos() as f64 / config.single_iterations as f64);
+    }
+    Row {
+        name: match bytes {
+            19 => "`fill_os` 19 bytes",
+            24 => "`fill_os` 24 bytes",
+            _ => "`fill_os`",
+        },
+        output: "OS bytes",
+        ns_per_id: median(&mut samples),
+    }
+}
+
 fn bench_single(config: Config) -> Row {
     for _ in 0..config.warmups {
         black_box(generate_os_only().expect("OS randomness"));
@@ -395,7 +427,6 @@ fn bench_encode(config: Config) -> Row {
         ns_per_id: median(&mut samples),
     }
 }
-
 
 fn bench_v5_generate_192(config: Config) -> Row {
     for _ in 0..config.warmups {

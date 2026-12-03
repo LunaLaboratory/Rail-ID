@@ -80,6 +80,15 @@ impl Id192 {
         Self(random)
     }
 
+    /// Construct from an already-valid random field.
+    ///
+    /// Used by the generation path to avoid an extra 24-byte move through
+    /// [`Self::from_parts`].
+    #[inline]
+    pub(crate) fn from_random(random: [u8; Self::BINARY_LEN]) -> Self {
+        Self(random)
+    }
+
     /// Return the 24-byte binary representation.
     #[must_use]
     pub const fn to_bytes(self) -> [u8; Self::BINARY_LEN] {

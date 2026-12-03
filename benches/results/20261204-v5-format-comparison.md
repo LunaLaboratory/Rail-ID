@@ -162,3 +162,15 @@ instead of v1's 19 bytes plus reduction. v5-126 is faster only because it fills
 16 bytes. The earlier format comparison's advantage for v5 therefore comes
 mostly from the simpler layout and the absence of a v2 format object, not from
 skipping the clock.
+
+## v5-192 generation: inline + skip the redundant copy (2 full runs)
+
+| Workload | before | after 1 | after 2 |
+|---|---:|---:|---:|
+| v5-192 `generate_os_only` | 11.91 - 12.15 ns/ID | 8.08 ns/ID | 8.02 ns/ID |
+
+The 24-byte `fill_os` itself costs 5.2 - 6.8 ns/ID, so the extra ~6 ns was not
+the OS fill: it was a non-inlined wrapper chain plus a 24-byte move through
+`from_parts`. Marking the small generation wrappers `#[inline]` and adding an
+internal `Id192::from_random` constructor removed it. v5-192 is now roughly at
+v1's generation cost (v1: 6.53 - 7.98 ns/ID across the same runs).

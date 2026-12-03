@@ -14,6 +14,7 @@ impl Id192 {
     /// # Errors
     ///
     /// Returns the entropy error reported by the selected source.
+    #[inline]
     pub fn generate(profile: Profile) -> Result<Self, Error> {
         let mut source = SystemRandomSource;
         Self::generate_with_source(profile, &mut source)
@@ -26,6 +27,7 @@ impl Id192 {
     /// # Errors
     ///
     /// See [`Id192::generate`].
+    #[inline]
     pub fn generate_os_only() -> Result<Self, Error> {
         Self::generate(Profile::OsOnlyDegraded)
     }
@@ -56,7 +58,7 @@ impl Id192 {
                 source.fill_os(&mut random).map_err(source_error)?;
             }
         }
-        Ok(Self::from_parts(random))
+        Ok(Self::from_random(random))
     }
 }
 
@@ -66,6 +68,7 @@ impl Id126 {
     /// # Errors
     ///
     /// Returns the entropy error reported by the selected source.
+    #[inline]
     pub fn generate(profile: Profile) -> Result<Self, Error> {
         let mut source = SystemRandomSource;
         Self::generate_with_source(profile, &mut source)
@@ -78,6 +81,7 @@ impl Id126 {
     /// # Errors
     ///
     /// See [`Id126::generate`].
+    #[inline]
     pub fn generate_os_only() -> Result<Self, Error> {
         Self::generate(Profile::OsOnlyDegraded)
     }
