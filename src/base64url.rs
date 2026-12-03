@@ -5,6 +5,9 @@
 //! reject when set. Encoders are byte-for-byte identical to the previous
 //! per-format implementations (see the differential tests at the bottom).
 
+#[cfg(target_arch = "x86_64")]
+mod simd;
+
 /// Unpadded Base64URL alphabet.
 pub const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 
@@ -119,6 +122,34 @@ pub fn encode_into(bytes: &[u8], total_bits: usize, output: &mut [u8]) -> usize 
 
 /// Decode `input` into the first `total_bits` bits of `output`.
 ///
+/// On x86_64 with AVX2, 192-bit (32-character) inputs use the SIMD kernel;
+/// every other format and CPU uses the scalar path. Both paths reject malformed
+/// input identically and produce byte-identical output.
+///
+/// # Errors
+///
+/// See `decode_into_scalar`.
+#[allow(unsafe_code)]
+pub fn decode_into(
+    input: &[u8],
+    total_bits: usize,
+    byte_len: usize,
+    output: &mut [u8],
+) -> Result<(), Error> {
+    #[cfg(target_arch = "x86_64")]
+    if total_bits == 192 && byte_len == 24 && input.len() == 32 && std::is_x86_feature_detected!("avx2") {
+        let array: &[u8; 32] = input.try_into().expect("length checked");
+        assert!(output.len() >= 24);
+        // SAFETY: the feature detection above guarantees AVX2 support.
+        unsafe {
+            return simd::decode_192(array, output);
+        }
+    }
+
+    decode_into_scalar(input, total_bits, byte_len, output)
+}
+
+///
 /// `byte_len` is the format's storage length in bytes; the caller passes a
 /// buffer of at least that length. The whole buffer is cleared first, so byte
 /// padding is zero and any trailing bytes of a larger buffer stay zero.
@@ -129,7 +160,7 @@ pub fn encode_into(bytes: &[u8], total_bits: usize, output: &mut [u8]) -> usize 
 /// [`Error::Alphabet`] for a byte outside the alphabet, and
 /// [`Error::Padding`] when a padding bit is set. Padding checks make
 /// every accepted spelling canonical, so no re-encode comparison is needed.
-pub fn decode_into(
+fn decode_into_scalar(
     input: &[u8],
     total_bits: usize,
     byte_len: usize,
@@ -307,7 +338,7 @@ mod tests {
         }
     }
 
-    fn pseudo_random(seed: &mut u64) -> u8 {
+    pub(super) fn pseudo_random(seed: &mut u64) -> u8 {
         *seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
         (*seed >> 56) as u8
     }
@@ -390,6 +421,44 @@ mod tests {
             decode_into(&output, total_bits, byte_len, &mut decoded).expect("decode");
             assert_eq!(decoded, bytes);
             assert_eq!(decoded, legacy::generic_decode(&output, total_bits));
+        }
+    }
+
+
+    #[cfg(target_arch = "x86_64")]
+    #[test]
+    fn avx2_matches_scalar_and_rejects_bad_alphabet() {
+        if !std::is_x86_feature_detected!("avx2") {
+            return;
+        }
+        let mut seed = 9u64;
+        for _ in 0..1024 {
+            let mut bytes = [0u8; 24];
+            for byte in &mut bytes {
+                *byte = super::tests::pseudo_random(&mut seed);
+            }
+            let mut encoded = [0u8; 32];
+            encode_into(&bytes, 192, &mut encoded);
+
+            let mut avx = [0u8; 24];
+            let mut scalar = [0u8; 24];
+            decode_into(&encoded, 192, 24, &mut avx).expect("AVX2 decode");
+            super::decode_into_scalar(&encoded, 192, 24, &mut scalar).expect("scalar decode");
+            assert_eq!(avx, bytes);
+            assert_eq!(avx, scalar);
+        }
+
+        let mut valid = [b'A'; 32];
+        let mut decoded = [0u8; 24];
+        assert_eq!(decode_into(&valid, 192, 24, &mut decoded), Ok(()));
+        for index in 0..32 {
+            valid[index] = b'=';
+            assert_eq!(
+                decode_into(&valid, 192, 24, &mut decoded),
+                Err(Error::Alphabet),
+                "index {index}"
+            );
+            valid[index] = b'A';
         }
     }
 

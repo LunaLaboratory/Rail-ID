@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- perf(codec): dispatch 192-bit (32-character) decoding through an AVX2 kernel at runtime, with alphabet validation and a scalar fallback for other formats/CPUs. Library decode drops from ~23-25 ns/ID to ~6.4-6.7 ns/ID; 21-character formats are unchanged. Differential and conformance tests pass.
 - perf(v5): inline the single-ID generation wrappers and construct `Id192` directly from the random buffer instead of moving it through `from_parts`. v5-192 generation drops from ~12 ns/ID to ~8 ns/ID (full runs); the 24-byte OS fill itself was not the bottleneck.
 - fix(v2): replace the bit-by-bit `random_bytes` / `random_field` extraction with a single `u128` load for widths up to 128 bits (wider formats keep the loop). Correct the benchmark row that attributed accessor cost to decoding: v2 B126 decode is ~19-27 ns/ID, comparable to v4/v5.
 - perf(codec): decode four Base64URL characters per iteration using a 12-bit pair table (two lookups for three bytes) instead of a per-character accumulator. v5 decode dropped from ~100 ns/ID to ~17-25 ns/ID; all conformance and differential tests still pass. Recorded in `benches/results/20261204-v5-decode-optimized.md`.
