@@ -87,6 +87,7 @@ Use the Docker recipe in `../README.md` for a clean Linux build environment.
 The integration tests cover:
 
 - 192-bit / 24-byte / 32-character invariants
+- frozen v5-192 / v5-126 vectors (known byte arrays and fixed strings)
 - timestamp boundaries (0, max, overflow)
 - random field top/bottom bit placement
 - all-ones / zero known vectors
@@ -144,6 +145,7 @@ the target hardware.
 - Real TPM hardware tests are manual/opt-in; CI may lack a TPM.
 - 32-bit targets are `cargo check` only; CI has no 32-bit runtime job.
 - macOS core/C ABI tests run in CI, but real macOS TPM hardware is not exercised.
+- The manual fork test is Unix-only and now covers v5-192/v5-126 as well; on Windows it is compile-checked out.
 - Fuzz smoke runs for 20 seconds per target in CI; long-running fuzzing is
   manual. The targets cover the v1, v2, v4 and both v5 string decoders.
 - Benchmark numbers are machine-, power-plan-, and firmware-dependent.

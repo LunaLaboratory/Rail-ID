@@ -594,3 +594,44 @@ fn encoded_batch_rejects_capacity_overflow() {
         Err(RailIdError::CapacityOverflow)
     );
 }
+
+#[test]
+fn v5_frozen_vectors() {
+    use railid::v5::{Id126, Id192};
+
+    // Frozen pseudo-random vectors: byte arrays are the source of truth and
+    // the strings below are committed so any codec change must match them.
+    let cases_192: [([u8; 24], &str); 3] = [
+        (
+            [
+                0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0c,
+                0x0d, 0x0e, 0x0f, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17,
+            ],
+            "AAECAwQFBgcICQoLDA0ODxAREhMUFRYX",
+        ),
+        ([0xA5; 24], "paWlpaWlpaWlpaWlpaWlpaWlpaWlpaWl"),
+        ([0xFF; 24], "________________________________"),
+    ];
+    for (bytes, expected) in cases_192 {
+        let id = Id192::from_bytes(bytes);
+        assert_eq!(id.encode(), expected);
+        assert_eq!(Id192::decode(expected).expect("valid v5-192").random(), bytes);
+    }
+
+    let cases_126: [([u8; 16], &str); 3] = [
+        (
+            [
+                0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0c,
+                0x0d, 0x0e, 0x0c,
+            ],
+            "AAECAwQFBgcICQoLDA0OD",
+        ),
+        ([0xA5, 0xA5, 0xA5, 0xA5, 0xA5, 0xA5, 0xA5, 0xA5, 0xA5, 0xA5, 0xA5, 0xA5, 0xA5, 0xA5, 0xA5, 0xA4], "paWlpaWlpaWlpaWlpaWlp"),
+        ([0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFC], "_____________________"),
+    ];
+    for (bytes, expected) in cases_126 {
+        let id = Id126::from_bytes(bytes);
+        assert_eq!(id.encode(), expected);
+        assert_eq!(Id126::decode(expected).expect("valid v5-126").random(), bytes);
+    }
+}

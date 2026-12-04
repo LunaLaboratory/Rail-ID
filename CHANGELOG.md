@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- test: freeze pseudo-random v5-192/v5-126 vectors in `tests/conformance.rs` and extend the manual Unix fork regression test with v5 singles and 1K batches (Linux target compile-checked).
 - fix(capi): add explicit v5 decode entry points (
 ailid_v5_192_decode, 
 ailid_v5_126_decode) and binary-length constants. Round-trip and malformed-input tests added; header consistency test updated.
