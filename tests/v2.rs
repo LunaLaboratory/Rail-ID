@@ -130,3 +130,22 @@ fn batches_share_one_stride_and_round_trip() {
     assert_eq!(strings.len(), 8);
     assert!(strings.iter().all(|value| value.len() == 32));
 }
+
+#[test]
+fn random_accessors_work_with_non_byte_aligned_timestamps() {
+    // 4 timestamp bits and 128 random bits: the u128 fast path would need a
+    // 17-byte window, so it must fall back to the bit-by-bit extraction.
+    let format = Format::build(
+        132,
+        TimeSelection::Specified(TimeSpec {
+            tick: Tick::Millis1,
+            bits: 4,
+        }),
+        true,
+    )
+    .expect("custom format");
+    let random = [0xA5u8; 16];
+    let id = Id::from_parts(&format, Some(1), &random).expect("from_parts");
+    assert_eq!(id.random_bytes(), random);
+    assert_eq!(id.random_field(), random);
+}

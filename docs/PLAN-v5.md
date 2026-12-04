@@ -195,6 +195,10 @@ Planning estimates only; split across turns as usual:
 - Phase 5: ~2–3 days (release engineering).
 
 ## 8. Decisions and remaining question
+- TPM batch chunks: Phase 1 chose 48 bytes (2 IDs) for v5-192 and 64 bytes (4 IDs) for v5-126, both within the 64-byte TPM response limit.
+- Scope note: the v2 `random_bytes`/`random_field` u128 fast path was added later while investigating the decode benchmark; it is a correctness-preserving fix, not a v5 format change.
+- v5 property tests live in `tests/v5.rs` (dedicated file) rather than being appended to `tests/proptest.rs`.
+
 
 Resolved (2026-12-03):
 

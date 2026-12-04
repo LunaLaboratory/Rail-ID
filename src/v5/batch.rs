@@ -15,14 +15,14 @@ use crate::{Profile, RandomSource, SystemRandomSource};
 
 /// Batches smaller than this stay serial to avoid thread-startup cost.
 const PARALLEL_MIN_IDS: usize = 64 * 1024;
-/// Upper bound on IDs assigned to one worker.
-const MIN_IDS_PER_WORKER: usize = 16 * 1024;
+/// One worker per this many IDs (a lower bound on worker count).
+const IDS_PER_WORKER: usize = 16 * 1024;
 
 fn os_worker_count_with_cpus(count: usize, cpus: usize) -> usize {
     if count < PARALLEL_MIN_IDS {
         return 1;
     }
-    (count / MIN_IDS_PER_WORKER).clamp(1, cpus.max(1))
+    (count / IDS_PER_WORKER).clamp(1, cpus.max(1))
 }
 
 fn os_worker_count(count: usize) -> usize {

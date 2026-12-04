@@ -48,11 +48,11 @@ v5-126 (16 bytes, 126 bits used)
 - Explicit degraded profile: OS CSPRNG only, selected deliberately
   (`generate_os_only`).
 - Per-ID entropy need: 24 bytes (`v5-192`) and 16 bytes (`v5-126`), with the
-  top two bits of the last byte masked for 126.
+  bottom two bits of the last byte masked for 126.
 - TPM batching must respect the 64-byte response limit. `v5-192` can read up to
-  60 bytes per command (20 × 3-byte groups) or a simpler 48 bytes (2 IDs);
-  `v5-126` can read up to 48 bytes (3 IDs). Exact chunk sizing is a Phase 1
-  decision, verified with the scripted TPM tests.
+  48 bytes per command (2 IDs of 24 bytes); `v5-126` reads 64 bytes
+  (4 IDs of 16 bytes), exactly the TPM response limit. This is the
+  Phase 1 decision recorded in PLAN-v5.md §8.
 - Fork safety reuses `reset_after_fork()` and the existing process generation
   counter; no inherited buffered bytes may be reused.
 
@@ -97,7 +97,7 @@ pub mod v5;
 ```
 
 Construction from arbitrary bytes must validate width and mask/ignore the two
-leading bits for 126. All existing error variants are reused; no new failure
+trailing bits for 126. All existing error variants are reused; no new failure
 modes are introduced beyond format selection.
 
 ## 7. Cross-language sketch (not implemented)
@@ -107,7 +107,9 @@ modes are introduced beyond format selection.
 - C ABI: additive revision 5 (implemented), `railid_v5_192_generate_encoded`,
   `railid_v5_126_generate_encoded`, matching `*_os_only_*` entry points, and
   explicit decode functions. Revision 4 symbols remain unchanged.
-- Node: `generateV5_192()`, `generateV5_126()`, buffer and batch variants,
+- Node: `generateV5192()`, `generateV5126()`, buffer and batch variants,
+  `decodeV5192()`, `decodeV5126()`, `no-tpm.js` mappings, `index.d.ts`.
+  napi-rs camel-cases underscores away in exported names.
   `decodeV5_192()`, `decodeV5_126()`, `no-tpm.js` mappings, `index.d.ts`.
 - Python (`railid-native`) and Go (`github.com/LunaLaboratory/Rail-ID/go`):
   expose the C ABI functions after the core and C ABI are stable.

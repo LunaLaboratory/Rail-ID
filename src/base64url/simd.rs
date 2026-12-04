@@ -49,10 +49,7 @@ pub(super) unsafe fn decode_192(input: &[u8; 32], output: &mut [u8]) -> Result<(
 
     let valid = _mm256_or_si256(
         _mm256_or_si256(upper_ok, lower_ok),
-        _mm256_or_si256(
-            _mm256_or_si256(digit_ok, minus_ok),
-            underscore_ok,
-        ),
+        _mm256_or_si256(_mm256_or_si256(digit_ok, minus_ok), underscore_ok),
     );
     if _mm256_movemask_epi8(_mm256_andnot_si256(valid, _mm256_set1_epi8(-1))) != 0 {
         return Err(Error::Alphabet);
@@ -61,16 +58,12 @@ pub(super) unsafe fn decode_192(input: &[u8; 32], output: &mut [u8]) -> Result<(
     let mut sextets = _mm256_blendv_epi8(upper, _mm256_add_epi8(lower, twenty_six), lower_ok);
     sextets = _mm256_blendv_epi8(sextets, _mm256_add_epi8(digit, fifty_two), digit_ok);
     sextets = _mm256_blendv_epi8(sextets, sixty_two, minus_ok);
-    sextets = _mm256_blendv_epi8(
-        sextets,
-        _mm256_set1_epi8(63),
-        underscore_ok,
-    );
+    sextets = _mm256_blendv_epi8(sextets, _mm256_set1_epi8(63), underscore_ok);
 
     // d0*64 + d1 and d2*64 + d3, then (first << 12) | second -> 24 bits.
     let weights8 = _mm256_setr_epi8(
-        64, 1, 64, 1, 64, 1, 64, 1, 64, 1, 64, 1, 64, 1, 64, 1, 64, 1, 64, 1, 64, 1, 64, 1,
-        64, 1, 64, 1, 64, 1, 64, 1,
+        64, 1, 64, 1, 64, 1, 64, 1, 64, 1, 64, 1, 64, 1, 64, 1, 64, 1, 64, 1, 64, 1, 64, 1, 64, 1,
+        64, 1, 64, 1, 64, 1,
     );
     let pairs = _mm256_maddubs_epi16(sextets, weights8);
     let weights16 = _mm256_setr_epi16(

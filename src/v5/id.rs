@@ -89,6 +89,12 @@ impl Id192 {
         Self(random)
     }
 
+    /// Construct from 24 bytes (same as [`Self::from_parts`]).
+    #[must_use]
+    pub const fn from_bytes(bytes: [u8; Self::BINARY_LEN]) -> Self {
+        Self(bytes)
+    }
+
     /// Return the 24-byte binary representation.
     #[must_use]
     pub const fn to_bytes(self) -> [u8; Self::BINARY_LEN] {
@@ -222,6 +228,12 @@ impl Id126 {
     pub fn from_parts(random: [u8; Self::BINARY_LEN]) -> Self {
         let value = u128::from_be_bytes(random) & MASK126;
         Self(value.to_be_bytes())
+    }
+
+    /// Construct from 16 bytes, masking the trailing two bits.
+    #[must_use]
+    pub fn from_bytes(bytes: [u8; Self::BINARY_LEN]) -> Self {
+        Self::from_parts(bytes)
     }
 
     /// Return the 16-byte binary representation.

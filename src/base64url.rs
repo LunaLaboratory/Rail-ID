@@ -137,13 +137,23 @@ pub fn decode_into(
     output: &mut [u8],
 ) -> Result<(), Error> {
     #[cfg(target_arch = "x86_64")]
-    if total_bits == 192 && byte_len == 24 && input.len() == 32 && std::is_x86_feature_detected!("avx2") {
+    if total_bits == 192
+        && byte_len == 24
+        && input.len() == 32
+        && std::is_x86_feature_detected!("avx2")
+    {
         let array: &[u8; 32] = input.try_into().expect("length checked");
         assert!(output.len() >= 24);
         // SAFETY: the feature detection above guarantees AVX2 support.
-        unsafe {
-            return simd::decode_192(array, output);
+        let result = unsafe { simd::decode_192(array, output) };
+        // Match the scalar path: it clears the whole buffer before decoding,
+        // so an error leaves zeros and any trailing bytes stay zero.
+        if result.is_err() {
+            output.fill(0);
+        } else if output.len() > 24 {
+            output[24..].fill(0);
         }
+        return result;
     }
 
     decode_into_scalar(input, total_bits, byte_len, output)
@@ -424,7 +434,6 @@ mod tests {
         }
     }
 
-
     #[cfg(target_arch = "x86_64")]
     #[test]
     fn avx2_matches_scalar_and_rejects_bad_alphabet() {
@@ -450,14 +459,29 @@ mod tests {
 
         let mut valid = [b'A'; 32];
         let mut decoded = [0u8; 24];
+        let mut scalar_decoded = [0u8; 24];
         assert_eq!(decode_into(&valid, 192, 24, &mut decoded), Ok(()));
+        // Invalid bytes at every position, and every possible byte value at
+        // one position: SIMD and scalar must agree exactly.
         for index in 0..32 {
-            valid[index] = b'=';
-            assert_eq!(
-                decode_into(&valid, 192, 24, &mut decoded),
-                Err(Error::Alphabet),
-                "index {index}"
-            );
+            for value in 0u16..256 {
+                valid[index] = value as u8;
+                let avx = decode_into(&valid, 192, 24, &mut decoded);
+                let scalar = super::decode_into_scalar(&valid, 192, 24, &mut scalar_decoded);
+                assert_eq!(avx, scalar, "index {index}, byte {value}");
+                if avx.is_ok() {
+                    assert_eq!(decoded, scalar_decoded);
+                }
+                assert_eq!(decoded, scalar_decoded, "buffer state");
+
+                // Oversized buffers must be zeroed identically by both paths.
+                let mut avx_buf = [0xEEu8; 40];
+                let mut scalar_buf = [0xEEu8; 40];
+                let avx = decode_into(&valid, 192, 24, &mut avx_buf);
+                let scalar = super::decode_into_scalar(&valid, 192, 24, &mut scalar_buf);
+                assert_eq!(avx, scalar);
+                assert_eq!(avx_buf, scalar_buf, "oversized buffer state");
+            }
             valid[index] = b'A';
         }
     }

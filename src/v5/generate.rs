@@ -88,7 +88,7 @@ impl Id126 {
 
     /// Generate a v5-126 value from an explicit entropy source.
     ///
-    /// The two leading bits of the 16-byte value are masked by
+    /// The two trailing bits of the 16-byte value are masked by
     /// [`Id126::from_parts`].
     ///
     /// # Errors

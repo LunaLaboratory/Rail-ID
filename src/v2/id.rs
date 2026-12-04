@@ -198,7 +198,10 @@ impl Id {
     ///
     /// Wider formats keep the original bit-by-bit path.
     fn random_bits_u128(&self, random_bits: usize, timestamp_bits: usize) -> Option<u128> {
-        if random_bits > 128 {
+        // The window starts at the timestamp byte; a non-byte-aligned
+        // timestamp offset consumes high window bits, so the random field
+        // must fit in what remains.
+        if random_bits > 128 - (timestamp_bits % 8) {
             return None;
         }
         let byte_start = timestamp_bits / 8;

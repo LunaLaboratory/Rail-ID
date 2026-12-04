@@ -7,7 +7,7 @@
 //!
 //! ```text
 //! v5-192: 192 random bits | 24 bytes | 32 Base64URL characters
-//! v5-126: 126 random bits | 16 bytes (top two bits zero) | 21 characters
+//! v5-126: 126 random bits | 16 bytes (bottom two bits zero) | 21 characters
 //! ```
 //!
 //! Encoded strings are **not** self-describing: a v5-192 value is

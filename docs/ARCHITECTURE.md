@@ -149,7 +149,7 @@ workspace, not in this repository.
 - `generate_many` returns either a complete result or an error; partial batches
   are not exposed.
 - Bulk OS workers are scoped threads; they terminate before the call returns.
-- Generated IDs are not retained across calls; the caller owns the result.
+- Generated IDs are not retained across calls; the caller owns the result. The AVX2 decode kernel in `src/base64url/simd.rs` and its dispatch wrapper are a second, explicitly documented exception: the kernel uses unaligned loads/stores behind `is_x86_feature_detected!("avx2")` and validates the alphabet before packing; the scalar path remains the fallback for every other format and CPU.
 
 ## Features and platforms
 

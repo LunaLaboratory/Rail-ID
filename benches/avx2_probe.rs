@@ -4,9 +4,12 @@
 //! cargo bench --bench avx2_probe
 //! ```
 
+#[cfg(target_arch = "x86_64")]
 use std::hint::black_box;
+#[cfg(target_arch = "x86_64")]
 use std::time::Instant;
 
+#[cfg(target_arch = "x86_64")]
 use railid::v5::Id192;
 
 #[cfg(target_arch = "x86_64")]
@@ -69,14 +72,16 @@ unsafe fn decode32_avx2(input: &[u8; 32]) -> [u8; 24] {
 
     // Adjacent sextets: d0 + d1*64, d2 + d3*64 (16-bit values).
     let weights8 = _mm256_setr_epi8(
-        64, 1, 64, 1, 64, 1, 64, 1, 64, 1, 64, 1, 64, 1, 64, 1, 64, 1, 64, 1, 64, 1, 64, 1,
-        64, 1, 64, 1, 64, 1, 64, 1,
+        64, 1, 64, 1, 64, 1, 64, 1, 64, 1, 64, 1, 64, 1, 64, 1, 64, 1, 64, 1, 64, 1, 64, 1, 64, 1,
+        64, 1, 64, 1, 64, 1,
     );
 
     let pairs = _mm256_maddubs_epi16(sextets, weights8);
 
     // Four sextets: v01 + v23*4096 = 24 bits in a 32-bit lane.
-    let weights16 = _mm256_setr_epi16(4096, 1, 4096, 1, 4096, 1, 4096, 1, 4096, 1, 4096, 1, 4096, 1, 4096, 1);
+    let weights16 = _mm256_setr_epi16(
+        4096, 1, 4096, 1, 4096, 1, 4096, 1, 4096, 1, 4096, 1, 4096, 1, 4096, 1,
+    );
     let packed = _mm256_madd_epi16(pairs, weights16);
 
     let mut lanes = [0u32; 8];
@@ -91,6 +96,7 @@ unsafe fn decode32_avx2(input: &[u8; 32]) -> [u8; 24] {
     output
 }
 
+#[cfg(target_arch = "x86_64")]
 fn inputs() -> Vec<[u8; 32]> {
     let mut list = Vec::with_capacity(1024);
     for index in 0..1024u32 {
@@ -104,11 +110,13 @@ fn inputs() -> Vec<[u8; 32]> {
     list
 }
 
+#[cfg(target_arch = "x86_64")]
 fn median(values: &mut [f64]) -> f64 {
     values.sort_by(|a, b| a.total_cmp(b));
     values[values.len() / 2]
 }
 
+#[cfg(target_arch = "x86_64")]
 fn main() {
     if !std::is_x86_feature_detected!("avx2") {
         println!("AVX2 unavailable; probe skipped.");
@@ -116,7 +124,6 @@ fn main() {
     }
 
     let list = inputs();
-
 
     // Differential check against the library decoder.
     for input in &list {
@@ -171,4 +178,9 @@ fn main() {
         1_000.0 / scalar_ns
     );
     println!("\nspeedup: {:.2}x", scalar_ns / avx2_ns);
+}
+
+#[cfg(not(target_arch = "x86_64"))]
+fn main() {
+    println!("AVX2 probe requires x86_64; skipped.");
 }
