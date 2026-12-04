@@ -18,6 +18,10 @@ extern "C" {
 #define RAILID_V5_192_ENCODED_LEN 32u
 #define RAILID_V5_126_ENCODED_LEN 21u
 
+/* Binary lengths written by the v5 decode entry points. */
+#define RAILID_V5_192_BINARY_LEN 24u
+#define RAILID_V5_126_BINARY_LEN 16u
+
 #define RAILID_PROFILE_TPM_HYBRID 0u
 #define RAILID_PROFILE_OS_ONLY 1u
 
@@ -72,6 +76,16 @@ int32_t railid_v5_192_generate_encoded(uint8_t *out, size_t len);
 int32_t railid_v5_192_generate_os_only_encoded(uint8_t *out, size_t len);
 int32_t railid_v5_126_generate_encoded(uint8_t *out, size_t len);
 int32_t railid_v5_126_generate_os_only_encoded(uint8_t *out, size_t len);
+
+/*
+ * Decode one v5 value: 32 (v5-192) or 21 (v5-126) ASCII bytes in,
+ * 24 or 16 raw bytes out. Malformed input returns
+ * RAILID_ERROR_INVALID_INPUT and writes nothing.
+ */
+int32_t railid_v5_192_decode(const uint8_t *input, size_t input_len,
+                             uint8_t *out, size_t out_len);
+int32_t railid_v5_126_decode(const uint8_t *input, size_t input_len,
+                             uint8_t *out, size_t out_len);
 
 /*
  * Generate `count` IDs into one contiguous block (`count * 32` bytes, no

@@ -13,6 +13,7 @@
 #![allow(unsafe_code)]
 
 use std::os::raw::c_char;
+use std::str;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::slice;
 
@@ -55,6 +56,10 @@ pub const RAILID_V4_ENCODED_LEN: usize = 21;
 /// Number of ASCII bytes in an encoded v5-192 / v5-126 value.
 pub const RAILID_V5_192_ENCODED_LEN: usize = 32;
 pub const RAILID_V5_126_ENCODED_LEN: usize = 21;
+/// Number of raw bytes written by [`railid_v5_192_decode`].
+pub const RAILID_V5_192_BINARY_LEN: usize = 24;
+/// Number of raw bytes written by [`railid_v5_126_decode`].
+pub const RAILID_V5_126_BINARY_LEN: usize = 16;
 
 /// C ABI revision. This is independent of the crate version and only changes
 /// when an exported signature or the status-code contract changes.
@@ -199,6 +204,64 @@ unsafe fn v4_generate_encoded(profile: Profile, out: *mut u8, len: usize) -> i32
     }
 }
 
+
+
+macro_rules! v5_decode {
+    ($name:ident, $id:ty, $encoded_len:expr, $binary_len:expr) => {
+        #[doc = concat!("Decode one v5 value (", stringify!($encoded_len), " ASCII bytes in, ", stringify!($binary_len), " bytes out).")]
+        ///
+        /// # Safety
+        ///
+        /// `input` must point to `input_len` readable bytes and `out` to at
+        /// least `out_len` writable bytes.
+        #[no_mangle]
+        pub unsafe extern "C" fn $name(
+            input: *const u8,
+            input_len: usize,
+            out: *mut u8,
+            out_len: usize,
+        ) -> i32 {
+            if input.is_null() || out.is_null() {
+                return RAILID_ERROR_NULL_POINTER;
+            }
+            if input_len != $encoded_len {
+                return RAILID_ERROR_INVALID_INPUT;
+            }
+            if out_len < $binary_len {
+                return RAILID_ERROR_BUFFER_TOO_SMALL;
+            }
+            let bytes = slice::from_raw_parts(input, input_len);
+            let text = match str::from_utf8(bytes) {
+                Ok(text) => text,
+                Err(_) => return RAILID_ERROR_INVALID_INPUT,
+            };
+            let decoded = catch_unwind(AssertUnwindSafe(|| <$id>::decode(text)));
+            match decoded {
+                Ok(Ok(id)) => {
+                    // SAFETY: the caller guarantees `out_len` writable bytes.
+                    let destination = slice::from_raw_parts_mut(out, $binary_len);
+                    destination.copy_from_slice(&id.to_bytes());
+                    RAILID_OK
+                }
+                Ok(Err(error)) => v5_error_code(error),
+                Err(_) => RAILID_ERROR_PANIC,
+            }
+        }
+    };
+}
+
+v5_decode!(
+    railid_v5_192_decode,
+    railid::v5::Id192,
+    RAILID_V5_192_ENCODED_LEN,
+    RAILID_V5_192_BINARY_LEN
+);
+v5_decode!(
+    railid_v5_126_decode,
+    railid::v5::Id126,
+    RAILID_V5_126_ENCODED_LEN,
+    RAILID_V5_126_BINARY_LEN
+);
 
 fn v5_error_code(error: railid::v5::Error) -> i32 {
     use railid::v5::Error;
@@ -485,6 +548,59 @@ mod tests {
         );
     }
 
+
+    #[test]
+    fn v5_decode_round_trips_both_widths() {
+        let mut encoded192 = [0u8; RAILID_V5_192_ENCODED_LEN];
+        assert_eq!(
+            unsafe { railid_v5_192_generate_os_only_encoded(encoded192.as_mut_ptr(), encoded192.len()) },
+            RAILID_OK
+        );
+        let mut raw192 = [0u8; RAILID_V5_192_BINARY_LEN];
+        assert_eq!(
+            unsafe { railid_v5_192_decode(encoded192.as_ptr(), encoded192.len(), raw192.as_mut_ptr(), raw192.len()) },
+            RAILID_OK
+        );
+        let text = std::str::from_utf8(&encoded192).expect("ASCII");
+        assert_eq!(&raw192, &railid::v5::Id192::decode(text).expect("valid").to_bytes());
+
+        let mut encoded126 = [0u8; RAILID_V5_126_ENCODED_LEN];
+        assert_eq!(
+            unsafe { railid_v5_126_generate_os_only_encoded(encoded126.as_mut_ptr(), encoded126.len()) },
+            RAILID_OK
+        );
+        let mut raw126 = [0u8; RAILID_V5_126_BINARY_LEN];
+        assert_eq!(
+            unsafe { railid_v5_126_decode(encoded126.as_ptr(), encoded126.len(), raw126.as_mut_ptr(), raw126.len()) },
+            RAILID_OK
+        );
+        let text = std::str::from_utf8(&encoded126).expect("ASCII");
+        assert_eq!(&raw126, &railid::v5::Id126::decode(text).expect("valid").to_bytes());
+    }
+
+    #[test]
+    fn v5_decode_rejects_bad_inputs() {
+        let mut input = [b'A'; RAILID_V5_192_ENCODED_LEN];
+        let mut out = [0u8; RAILID_V5_192_BINARY_LEN];
+        assert_eq!(
+            unsafe { railid_v5_192_decode(std::ptr::null(), input.len(), out.as_mut_ptr(), out.len()) },
+            RAILID_ERROR_NULL_POINTER
+        );
+        assert_eq!(
+            unsafe { railid_v5_192_decode(input.as_ptr(), input.len() - 1, out.as_mut_ptr(), out.len()) },
+            RAILID_ERROR_INVALID_INPUT
+        );
+        assert_eq!(
+            unsafe { railid_v5_192_decode(input.as_ptr(), input.len(), out.as_mut_ptr(), out.len() - 1) },
+            RAILID_ERROR_BUFFER_TOO_SMALL
+        );
+        input[0] = b'=';
+        assert_eq!(
+            unsafe { railid_v5_192_decode(input.as_ptr(), input.len(), out.as_mut_ptr(), out.len()) },
+            RAILID_ERROR_INVALID_INPUT
+        );
+    }
+
     #[test]
     fn v5_tpm_profile_fails_closed_without_tpm() {
         let mut output = [0u8; RAILID_V5_192_ENCODED_LEN];
@@ -758,6 +874,8 @@ mod tests {
             "railid_v5_192_generate_os_only_encoded",
             "railid_v5_126_generate_encoded",
             "railid_v5_126_generate_os_only_encoded",
+            "railid_v5_192_decode",
+            "railid_v5_126_decode",
             "railid_generate_many_encoded",
             "railid_reset_after_fork",
             "railid_version",

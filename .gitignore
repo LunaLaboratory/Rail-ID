@@ -2,3 +2,4 @@
 /railid-tpm/target
 /.local-npm/
 /railid-capi/target
+/.local/

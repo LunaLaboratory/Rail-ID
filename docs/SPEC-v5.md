@@ -106,7 +106,8 @@ modes are introduced beyond format selection.
   `inspect --v5-* <id>`.
 - C ABI: additive revision 5 (implemented), `railid_v5_192_generate_encoded`,
   `railid_v5_126_generate_encoded`, matching `*_os_only_*` entry points, and
-  explicit decode functions. Revision 4 symbols remain unchanged.
+  explicit decode functions `railid_v5_192_decode` / `railid_v5_126_decode`
+  (validated ASCII in, raw bytes out). Revision 4 symbols remain unchanged.
 - Node: `generateV5192()`, `generateV5126()`, buffer and batch variants,
   `decodeV5192()`, `decodeV5126()`, `no-tpm.js` mappings, `index.d.ts`.
   napi-rs camel-cases underscores away in exported names.
