@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+
+## 5.4.0 (2026-12-05)
+
 - perf(v2): decode into a byte-length-sized slice instead of the full 128-byte Id storage, removing a redundant zeroing of the unused tail; v2 decode is now close to the v5 decode cost.
 - perf(v2): store custom-format warnings as a bitmask and materialize their strings lazily in `warnings()`, removing the per-`force` `Vec`/`String` allocations while preserving the API and messages.
 - perf(codec): encode four Base64URL characters with two pair-table lookups instead of four, and mask `Id126` trailing bits directly. v5-126 encode drops from ~30.8 to ~7.4 ns/ID and v5-192 from ~20.2 to ~10.1 ns/ID; see `benches/results/20261206-format-cost-analysis.md`.
