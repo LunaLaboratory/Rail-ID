@@ -29,5 +29,5 @@ The 21-character formats are unchanged because the kernel only handles the
 
 ## Not done
 
-- aarch64/NEON kernel (the scalar fallback is used there)
-- SIMD encode (the standalone probe measured decode only)
+- aarch64/NEON runtime verification on real hardware (kernels are implemented and compile-checked)
+- SIMD encode on x86_64 (evaluated and rejected; see 20261204-simd-encode-evaluation.md)
