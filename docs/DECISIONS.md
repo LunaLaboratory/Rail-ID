@@ -339,3 +339,27 @@ deferred until measured and justified; MSRV stays 1.85 by default.
 temporary period where two implementations coexist behind tests. Any codec bug
 affects every format, so byte-for-byte differential testing and unchanged
 conformance vectors are release gates.
+
+## ADR-017: x86_64-only AVX2 decode with a portable fallback
+
+**Status:** Accepted (2026-12-05)
+
+**Context:** A standalone AVX2 kernel decoded 32-character 192-bit values at
+~2.8 ns/ID versus ~16-17 ns/ID scalar (about 6x). The repository documents
+crate-wide `#![deny(unsafe_code)]` except for small OS FFI shims, targets
+several architectures (including aarch64), and ADR-016 calls for one shared
+codec with byte-for-byte differential testing.
+
+**Decision:** Adopt the AVX2 kernel only for the 32-character 192-bit decode
+path on x86_64, behind `is_x86_feature_detected!("avx2")`. `src/base64url/simd.rs`
+is the explicitly allowed unsafe module; the dispatch wrapper is narrowly
+allowed too. Every other format and every other CPU/ISA uses the scalar
+pair-table path. The kernel validates the alphabet with a movemask and matches
+the scalar buffer-clearing contract exactly. Differential tests cover 1024
+random vectors, all 256 byte values at all 32 positions, and oversized buffers.
+
+**Consequences:** x86_64 AVX2 hosts get ~6.4-6.7 ns/ID decoding instead of
+~23-25 ns/ID; 21-character formats and non-AVX2/aarch64 hosts are unchanged.
+An aarch64 NEON kernel and SIMD encoding are deferred until measured on real
+hardware. The unsafe surface is limited to one small module plus one dispatch
+wrapper, documented in ARCHITECTURE.md.

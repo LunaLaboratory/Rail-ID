@@ -100,7 +100,7 @@ Construction from arbitrary bytes must validate width and mask/ignore the two
 trailing bits for 126. All existing error variants are reused; no new failure
 modes are introduced beyond format selection.
 
-## 7. Cross-language sketch (not implemented)
+## 7. Cross-language sketch (implemented in Phase 4; native republish pending)
 
 - CLI: `railid generate --v5-192` / `--v5-126`, `decode --v5-* <id>`,
   `inspect --v5-* <id>`.
@@ -134,6 +134,7 @@ byte arrays and round trips, and freeze them in `tests/conformance.rs`.
 
 ## 9. Compatibility
 
+- The 32-character decode path uses AVX2 on x86_64 with runtime feature detection; non-AVX2 CPUs, aarch64, and all 21-character formats use the scalar pair-table codec. Wire output is identical; only throughput differs. An aarch64 NEON kernel is deferred (see ADR-017).
 - v1/v2/v4 wire formats, conformance vectors, and behaviors are unchanged.
 - No cross-format decoding: an explicit API/flag selects the format.
 - Existing C ABI revision 4 continues to work; revision 5 is additive.
