@@ -134,25 +134,36 @@ pub fn encode_into(bytes: &[u8], total_bits: usize, output: &mut [u8]) -> usize 
     index
 }
 
-/// Decode the 21-character 126-bit form: 20 characters through the 32-character
-/// SIMD kernel, then the final character and the two padding bits in scalar.
+/// Decode the 21-character 126-bit form: 20 characters through the dedicated
+/// 5-group SIMD kernel, then the final character in scalar.
 #[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
 #[allow(unsafe_code)]
 fn decode_126_simd(input: &[u8; 21], output: &mut [u8]) -> Result<(), Error> {
     assert!(output.len() >= 16);
 
-    let mut padded = [b'A'; 32];
-    padded[..20].copy_from_slice(&input[..20]);
-    let mut decoded = [0u8; 24];
-
     #[cfg(target_arch = "x86_64")]
-    let result = unsafe { simd::decode_192(&padded, &mut decoded) };
-    #[cfg(target_arch = "aarch64")]
-    let result = unsafe { neon::decode_192(&padded, &mut decoded) };
+    {
+        let first: &[u8; 20] = input[..20].try_into().expect("length checked");
+        // SAFETY: AVX2 was checked by the dispatcher.
+        let result = unsafe { simd::decode_20(first, &mut output[..15]) };
+        if result.is_err() {
+            output.fill(0);
+            return result;
+        }
+    }
 
-    if result.is_err() {
-        output.fill(0);
-        return result;
+    #[cfg(target_arch = "aarch64")]
+    {
+        let mut padded = [b'A'; 32];
+        padded[..20].copy_from_slice(&input[..20]);
+        let mut decoded = [0u8; 24];
+        // SAFETY: NEON is baseline on aarch64.
+        let result = unsafe { neon::decode_192(&padded, &mut decoded) };
+        if result.is_err() {
+            output.fill(0);
+            return result;
+        }
+        output[..15].copy_from_slice(&decoded[..15]);
     }
 
     let last = DECODE_TABLE[input[20] as usize];
@@ -164,7 +175,6 @@ fn decode_126_simd(input: &[u8; 21], output: &mut [u8]) -> Result<(), Error> {
     // payload. The two unused bits are the low bits of byte 15, left zero by
     // the left shift below.
 
-    output[..15].copy_from_slice(&decoded[..15]);
     output[15] = last << 2;
     if output.len() > 16 {
         output[16..].fill(0);

@@ -1,8 +1,7 @@
-//! AVX2 Base64URL decode kernel used by the 192-bit (32-character) path and
-//! by the first 20 characters of the 126-bit path.
+//! AVX2 Base64URL decode kernels: 32 characters (192-bit) and 20 characters
+//! (the SIMD part of 126-bit).
 //!
-//! Every other width and every CPU without AVX2 uses the scalar codec. The
-//! kernel is deliberately tiny: alphabet validation plus 32 -> 24 byte packing.
+//! Every other width and every CPU without AVX2 uses the scalar codec.
 
 #![allow(unsafe_code)]
 
@@ -10,20 +9,19 @@ use super::Error;
 
 use std::arch::x86_64::*;
 
-/// Decode 32 Base64URL characters into 24 bytes.
+/// Validate and pack one 32-character vector into `groups` three-byte groups.
 ///
-/// # Errors
-///
-/// Returns [`Error::Alphabet`] if any byte is outside the alphabet.
-///
-/// # Safety
-///
-/// The caller must ensure the CPU supports AVX2.
+/// Only the low `valid_bits` characters are validated; the rest are padding
+/// 'A' bytes supplied by the caller. Exactly `groups * 3` bytes are written.
 #[target_feature(enable = "avx2")]
-pub(super) unsafe fn decode_192(input: &[u8; 32], output: &mut [u8]) -> Result<(), Error> {
-    debug_assert!(output.len() >= 24);
+unsafe fn decode_vector(
+    source: __m256i,
+    valid_bits: u32,
+    groups: usize,
+    output: &mut [u8],
+) -> Result<(), Error> {
+    debug_assert!(output.len() >= groups * 3);
 
-    let source = _mm256_loadu_si256(input.as_ptr().cast::<__m256i>());
     let twenty_six = _mm256_set1_epi8(26);
     let fifty_two = _mm256_set1_epi8(52);
     let sixty_two = _mm256_set1_epi8(62);
@@ -52,7 +50,13 @@ pub(super) unsafe fn decode_192(input: &[u8; 32], output: &mut [u8]) -> Result<(
         _mm256_or_si256(upper_ok, lower_ok),
         _mm256_or_si256(_mm256_or_si256(digit_ok, minus_ok), underscore_ok),
     );
-    if _mm256_movemask_epi8(_mm256_andnot_si256(valid, _mm256_set1_epi8(-1))) != 0 {
+    let bad = _mm256_movemask_epi8(_mm256_andnot_si256(valid, _mm256_set1_epi8(-1))) as u32;
+    let mask = if valid_bits >= 32 {
+        u32::MAX
+    } else {
+        (1u32 << valid_bits) - 1
+    };
+    if bad & mask != 0 {
         return Err(Error::Alphabet);
     }
 
@@ -74,10 +78,34 @@ pub(super) unsafe fn decode_192(input: &[u8; 32], output: &mut [u8]) -> Result<(
 
     let mut lanes = [0u32; 8];
     _mm256_storeu_si256(lanes.as_mut_ptr().cast::<__m256i>(), packed);
-    for (index, value) in lanes.iter().enumerate() {
+    for (index, value) in lanes[..groups].iter().enumerate() {
         output[index * 3] = (*value >> 16) as u8;
         output[index * 3 + 1] = (*value >> 8) as u8;
         output[index * 3 + 2] = *value as u8;
     }
     Ok(())
+}
+
+/// Decode 32 Base64URL characters into 24 bytes.
+///
+/// # Safety
+///
+/// The caller must ensure the CPU supports AVX2.
+#[target_feature(enable = "avx2")]
+pub(super) unsafe fn decode_192(input: &[u8; 32], output: &mut [u8]) -> Result<(), Error> {
+    let source = _mm256_loadu_si256(input.as_ptr().cast::<__m256i>());
+    decode_vector(source, 32, 8, output)
+}
+
+/// Decode the first 20 Base64URL characters of a 126-bit value into 15 bytes.
+///
+/// # Safety
+///
+/// The caller must ensure the CPU supports AVX2.
+#[target_feature(enable = "avx2")]
+pub(super) unsafe fn decode_20(input: &[u8; 20], output: &mut [u8]) -> Result<(), Error> {
+    let mut padded = [b'A'; 32];
+    padded[..20].copy_from_slice(input);
+    let source = _mm256_loadu_si256(padded.as_ptr().cast::<__m256i>());
+    decode_vector(source, 20, 5, output)
 }
