@@ -65,3 +65,29 @@ SIMD features so either configuration is verifiable at every version.
 - C ABI revision 4 remains available; v5 is additive as revision 5.
 - The 4.x line is not being yanked; the old `nekomakura-nyan/rail-id` upstream
   stays frozen at 4.3.2.
+
+## Published (2026-12-05)
+
+All four versions are live on every registry. Each version was built and
+verified by GitHub Actions on a signed `v*` tag before publication.
+
+| Version | crates.io (`railid` / `railid-tpm`) | npm (main + 10 platform packages) | PyPI (`railid-native`) | GitHub release |
+|---|---|---|---|---|
+| 5.0.0 | published | published | published | published |
+| 5.1.0 | published | published | published | published |
+| 5.2.0 | published | published | published | published |
+| 5.3.0 | published | published | published | published |
+
+Notes:
+
+- crates.io: `railid-tpm` was published first and awaited indexing before
+  `railid` at each version.
+- npm: OIDC Trusted Publishing with `ci.yml` and the `npm-release` environment.
+  Expired or stage-only publisher configurations were replaced with direct
+  `npm publish` permission; npm's 429 rate limit required spaced retries.
+- PyPI: Trusted Publishing via `python.yml`; `python.yml` now also triggers on
+  `v*` tags and supports `workflow_dispatch` with a `tag` input.
+- GitHub: signed annotated tags, attested C ABI tarballs, CycloneDX SBOM,
+  `SHA256SUMS-v*`, SPEC/benchmark assets; releases published (not drafts).
+- aarch64 NEON kernels were runtime-verified on a Raspberry Pi 4 before the
+  first v5 publish (`benches/results/20261205-rpi4-arm64-v5.md`).
