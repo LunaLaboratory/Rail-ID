@@ -1,4 +1,4 @@
-//! AVX2 Base64URL decode kernels: 32 characters (192-bit) and 20 characters
+//! AVX2 Base64URL decode kernels: 32 characters (192-bit) and 20/21 characters
 //! (the SIMD part of 126-bit).
 //!
 //! Every other width and every CPU without AVX2 uses the scalar codec.
@@ -9,19 +9,12 @@ use super::Error;
 
 use std::arch::x86_64::*;
 
-/// Validate and pack one 32-character vector into `groups` three-byte groups.
+/// Validate and map one 32-byte character vector to 32 sextets.
 ///
-/// Only the low `valid_bits` characters are validated; the rest are padding
-/// 'A' bytes supplied by the caller. Exactly `groups * 3` bytes are written.
+/// Only the low `valid_bits` bytes are validated; the remaining bytes are
+/// padding 'A' bytes supplied by the caller.
 #[target_feature(enable = "avx2")]
-unsafe fn decode_vector(
-    source: __m256i,
-    valid_bits: u32,
-    groups: usize,
-    output: &mut [u8],
-) -> Result<(), Error> {
-    debug_assert!(output.len() >= groups * 3);
-
+unsafe fn sextets_32(source: __m256i, valid_bits: u32) -> Result<__m256i, Error> {
     let twenty_six = _mm256_set1_epi8(26);
     let fifty_two = _mm256_set1_epi8(52);
     let sixty_two = _mm256_set1_epi8(62);
@@ -63,9 +56,18 @@ unsafe fn decode_vector(
     let mut sextets = _mm256_blendv_epi8(upper, _mm256_add_epi8(lower, twenty_six), lower_ok);
     sextets = _mm256_blendv_epi8(sextets, _mm256_add_epi8(digit, fifty_two), digit_ok);
     sextets = _mm256_blendv_epi8(sextets, sixty_two, minus_ok);
-    sextets = _mm256_blendv_epi8(sextets, _mm256_set1_epi8(63), underscore_ok);
+    Ok(_mm256_blendv_epi8(
+        sextets,
+        _mm256_set1_epi8(63),
+        underscore_ok,
+    ))
+}
 
-    // d0*64 + d1 and d2*64 + d3, then (first << 12) | second -> 24 bits.
+/// Pack `groups` four-sextet groups into three bytes each.
+#[target_feature(enable = "avx2")]
+unsafe fn pack_groups(sextets: __m256i, groups: usize, output: &mut [u8]) {
+    debug_assert!(output.len() >= groups * 3);
+
     let weights8 = _mm256_setr_epi8(
         64, 1, 64, 1, 64, 1, 64, 1, 64, 1, 64, 1, 64, 1, 64, 1, 64, 1, 64, 1, 64, 1, 64, 1, 64, 1,
         64, 1, 64, 1, 64, 1,
@@ -83,7 +85,6 @@ unsafe fn decode_vector(
         output[index * 3 + 1] = (*value >> 8) as u8;
         output[index * 3 + 2] = *value as u8;
     }
-    Ok(())
 }
 
 /// Decode 32 Base64URL characters into 24 bytes.
@@ -94,10 +95,12 @@ unsafe fn decode_vector(
 #[target_feature(enable = "avx2")]
 pub(super) unsafe fn decode_192(input: &[u8; 32], output: &mut [u8]) -> Result<(), Error> {
     let source = _mm256_loadu_si256(input.as_ptr().cast::<__m256i>());
-    decode_vector(source, 32, 8, output)
+    let sextets = sextets_32(source, 32)?;
+    pack_groups(sextets, 8, output);
+    Ok(())
 }
 
-/// Decode the first 20 Base64URL characters of a 126-bit value into 15 bytes.
+/// Decode the first 20 characters of a 126-bit value into 15 bytes.
 ///
 /// # Safety
 ///
@@ -107,5 +110,7 @@ pub(super) unsafe fn decode_20(input: &[u8; 20], output: &mut [u8]) -> Result<()
     let mut padded = [b'A'; 32];
     padded[..20].copy_from_slice(input);
     let source = _mm256_loadu_si256(padded.as_ptr().cast::<__m256i>());
-    decode_vector(source, 20, 5, output)
+    let sextets = sextets_32(source, 20)?;
+    pack_groups(sextets, 5, output);
+    Ok(())
 }

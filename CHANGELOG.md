@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- bench: evaluate folding the 126-bit scalar tail into the AVX2 kernel (`_mm256_extract_epi8`); measured slower (17.9 ns/ID vs 16.0 ns/ID) and reverted. Result recorded in `benches/results/20261204-v5-126-simd.md`.
 - perf(codec): replace the reused 32-character path for 126-bit decode with a dedicated five-group AVX2 kernel. v5-126 decode drops from 23.8-24.2 ns/ID to 16.0 ns/ID, now within ~12% of v5-192 (14.2 ns/ID).
 - perf(codec): SIMD-decode the 126-bit form (20 characters via the AVX2/NEON kernel, last character and the two storage padding bits in scalar). v5-126 decode improves from ~42.6 ns/ID to ~23.8-24.2 ns/ID. Remove the unused AVX2 encoder kernel (it was slower than the scalar pair table).
 - feat(aarch64): add NEON decode/encode kernels for the 192-bit format with runtime-safe dispatch and differential tests; compile-checked for aarch64 (runtime unverified).

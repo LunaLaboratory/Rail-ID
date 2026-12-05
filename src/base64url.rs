@@ -174,7 +174,6 @@ fn decode_126_simd(input: &[u8; 21], output: &mut [u8]) -> Result<(), Error> {
     // 21 characters are exactly 126 bits, so the last sextet is entirely
     // payload. The two unused bits are the low bits of byte 15, left zero by
     // the left shift below.
-
     output[15] = last << 2;
     if output.len() > 16 {
         output[16..].fill(0);
@@ -607,6 +606,18 @@ mod tests {
         super::decode_into_scalar(&last, 126, 16, &mut scalar_out).expect("scalar");
         assert_eq!(out, scalar_out);
         assert_eq!(out[15] & 0x03, 0);
+
+        for index in 0..21 {
+            let mut bad = [b'A'; 21];
+            bad[index] = b'=';
+            let mut simd_out = [0xEEu8; 16];
+            let mut scalar_out = [0xEEu8; 16];
+            let simd_result = decode_into(&bad, 126, 16, &mut simd_out);
+            let scalar_result = super::decode_into_scalar(&bad, 126, 16, &mut scalar_out);
+            assert_eq!(simd_result, Err(Error::Alphabet), "index {index}");
+            assert_eq!(simd_result, scalar_result);
+            assert_eq!(simd_out, scalar_out);
+        }
     }
 
     #[cfg(target_arch = "aarch64")]
