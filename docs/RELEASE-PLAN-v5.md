@@ -77,6 +77,7 @@ verified by GitHub Actions on a signed `v*` tag before publication.
 | 5.1.0 | published | published | published | published |
 | 5.2.0 | published | published | published | published |
 | 5.3.0 | published | published | published | published |
+| 5.4.0 | published | published | published | published |
 
 Notes:
 
@@ -91,3 +92,8 @@ Notes:
   `SHA256SUMS-v*`, SPEC/benchmark assets; releases published (not drafts).
 - aarch64 NEON kernels were runtime-verified on a Raspberry Pi 4 before the
   first v5 publish (`benches/results/20261205-rpi4-arm64-v5.md`).
+
+5.4.0 adds the pair-table encoder, lazy v2 `force` warnings, vector-store
+192-bit decode, and the tight-slice v2 decode path. Its signed tag ran the
+full release gate and all npm publisher jobs successfully; npm registry
+propagation took a few minutes after the publish step.
