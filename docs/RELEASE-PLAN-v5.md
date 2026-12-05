@@ -45,6 +45,10 @@ Two mechanisms were considered:
 No publish action has been taken yet. The mechanism must be chosen before
 bumping versions or creating tags.
 
+**Decision (2026-12-05): plan only.** Neither feature gates nor release branches
+have been created, and no version has been bumped. The table above is the agreed
+split; the implementation mechanism remains a later decision.
+
 ## Notes
 
 - Current manifests still say `4.4.0`; `railid` / `railid-tpm` 4.4.0 are already
