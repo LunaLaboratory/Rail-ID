@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- feat(aarch64): add NEON decode/encode kernels for the 192-bit format with runtime-safe dispatch and differential tests; compile-checked for aarch64 (runtime unverified).
+- bench: evaluate an AVX2 encoder but reject it (~1-3% slower than the scalar pair table); record numbers in `benches/results/20261204-simd-encode-evaluation.md`.
 - refactor: collapse duplicated v5 generation impls, serde visitors, and the C ABI `V5Generate` middle-man trait into macros/function pointers; document the intentional probe/kernel duplication.
 - docs: record the v5.1 SIMD platform scope in SPEC-v5 §9 and ADR-017 (x86_64 AVX2 only; scalar fallback elsewhere; NEON deferred).
 - test: freeze pseudo-random v5-192/v5-126 vectors in `tests/conformance.rs` and extend the manual Unix fork regression test with v5 singles and 1K batches (Linux target compile-checked).

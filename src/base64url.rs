@@ -8,6 +8,9 @@
 #[cfg(target_arch = "x86_64")]
 mod simd;
 
+#[cfg(target_arch = "aarch64")]
+mod neon;
+
 /// Unpadded Base64URL alphabet.
 pub const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 
@@ -64,7 +67,32 @@ pub enum Error {
 ///
 /// Panics if `bytes` is too short for `total_bits` or `output` is too short for
 /// the encoded length.
+#[allow(unsafe_code)]
 pub fn encode_into(bytes: &[u8], total_bits: usize, output: &mut [u8]) -> usize {
+    #[cfg(target_arch = "x86_64")]
+    if total_bits == 192
+        && bytes.len() >= 24
+        && output.len() >= 32
+        && std::is_x86_feature_detected!("avx2")
+    {
+        let input: &[u8; 24] = bytes[..24].try_into().expect("length checked");
+        // SAFETY: the feature detection and length checks above guarantee it.
+        unsafe {
+            simd::encode_192(input, output);
+        }
+        return 32;
+    }
+
+    #[cfg(target_arch = "aarch64")]
+    if total_bits == 192 && bytes.len() >= 24 && output.len() >= 32 {
+        let input: &[u8; 24] = bytes[..24].try_into().expect("length checked");
+        // SAFETY: lengths were checked above; NEON is baseline on aarch64.
+        unsafe {
+            neon::encode_192(input, output);
+        }
+        return 32;
+    }
+
     let full_bytes = total_bits / 8;
     let remainder = total_bits % 8;
     let encoded_len = total_bits.div_ceil(6);
@@ -148,6 +176,19 @@ pub fn decode_into(
         let result = unsafe { simd::decode_192(array, output) };
         // Match the scalar path: it clears the whole buffer before decoding,
         // so an error leaves zeros and any trailing bytes stay zero.
+        if result.is_err() {
+            output.fill(0);
+        } else if output.len() > 24 {
+            output[24..].fill(0);
+        }
+        return result;
+    }
+
+    #[cfg(target_arch = "aarch64")]
+    if total_bits == 192 && byte_len == 24 && input.len() == 32 && output.len() >= 24 {
+        let array: &[u8; 32] = input.try_into().expect("length checked");
+        // SAFETY: lengths were checked above; NEON is baseline on aarch64.
+        let result = unsafe { neon::decode_192(array, output) };
         if result.is_err() {
             output.fill(0);
         } else if output.len() > 24 {
@@ -483,6 +524,65 @@ mod tests {
                 assert_eq!(avx_buf, scalar_buf, "oversized buffer state");
             }
             valid[index] = b'A';
+        }
+    }
+
+    #[cfg(target_arch = "x86_64")]
+    #[test]
+    #[allow(unsafe_code)]
+    fn avx2_encoder_matches_scalar() {
+        if !std::is_x86_feature_detected!("avx2") {
+            return;
+        }
+        let mut seed = 11u64;
+        for _ in 0..1024 {
+            let mut bytes = [0u8; 24];
+            for byte in &mut bytes {
+                *byte = super::tests::pseudo_random(&mut seed);
+            }
+            let mut simd = [0u8; 32];
+            unsafe { super::simd::encode_192(&bytes, &mut simd) };
+            assert_eq!(simd, legacy::pair_table_encode(&bytes));
+
+            let mut decoded = [0u8; 24];
+            decode_into(&simd, 192, 24, &mut decoded).expect("decode");
+            assert_eq!(decoded, bytes);
+        }
+    }
+
+    #[cfg(target_arch = "aarch64")]
+    #[test]
+    #[allow(unsafe_code)]
+    fn neon_kernels_match_scalar() {
+        let mut seed = 12u64;
+        for _ in 0..1024 {
+            let mut bytes = [0u8; 24];
+            for byte in &mut bytes {
+                *byte = super::tests::pseudo_random(&mut seed);
+            }
+            let mut encoded = [0u8; 32];
+            unsafe { super::neon::encode_192(&bytes, &mut encoded) };
+            assert_eq!(encoded, legacy::pair_table_encode(&bytes));
+
+            let mut decoded = [0u8; 24];
+            unsafe { super::neon::decode_192(&encoded, &mut decoded) }.expect("decode");
+            assert_eq!(decoded, bytes);
+
+            let mut decoded2 = [0u8; 24];
+            decode_into(&encoded, 192, 24, &mut decoded2).expect("decode");
+            assert_eq!(decoded2, bytes);
+        }
+
+        let mut input = [b'A'; 32];
+        let mut output = [0u8; 24];
+        for index in 0..32 {
+            input[index] = b'=';
+            assert_eq!(
+                unsafe { super::neon::decode_192(&input, &mut output) },
+                Err(Error::Alphabet),
+                "index {index}"
+            );
+            input[index] = b'A';
         }
     }
 
