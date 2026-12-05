@@ -291,13 +291,22 @@ impl Id {
             return Err(Error::InvalidLength);
         }
 
+        // The Id keeps a MAX_BYTES array, but the codec only needs the
+        // format's own byte length. A tight slice avoids clearing the unused
+        // tail twice (once here and once inside decode_into).
         let mut bytes = [0u8; MAX_BYTES];
-        crate::base64url::decode_into(input.as_bytes(), total_bits, format.byte_len(), &mut bytes)
-            .map_err(|error| match error {
-                crate::base64url::Error::Length => Error::InvalidLength,
-                crate::base64url::Error::Alphabet => Error::InvalidAlphabet,
-                crate::base64url::Error::Padding => Error::InvalidPadding,
-            })?;
+        let byte_len = format.byte_len();
+        crate::base64url::decode_into(
+            input.as_bytes(),
+            total_bits,
+            byte_len,
+            &mut bytes[..byte_len],
+        )
+        .map_err(|error| match error {
+            crate::base64url::Error::Length => Error::InvalidLength,
+            crate::base64url::Error::Alphabet => Error::InvalidAlphabet,
+            crate::base64url::Error::Padding => Error::InvalidPadding,
+        })?;
 
         Ok(Self {
             bytes,

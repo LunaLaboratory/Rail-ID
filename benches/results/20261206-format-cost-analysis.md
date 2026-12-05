@@ -99,3 +99,23 @@ Generation + encode drops accordingly: v5-126 39.51 -> 10.72 ns/ID, v5-192
 After this change the 126-bit form is no longer encode-bound: encode (~7.4 ns)
 is now cheaper than decode (~15 ns). The bottleneck moved back to the shared
 decode path for all formats.
+
+## Common decode path (2026-12-06)
+
+`v2::Id::decode` used to hand the codec its full 128-byte storage array. The
+SIMD kernels correctly zero the unused tail of an oversized output buffer, so
+this cleared 104 bytes (192-bit) or 112 bytes (126-bit) that were already zero
+from the array initializer, and the scalar path did the same. It now passes a
+tight slice of `format.byte_len()` bytes; the `Id` storage is still zeroed once.
+
+Controlled A/B (two full runs each, v2/v5 ratio removes host drift):
+
+| Workload | wide buffer | tight slice | v2/v5 ratio before -> after |
+|---|---:|---:|---:|
+| `v2 192 decode` | 10.91 / 14.94 ns | 7.38 / 7.21 ns | 1.73-1.96 -> 1.04-1.11 |
+| `v2 B126 decode` | 10.62 / 20.50 ns | 8.23 / 8.63 ns | 1.22-2.64 -> 1.18-1.21 |
+
+The 126-bit scalar tail was investigated again: absorbing the 21st sextet into
+a sixth AVX2 group requires an `'A'` padding blend (zero maps to sextet `0xBF`)
+and measured 14.2-15.4 ns/ID, slower than the 5-group + scalar-tail kernel.
+The tail stays.
