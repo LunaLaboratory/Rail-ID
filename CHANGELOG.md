@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- perf(v2): store custom-format warnings as a bitmask and materialize their strings lazily in `warnings()`, removing the per-`force` `Vec`/`String` allocations while preserving the API and messages.
+- perf(codec): encode four Base64URL characters with two pair-table lookups instead of four, and mask `Id126` trailing bits directly. v5-126 encode drops from ~30.8 to ~7.4 ns/ID and v5-192 from ~20.2 to ~10.1 ns/ID; see `benches/results/20261206-format-cost-analysis.md`.
 - perf(codec): write the 192-bit kernel's 24 output bytes with two vector stores instead of 24 scalar stores; add v2 custom-192 benchmark rows and record a six-format generation/encode/decode cost analysis in `benches/results/20261206-format-cost-analysis.md`. The 126-bit form's encode stage, not its decoder, is the remaining bottleneck.
 - perf(codec): build the 126-bit five-group vector from two loads instead of a padded stack buffer and write its 15 bytes with one vector store; add an exhaustive last-character differential test. Measure the resulting gap to the 192-bit kernel as within noise; reject a sixth-group kernel that absorbs the final sextet (slower). See `benches/results/20261204-v5-126-simd.md`.
 - feat(release): add opt-in Cargo features simd-decode, simd-126, simd-encode (reserved) so the scalar baseline and each SIMD stage can be published as separate 5.x versions; CI now exercises both --no-default-features and all SIMD features.

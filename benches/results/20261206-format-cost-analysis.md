@@ -70,3 +70,32 @@ them with two 128-bit stores plus two 12-byte copies instead of 24 scalar
 stores. Correctness is covered by the existing differential and conformance
 tests. In the full benchmark the change is within host noise; it is kept as a
 reduction in store instructions, not as a proven speedup.
+
+## Encode optimization (2026-12-06)
+
+`Format::force` no longer allocates a `Vec<Warning>`: warning codes are stored
+as a bitmask and the strings are materialized lazily in `warnings()`, which
+keeps the public API and exact messages.
+
+The shared encoder now uses a 4096-entry pair table: two lookups produce four
+characters instead of four lookups. `Id126::from_parts` clears the two trailing
+bits directly instead of round-tripping through `u128`.
+
+Single-ID encode, before -> after (ns/ID, median of two full runs):
+
+| Workload | Before | After | Speedup |
+|---|---:|---:|---:|
+| `v5-126 encode_into` | 30.77 | 7.44 | 4.1x |
+| `v5-192 encode_into` | 20.22 | 10.12 | 2.0x |
+| `v1 encode_into` | 23.45 | 14.30 | 1.6x |
+| `v2 B126 encode` | 39.87 | 26.88 | 1.5x |
+| `v2 192 encode` | 42.76 | 32.74 | 1.3x |
+| `v4 encode_into` | 34.23 | 24.96 | 1.4x |
+
+Generation + encode drops accordingly: v5-126 39.51 -> 10.72 ns/ID, v5-192
+31.37 -> 16.83 ns/ID, v2 B126 81.08 -> 60.39 ns/ID, v2 192 94.22 ->
+75.34 ns/ID.
+
+After this change the 126-bit form is no longer encode-bound: encode (~7.4 ns)
+is now cheaper than decode (~15 ns). The bottleneck moved back to the shared
+decode path for all formats.
