@@ -3,6 +3,9 @@ name: Python
 on:
   push:
     branches: [main]
+    # Path filters do not apply to tag pushes, so tag-only publication needs
+    # an explicit tag trigger. This also lets the publish job below run.
+    tags: ["v*"]
     paths:
       - "python/**"
       - "railid-capi/**"
