@@ -1,6 +1,6 @@
 {
   "name": "@neko-makura/railid-linux-riscv64-gnu",
-  "version": "4.4.0",
+  "version": "5.0.0",
   "description": "Native RailID addon for linux-riscv64-gnu",
   "main": "index.js",
   "license": "MIT",

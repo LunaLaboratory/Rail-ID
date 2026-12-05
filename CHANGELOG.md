@@ -23,10 +23,13 @@ ailid_v5_126_decode) and binary-length constants. Round-trip and malformed-input
 - perf(codec): decode four Base64URL characters per iteration using a 12-bit pair table (two lookups for three bytes) instead of a per-character accumulator. v5 decode dropped from ~100 ns/ID to ~17-25 ns/ID; all conformance and differential tests still pass. Recorded in `benches/results/20261204-v5-decode-optimized.md`.
 - bench: add v1/v2/v4/v5 decode, encode and generation comparisons (including v5 batches) to `benches/native.rs`, drop the redundant re-encode check from v5 decode, and record four full runs plus ratio analysis in `benches/results/20261204-v5-format-comparison.md`.
 - feat(v5): bump the C ABI to revision 5 and add `railid_v5_192_*` / `railid_v5_126_*` generation entry points, plus matching Node, Python and Go bindings and v5 decode fuzz targets. Binding tests updated for the new ABI (Phase 4).
-- feat(v5): add batch APIs (generate_many_192_*, generate_many_126_*, or_each_many_*) with contiguous encoded buffers and the shared affinity/cgroup/RAILID_MAX_WORKERS cap. TPM batches stay serialized and fail-closed (Phase 3).
+- feat(v5): add batch APIs (generate_many_192_*, generate_many_126_*, 
+or_each_many_*) with contiguous encoded buffers and the shared affinity/cgroup/RAILID_MAX_WORKERS cap. TPM batches stay serialized and fail-closed (Phase 3).
 - perf(codec): replace the v1/v2/v4/v5 Base64URL implementations with one shared src/base64url.rs using a decode lookup table, word-oriented encoding, and no re-encode String allocation in decode. The old codecs remain as test-only differential oracles; randomized byte comparisons and all conformance vectors pass.
 - bench: add v5-192/v5-126 encode and decode rows to enches/native.rs and record a quick post-change run in enches/results/20261204-v5-codec-quick.md.
-- feat(v5): add 5::Id192 and 5::Id126, timestamp-less 192-bit and 126-bit formats that are wire-identical to the equivalent v2 values. Includes stack encodings, canonical decoding, fail-closed hybrid/OS-only generation, serde support, and generate/decode/inspect --v5-192|--v5-126 CLI flags. Phase 1 only; C ABI and language bindings follow in later phases.
+- feat(v5): add 
+5::Id192 and 
+5::Id126, timestamp-less 192-bit and 126-bit formats that are wire-identical to the equivalent v2 values. Includes stack encodings, canonical decoding, fail-closed hybrid/OS-only generation, serde support, and generate/decode/inspect --v5-192|--v5-126 CLI flags. Phase 1 only; C ABI and language bindings follow in later phases.
 - docs: add the draft v5 specification and implementation plan. v5 proposes timestamp-less 192-bit and 126-bit formats plus a faster Base64URL codec; planning only, no code or wire commitment yet.
 - release: publish 
 ailid-native 4.4.0 to PyPI (wheel and sdist), and register a GitHub Actions trusted publisher for future releases from python.yml.
@@ -39,6 +42,9 @@ ailid-native 4.4.0 to PyPI (wheel and sdist), and register a GitHub Actions trus
 - ci(python): publish `railid-native` to PyPI with Trusted Publishing on a `v*`
   tag push, after building the sdist and wheel and checking the tag versions.
 - No wire-format, C ABI, or Rust API changes.
+
+## 5.0.0 (2026-12-05)
+
 
 ## 4.4.0 - 2026-12-03
 

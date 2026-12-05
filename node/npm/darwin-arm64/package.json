@@ -1,6 +1,6 @@
 {
   "name": "@neko-makura/railid-darwin-arm64",
-  "version": "4.3.3",
+  "version": "5.0.0",
   "description": "Native RailID addon for darwin-arm64",
   "main": "index.js",
   "license": "MIT",
