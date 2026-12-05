@@ -5,7 +5,7 @@
 //! reject when set. Encoders are byte-for-byte identical to the previous
 //! per-format implementations (see the differential tests at the bottom).
 
-#[cfg(target_arch = "x86_64")]
+#[cfg(all(target_arch = "x86_64", feature = "simd-decode"))]
 mod simd;
 
 #[cfg(target_arch = "aarch64")]
@@ -136,7 +136,10 @@ pub fn encode_into(bytes: &[u8], total_bits: usize, output: &mut [u8]) -> usize 
 
 /// Decode the 21-character 126-bit form: 20 characters through the dedicated
 /// 5-group SIMD kernel, then the final character in scalar.
-#[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
+#[cfg(all(
+    any(target_arch = "x86_64", target_arch = "aarch64"),
+    feature = "simd-126"
+))]
 #[allow(unsafe_code)]
 fn decode_126_simd(input: &[u8; 21], output: &mut [u8]) -> Result<(), Error> {
     assert!(output.len() >= 16);
@@ -183,9 +186,12 @@ fn decode_126_simd(input: &[u8; 21], output: &mut [u8]) -> Result<(), Error> {
 
 /// Decode `input` into the first `total_bits` bits of `output`.
 ///
-/// On x86_64 with AVX2, 192-bit (32-character) inputs use the SIMD kernel;
-/// every other format and CPU uses the scalar path. Both paths reject malformed
-/// input identically and produce byte-identical output.
+/// With the `simd-decode` feature, 192-bit (32-character) inputs use the AVX2
+/// (x86_64) or NEON (aarch64) kernel. With `simd-126`, the 21-character form
+/// additionally uses a dedicated five-group kernel plus a scalar tail. Every
+/// other format, CPU and feature configuration uses the scalar pair-table
+/// path. All paths reject malformed input identically and produce
+/// byte-identical output.
 ///
 /// # Errors
 ///
@@ -197,7 +203,7 @@ pub fn decode_into(
     byte_len: usize,
     output: &mut [u8],
 ) -> Result<(), Error> {
-    #[cfg(target_arch = "x86_64")]
+    #[cfg(all(target_arch = "x86_64", feature = "simd-126"))]
     if total_bits == 126
         && byte_len == 16
         && input.len() == 21
@@ -208,7 +214,7 @@ pub fn decode_into(
         return decode_126_simd(array, output);
     }
 
-    #[cfg(target_arch = "x86_64")]
+    #[cfg(all(target_arch = "x86_64", feature = "simd-decode"))]
     if total_bits == 192
         && byte_len == 24
         && input.len() == 32
@@ -228,13 +234,13 @@ pub fn decode_into(
         return result;
     }
 
-    #[cfg(target_arch = "aarch64")]
+    #[cfg(all(target_arch = "aarch64", feature = "simd-126"))]
     if total_bits == 126 && byte_len == 16 && input.len() == 21 && output.len() >= 16 {
         let array: &[u8; 21] = input.try_into().expect("length checked");
         return decode_126_simd(array, output);
     }
 
-    #[cfg(target_arch = "aarch64")]
+    #[cfg(all(target_arch = "aarch64", feature = "simd-decode"))]
     if total_bits == 192 && byte_len == 24 && input.len() == 32 && output.len() >= 24 {
         let array: &[u8; 32] = input.try_into().expect("length checked");
         // SAFETY: lengths were checked above; NEON is baseline on aarch64.
@@ -525,7 +531,7 @@ mod tests {
         }
     }
 
-    #[cfg(target_arch = "x86_64")]
+    #[cfg(all(target_arch = "x86_64", feature = "simd-decode"))]
     #[test]
     fn avx2_matches_scalar_and_rejects_bad_alphabet() {
         if !std::is_x86_feature_detected!("avx2") {
@@ -575,7 +581,14 @@ mod tests {
             }
             valid[index] = b'A';
         }
+    }
 
+    #[cfg(all(target_arch = "x86_64", feature = "simd-126"))]
+    #[test]
+    fn avx2_126_matches_scalar_and_rejects_bad_alphabet() {
+        if !std::is_x86_feature_detected!("avx2") {
+            return;
+        }
         // 126-bit: 20 characters through SIMD, one scalar, two padding bits.
         let mut seed = 13u64;
         for _ in 0..1024 {
@@ -619,8 +632,7 @@ mod tests {
             assert_eq!(simd_out, scalar_out);
         }
     }
-
-    #[cfg(target_arch = "aarch64")]
+    #[cfg(all(target_arch = "aarch64", feature = "simd-decode"))]
     #[test]
     #[allow(unsafe_code)]
     fn neon_kernels_match_scalar() {
@@ -654,7 +666,11 @@ mod tests {
             );
             input[index] = b'A';
         }
+    }
 
+    #[cfg(all(target_arch = "aarch64", feature = "simd-126"))]
+    #[test]
+    fn neon_126_matches_scalar() {
         // 126-bit path on aarch64: 20 chars through NEON, 1 scalar, padding check.
         let mut seed = 13u64;
         for _ in 0..1024 {

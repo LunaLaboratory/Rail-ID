@@ -46,6 +46,12 @@ jobs:
       - name: Test (TPM feature)
         run: cargo test --features tpm
 
+      - name: Test (scalar fallback, no default features)
+        run: cargo test --no-default-features --features serde
+
+      - name: Test (all SIMD features)
+        run: cargo test --features simd-decode,simd-126,simd-encode,serde,tpm
+
       - name: Test railid-tpm
         if: runner.os == 'Linux'
         run: cargo test --manifest-path railid-tpm/Cargo.toml --features linux
@@ -60,6 +66,9 @@ jobs:
 
       - name: Clippy
         run: cargo clippy --all-targets --features tpm,serde -- -D warnings
+
+      - name: Clippy (all SIMD features)
+        run: cargo clippy --all-targets --features simd-decode,simd-126,simd-encode,tpm,serde -- -D warnings
 
       - name: Documentation
         env:
@@ -119,6 +128,9 @@ jobs:
 
       - name: Test (C ABI, TPM feature)
         run: cargo test --manifest-path railid-capi/Cargo.toml --features tpm
+
+      - name: Test (C ABI, all SIMD features)
+        run: cargo test --manifest-path railid-capi/Cargo.toml --features tpm,simd-decode,simd-126,simd-encode
 
       - name: Clippy (C ABI)
         run: cargo clippy --manifest-path railid-capi/Cargo.toml --all-targets --features tpm -- -D warnings

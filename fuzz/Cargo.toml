@@ -11,6 +11,11 @@ cargo-fuzz = true
 libfuzzer-sys = "0.4"
 railid = { path = ".." }
 
+[features]
+simd-decode = ["railid/simd-decode"]
+simd-126 = ["railid/simd-126"]
+simd-encode = ["railid/simd-encode"]
+
 [[bin]]
 name = "decode_v1"
 path = "fuzz_targets/decode_v1.rs"

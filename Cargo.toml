@@ -36,6 +36,12 @@ name = "avx2_probe"
 harness = false
 
 [features]
+# SIMD decode is opt-in so 5.0.0 ships the scalar baseline.
+simd-decode = []
+# The 21-character 126-bit kernel needs the 192-bit decode kernel.
+simd-126 = ["simd-decode"]
+# Reserved: no SIMD encoder ships (AVX2 measured slower than the pair table).
+simd-encode = []
 default = []
 # TPM 2.0 hybrid profile. This enables the platform backend in `railid-tpm`.
 # Linux needs pkg-config and libtss2-dev; Windows uses TBS.

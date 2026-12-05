@@ -12,6 +12,9 @@ publish = false
 crate-type = ["cdylib"]
 
 [features]
+simd-decode = ["railid/simd-decode"]
+simd-126 = ["railid/simd-126"]
+simd-encode = ["railid/simd-encode"]
 default = ["tpm"]
 # Build with the railid TPM hybrid backend. Disable for an OS-only binary.
 tpm = ["railid/tpm"]

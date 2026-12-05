@@ -13,6 +13,9 @@ name = "railid"
 crate-type = ["cdylib"]
 
 [features]
+simd-decode = ["railid/simd-decode"]
+simd-126 = ["railid/simd-126"]
+simd-encode = ["railid/simd-encode"]
 default = []
 # Build the TPM 2.0 hybrid backend into the C library.
 tpm = ["railid/tpm"]

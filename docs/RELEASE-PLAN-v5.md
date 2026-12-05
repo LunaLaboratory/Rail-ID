@@ -45,9 +45,16 @@ Two mechanisms were considered:
 No publish action has been taken yet. The mechanism must be chosen before
 bumping versions or creating tags.
 
-**Decision (2026-12-05): plan only.** Neither feature gates nor release branches
-have been created, and no version has been bumped. The table above is the agreed
-split; the implementation mechanism remains a later decision.
+**Decision (2026-12-05, superseded 2026-12-05):** the split is implemented with
+Cargo feature gates, not release branches. `simd-decode` gates the 192-bit
+AVX2/NEON decode kernel, `simd-126` gates the dedicated 21-character kernel and
+implies `simd-decode`, and `simd-encode` is a reserved no-op (no SIMD encoder
+ships: AVX2 measured slower than the pair table, aarch64 NEON encode remains
+unconditionally available). Defaults change per release: 5.0.0 `[]`, 5.1.0
+`["simd-decode"]`, 5.2.0 `["simd-decode", "simd-126"]`, 5.3.0
+`["simd-decode", "simd-126", "simd-encode"]`. 5.3.0 is a version-only release
+with no code change. CI explicitly tests both `--no-default-features` and all
+SIMD features so either configuration is verifiable at every version.
 
 ## Notes
 
