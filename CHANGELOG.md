@@ -30,6 +30,10 @@ ailid-native 4.4.0 to PyPI (wheel and sdist), and register a GitHub Actions trus
   tag push, after building the sdist and wheel and checking the tag versions.
 - No wire-format, C ABI, or Rust API changes.
 
+## 5.3.0 (2026-12-05)
+
+- Version-only release; wire format and code are identical to 5.2.0.
+
 ## 5.2.0 (2026-12-05)
 
 - fix(build): gate the 126-bit AVX2 decode_20 kernel behind simd-126 so the 5.1.0 default (simd-decode only) passes -D warnings.

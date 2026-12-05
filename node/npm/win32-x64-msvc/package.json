@@ -1,6 +1,6 @@
 {
   "name": "@neko-makura/railid-win32-x64-msvc",
-  "version": "5.2.0",
+  "version": "5.3.0",
   "description": "Native RailID addon for win32-x64-msvc",
   "main": "index.js",
   "license": "MIT",
