@@ -105,6 +105,7 @@ pub(super) unsafe fn decode_192(input: &[u8; 32], output: &mut [u8]) -> Result<(
 /// # Safety
 ///
 /// The caller must ensure the CPU supports AVX2.
+#[cfg(feature = "simd-126")]
 #[target_feature(enable = "avx2")]
 pub(super) unsafe fn decode_20(input: &[u8; 20], output: &mut [u8]) -> Result<(), Error> {
     let mut padded = [b'A'; 32];

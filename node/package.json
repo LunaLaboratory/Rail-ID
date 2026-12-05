@@ -1,6 +1,6 @@
 {
   "name": "@neko-makura/railid",
-  "version": "5.0.0",
+  "version": "5.1.0",
   "description": "Native N-API bindings for RailID: 192-bit v1 and variable-length v2 timestamp-first identifiers with TPM 2.0 + OS CSPRNG randomness",
   "main": "index.js",
   "types": "index.d.ts",
@@ -43,15 +43,15 @@
     "pack:check": "npm pack --dry-run"
   },
   "optionalDependencies": {
-    "@neko-makura/railid-darwin-arm64": ">=5.0.0 <6",
-    "@neko-makura/railid-darwin-x64": ">=5.0.0 <6",
-    "@neko-makura/railid-linux-arm-gnu": ">=5.0.0 <6",
-    "@neko-makura/railid-linux-arm64-gnu": ">=5.0.0 <6",
-    "@neko-makura/railid-linux-arm64-musl": ">=5.0.0 <6",
-    "@neko-makura/railid-linux-riscv64-gnu": ">=5.0.0 <6",
-    "@neko-makura/railid-linux-x64-gnu": ">=5.0.0 <6",
-    "@neko-makura/railid-linux-x64-musl": ">=5.0.0 <6",
-    "@neko-makura/railid-win32-arm64-msvc": ">=5.0.0 <6",
-    "@neko-makura/railid-win32-x64-msvc": ">=5.0.0 <6"
+    "@neko-makura/railid-darwin-arm64": ">=5.1.0 <6",
+    "@neko-makura/railid-darwin-x64": ">=5.1.0 <6",
+    "@neko-makura/railid-linux-arm-gnu": ">=5.1.0 <6",
+    "@neko-makura/railid-linux-arm64-gnu": ">=5.1.0 <6",
+    "@neko-makura/railid-linux-arm64-musl": ">=5.1.0 <6",
+    "@neko-makura/railid-linux-riscv64-gnu": ">=5.1.0 <6",
+    "@neko-makura/railid-linux-x64-gnu": ">=5.1.0 <6",
+    "@neko-makura/railid-linux-x64-musl": ">=5.1.0 <6",
+    "@neko-makura/railid-win32-arm64-msvc": ">=5.1.0 <6",
+    "@neko-makura/railid-win32-x64-msvc": ">=5.1.0 <6"
   }
 }
