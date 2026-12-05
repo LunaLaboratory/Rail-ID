@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- perf(codec): SIMD-decode the 126-bit form (20 characters via the AVX2/NEON kernel, last character and the two storage padding bits in scalar). v5-126 decode improves from ~42.6 ns/ID to ~23.8-24.2 ns/ID. Remove the unused AVX2 encoder kernel (it was slower than the scalar pair table).
 - feat(aarch64): add NEON decode/encode kernels for the 192-bit format with runtime-safe dispatch and differential tests; compile-checked for aarch64 (runtime unverified).
 - bench: evaluate an AVX2 encoder but reject it (~1-3% slower than the scalar pair table); record numbers in `benches/results/20261204-simd-encode-evaluation.md`.
 - refactor: collapse duplicated v5 generation impls, serde visitors, and the C ABI `V5Generate` middle-man trait into macros/function pointers; document the intentional probe/kernel duplication.

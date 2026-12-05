@@ -69,20 +69,6 @@ pub enum Error {
 /// the encoded length.
 #[allow(unsafe_code)]
 pub fn encode_into(bytes: &[u8], total_bits: usize, output: &mut [u8]) -> usize {
-    #[cfg(target_arch = "x86_64")]
-    if total_bits == 192
-        && bytes.len() >= 24
-        && output.len() >= 32
-        && std::is_x86_feature_detected!("avx2")
-    {
-        let input: &[u8; 24] = bytes[..24].try_into().expect("length checked");
-        // SAFETY: the feature detection and length checks above guarantee it.
-        unsafe {
-            simd::encode_192(input, output);
-        }
-        return 32;
-    }
-
     #[cfg(target_arch = "aarch64")]
     if total_bits == 192 && bytes.len() >= 24 && output.len() >= 32 {
         let input: &[u8; 24] = bytes[..24].try_into().expect("length checked");
@@ -148,6 +134,44 @@ pub fn encode_into(bytes: &[u8], total_bits: usize, output: &mut [u8]) -> usize 
     index
 }
 
+/// Decode the 21-character 126-bit form: 20 characters through the 32-character
+/// SIMD kernel, then the final character and the two padding bits in scalar.
+#[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
+#[allow(unsafe_code)]
+fn decode_126_simd(input: &[u8; 21], output: &mut [u8]) -> Result<(), Error> {
+    assert!(output.len() >= 16);
+
+    let mut padded = [b'A'; 32];
+    padded[..20].copy_from_slice(&input[..20]);
+    let mut decoded = [0u8; 24];
+
+    #[cfg(target_arch = "x86_64")]
+    let result = unsafe { simd::decode_192(&padded, &mut decoded) };
+    #[cfg(target_arch = "aarch64")]
+    let result = unsafe { neon::decode_192(&padded, &mut decoded) };
+
+    if result.is_err() {
+        output.fill(0);
+        return result;
+    }
+
+    let last = DECODE_TABLE[input[20] as usize];
+    if last == 0xFF {
+        output.fill(0);
+        return Err(Error::Alphabet);
+    }
+    // 21 characters are exactly 126 bits, so the last sextet is entirely
+    // payload. The two unused bits are the low bits of byte 15, left zero by
+    // the left shift below.
+
+    output[..15].copy_from_slice(&decoded[..15]);
+    output[15] = last << 2;
+    if output.len() > 16 {
+        output[16..].fill(0);
+    }
+    Ok(())
+}
+
 /// Decode `input` into the first `total_bits` bits of `output`.
 ///
 /// On x86_64 with AVX2, 192-bit (32-character) inputs use the SIMD kernel;
@@ -164,6 +188,17 @@ pub fn decode_into(
     byte_len: usize,
     output: &mut [u8],
 ) -> Result<(), Error> {
+    #[cfg(target_arch = "x86_64")]
+    if total_bits == 126
+        && byte_len == 16
+        && input.len() == 21
+        && output.len() >= 16
+        && std::is_x86_feature_detected!("avx2")
+    {
+        let array: &[u8; 21] = input.try_into().expect("length checked");
+        return decode_126_simd(array, output);
+    }
+
     #[cfg(target_arch = "x86_64")]
     if total_bits == 192
         && byte_len == 24
@@ -182,6 +217,12 @@ pub fn decode_into(
             output[24..].fill(0);
         }
         return result;
+    }
+
+    #[cfg(target_arch = "aarch64")]
+    if total_bits == 126 && byte_len == 16 && input.len() == 21 && output.len() >= 16 {
+        let array: &[u8; 21] = input.try_into().expect("length checked");
+        return decode_126_simd(array, output);
     }
 
     #[cfg(target_arch = "aarch64")]
@@ -525,29 +566,37 @@ mod tests {
             }
             valid[index] = b'A';
         }
-    }
 
-    #[cfg(target_arch = "x86_64")]
-    #[test]
-    #[allow(unsafe_code)]
-    fn avx2_encoder_matches_scalar() {
-        if !std::is_x86_feature_detected!("avx2") {
-            return;
-        }
-        let mut seed = 11u64;
+        // 126-bit: 20 characters through SIMD, one scalar, two padding bits.
+        let mut seed = 13u64;
         for _ in 0..1024 {
-            let mut bytes = [0u8; 24];
+            let mut bytes = [0u8; 16];
             for byte in &mut bytes {
                 *byte = super::tests::pseudo_random(&mut seed);
             }
-            let mut simd = [0u8; 32];
-            unsafe { super::simd::encode_192(&bytes, &mut simd) };
-            assert_eq!(simd, legacy::pair_table_encode(&bytes));
+            bytes[15] &= 0xfc;
+            let id = crate::v5::Id126::from_parts(bytes);
+            let mut encoded = [0u8; 21];
+            encoded.copy_from_slice(id.encode().as_bytes());
 
-            let mut decoded = [0u8; 24];
-            decode_into(&simd, 192, 24, &mut decoded).expect("decode");
-            assert_eq!(decoded, bytes);
+            let mut simd = [0u8; 16];
+            let mut scalar = [0u8; 16];
+            decode_into(&encoded, 126, 16, &mut simd).expect("126 SIMD decode");
+            super::decode_into_scalar(&encoded, 126, 16, &mut scalar).expect("126 scalar decode");
+            assert_eq!(simd, scalar);
+            assert_eq!(simd, bytes);
         }
+
+        // 21 characters are exactly 126 bits, so every last sextet is
+        // canonical; the two storage padding bits come from the left shift.
+        let mut last = [b'A'; 21];
+        last[20] = b'B';
+        let mut out = [0u8; 16];
+        let mut scalar_out = [0u8; 16];
+        assert_eq!(decode_into(&last, 126, 16, &mut out), Ok(()));
+        super::decode_into_scalar(&last, 126, 16, &mut scalar_out).expect("scalar");
+        assert_eq!(out, scalar_out);
+        assert_eq!(out[15] & 0x03, 0);
     }
 
     #[cfg(target_arch = "aarch64")]
@@ -584,6 +633,31 @@ mod tests {
             );
             input[index] = b'A';
         }
+
+        // 126-bit path on aarch64: 20 chars through NEON, 1 scalar, padding check.
+        let mut seed = 13u64;
+        for _ in 0..1024 {
+            let mut bytes = [0u8; 16];
+            for byte in &mut bytes {
+                *byte = super::tests::pseudo_random(&mut seed);
+            }
+            bytes[15] &= 0xfc;
+            let id = crate::v5::Id126::from_parts(bytes);
+            let mut encoded = [0u8; 21];
+            encoded.copy_from_slice(id.encode().as_bytes());
+
+            let mut decoded = [0u8; 16];
+            decode_into(&encoded, 126, 16, &mut decoded).expect("NEON 126 decode");
+            assert_eq!(decoded, bytes);
+        }
+
+        let mut last = [b'A'; 21];
+        last[20] = b'B';
+        let mut out = [0u8; 16];
+        let mut scalar_out = [0u8; 16];
+        assert_eq!(decode_into(&last, 126, 16, &mut out), Ok(()));
+        super::decode_into_scalar(&last, 126, 16, &mut scalar_out).expect("scalar");
+        assert_eq!(out, scalar_out);
     }
 
     #[test]
