@@ -8,114 +8,76 @@ use crate::v5::error::Error;
 use crate::v5::id::{Id126, Id192};
 use crate::{Profile, RandomSource, SystemRandomSource};
 
-impl Id192 {
-    /// Generate a v5-192 value with an explicitly selected profile.
-    ///
-    /// # Errors
-    ///
-    /// Returns the entropy error reported by the selected source.
-    #[inline]
-    pub fn generate(profile: Profile) -> Result<Self, Error> {
-        let mut source = SystemRandomSource;
-        Self::generate_with_source(profile, &mut source)
-    }
-
-    /// Generate a v5-192 value from the OS CSPRNG only.
-    ///
-    /// This is an explicit opt-in, not a fallback.
-    ///
-    /// # Errors
-    ///
-    /// See [`Id192::generate`].
-    #[inline]
-    pub fn generate_os_only() -> Result<Self, Error> {
-        Self::generate(Profile::OsOnlyDegraded)
-    }
-
-    /// Generate a v5-192 value from an explicit entropy source.
-    ///
-    /// Intended for conformance tests and custom TPM transports.
-    ///
-    /// # Errors
-    ///
-    /// Returns the error reported by the requested source. The TPM profile
-    /// never falls back to the OS CSPRNG.
-    pub fn generate_with_source<S: RandomSource + ?Sized>(
-        profile: Profile,
-        source: &mut S,
-    ) -> Result<Self, Error> {
-        let mut random = [0u8; Self::BINARY_LEN];
-        match profile {
-            Profile::TpmHybrid => {
-                let mut tpm = [0u8; Self::BINARY_LEN];
-                source.fill_tpm(&mut tpm).map_err(source_error)?;
-                source.fill_os(&mut random).map_err(source_error)?;
-                for (value, mask) in random.iter_mut().zip(tpm) {
-                    *value ^= mask;
-                }
+macro_rules! impl_generate {
+    ($id:ident, $label:literal, $finish:ident, $extra:literal) => {
+        impl $id {
+            #[doc = concat!("Generate a v5-", $label, " value with an explicitly selected profile.")]
+            ///
+            /// # Errors
+            ///
+            /// Returns the entropy error reported by the selected source.
+            #[inline]
+            pub fn generate(profile: Profile) -> Result<Self, Error> {
+                let mut source = SystemRandomSource;
+                Self::generate_with_source(profile, &mut source)
             }
-            Profile::OsOnlyDegraded => {
-                source.fill_os(&mut random).map_err(source_error)?;
+
+            #[doc = concat!("Generate a v5-", $label, " value from the OS CSPRNG only.")]
+            ///
+            /// This is an explicit opt-in, not a fallback.
+            ///
+            /// # Errors
+            ///
+            /// See the corresponding `generate` function.
+            #[inline]
+            pub fn generate_os_only() -> Result<Self, Error> {
+                Self::generate(Profile::OsOnlyDegraded)
+            }
+
+            #[doc = concat!("Generate a v5-", $label, " value from an explicit entropy source.")]
+            ///
+            #[doc = $extra]
+            ///
+            /// # Errors
+            ///
+            /// Returns the error reported by the requested source. The TPM
+            /// profile never falls back to the OS CSPRNG.
+            pub fn generate_with_source<S: RandomSource + ?Sized>(
+                profile: Profile,
+                source: &mut S,
+            ) -> Result<Self, Error> {
+                let mut random = [0u8; Self::BINARY_LEN];
+                match profile {
+                    Profile::TpmHybrid => {
+                        let mut tpm = [0u8; Self::BINARY_LEN];
+                        source.fill_tpm(&mut tpm).map_err(source_error)?;
+                        source.fill_os(&mut random).map_err(source_error)?;
+                        for (value, mask) in random.iter_mut().zip(tpm) {
+                            *value ^= mask;
+                        }
+                    }
+                    Profile::OsOnlyDegraded => {
+                        source.fill_os(&mut random).map_err(source_error)?;
+                    }
+                }
+                Ok(Self::$finish(random))
             }
         }
-        Ok(Self::from_random(random))
-    }
+    };
 }
 
-impl Id126 {
-    /// Generate a v5-126 value with an explicitly selected profile.
-    ///
-    /// # Errors
-    ///
-    /// Returns the entropy error reported by the selected source.
-    #[inline]
-    pub fn generate(profile: Profile) -> Result<Self, Error> {
-        let mut source = SystemRandomSource;
-        Self::generate_with_source(profile, &mut source)
-    }
-
-    /// Generate a v5-126 value from the OS CSPRNG only.
-    ///
-    /// This is an explicit opt-in, not a fallback.
-    ///
-    /// # Errors
-    ///
-    /// See [`Id126::generate`].
-    #[inline]
-    pub fn generate_os_only() -> Result<Self, Error> {
-        Self::generate(Profile::OsOnlyDegraded)
-    }
-
-    /// Generate a v5-126 value from an explicit entropy source.
-    ///
-    /// The two trailing bits of the 16-byte value are masked by
-    /// [`Id126::from_parts`].
-    ///
-    /// # Errors
-    ///
-    /// Returns the error reported by the requested source. The TPM profile
-    /// never falls back to the OS CSPRNG.
-    pub fn generate_with_source<S: RandomSource + ?Sized>(
-        profile: Profile,
-        source: &mut S,
-    ) -> Result<Self, Error> {
-        let mut random = [0u8; Self::BINARY_LEN];
-        match profile {
-            Profile::TpmHybrid => {
-                let mut tpm = [0u8; Self::BINARY_LEN];
-                source.fill_tpm(&mut tpm).map_err(source_error)?;
-                source.fill_os(&mut random).map_err(source_error)?;
-                for (value, mask) in random.iter_mut().zip(tpm) {
-                    *value ^= mask;
-                }
-            }
-            Profile::OsOnlyDegraded => {
-                source.fill_os(&mut random).map_err(source_error)?;
-            }
-        }
-        Ok(Self::from_parts(random))
-    }
-}
+impl_generate!(
+    Id192,
+    "192",
+    from_random,
+    "Intended for conformance tests and custom TPM transports."
+);
+impl_generate!(
+    Id126,
+    "126",
+    from_parts,
+    "The two trailing bits of the 16-byte value are masked by `Id126::from_parts`."
+);
 
 pub(crate) fn source_error(error: crate::RailIdError) -> Error {
     match error {

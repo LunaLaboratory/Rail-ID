@@ -153,146 +153,94 @@ impl Visitor<'_> for EncodedId126Visitor {
     }
 }
 
-impl Serialize for Id192 {
-    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
-    where
-        S: Serializer,
-    {
-        serializer.serialize_str(self.encode_array().as_str())
-    }
+// The four v5 impls/visitors differ only in the type and expected string.
+macro_rules! v5_serde {
+    ($id:ty, $encoded:ty, $id_visitor:ident, $encoded_visitor:ident, $expect:literal) => {
+        impl Serialize for $id {
+            fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+            where
+                S: Serializer,
+            {
+                serializer.serialize_str(self.encode_array().as_str())
+            }
+        }
+
+        impl<'de> Deserialize<'de> for $id {
+            fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+            where
+                D: Deserializer<'de>,
+            {
+                deserializer.deserialize_str($id_visitor)
+            }
+        }
+
+        impl Serialize for $encoded {
+            fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+            where
+                S: Serializer,
+            {
+                serializer.serialize_str(self.as_str())
+            }
+        }
+
+        impl<'de> Deserialize<'de> for $encoded {
+            fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+            where
+                D: Deserializer<'de>,
+            {
+                deserializer.deserialize_str($encoded_visitor)
+            }
+        }
+
+        struct $id_visitor;
+
+        impl Visitor<'_> for $id_visitor {
+            type Value = $id;
+
+            fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+                formatter.write_str($expect)
+            }
+
+            fn visit_str<E>(self, value: &str) -> Result<Self::Value, E>
+            where
+                E: de::Error,
+            {
+                <$id>::decode(value).map_err(E::custom)
+            }
+        }
+
+        struct $encoded_visitor;
+
+        impl Visitor<'_> for $encoded_visitor {
+            type Value = $encoded;
+
+            fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+                formatter.write_str($expect)
+            }
+
+            fn visit_str<E>(self, value: &str) -> Result<Self::Value, E>
+            where
+                E: de::Error,
+            {
+                <$id>::decode(value)
+                    .map(|id| id.encode_array())
+                    .map_err(E::custom)
+            }
+        }
+    };
 }
 
-impl<'de> Deserialize<'de> for Id192 {
-    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
-    where
-        D: Deserializer<'de>,
-    {
-        deserializer.deserialize_str(Id192Visitor)
-    }
-}
-
-impl Serialize for EncodedId192 {
-    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
-    where
-        S: Serializer,
-    {
-        serializer.serialize_str(self.as_str())
-    }
-}
-
-impl<'de> Deserialize<'de> for EncodedId192 {
-    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
-    where
-        D: Deserializer<'de>,
-    {
-        deserializer.deserialize_str(EncodedId192Visitor)
-    }
-}
-
-impl Serialize for Id126V5 {
-    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
-    where
-        S: Serializer,
-    {
-        serializer.serialize_str(self.encode_array().as_str())
-    }
-}
-
-impl<'de> Deserialize<'de> for Id126V5 {
-    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
-    where
-        D: Deserializer<'de>,
-    {
-        deserializer.deserialize_str(Id126V5Visitor)
-    }
-}
-
-impl Serialize for EncodedId126V5 {
-    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
-    where
-        S: Serializer,
-    {
-        serializer.serialize_str(self.as_str())
-    }
-}
-
-impl<'de> Deserialize<'de> for EncodedId126V5 {
-    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
-    where
-        D: Deserializer<'de>,
-    {
-        deserializer.deserialize_str(EncodedId126V5Visitor)
-    }
-}
-
-struct Id192Visitor;
-
-impl Visitor<'_> for Id192Visitor {
-    type Value = Id192;
-
-    fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str("a 32-character unpadded Base64URL RailID v5 identifier")
-    }
-
-    fn visit_str<E>(self, value: &str) -> Result<Self::Value, E>
-    where
-        E: de::Error,
-    {
-        Id192::decode(value).map_err(E::custom)
-    }
-}
-
-struct EncodedId192Visitor;
-
-impl Visitor<'_> for EncodedId192Visitor {
-    type Value = EncodedId192;
-
-    fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str("a 32-character unpadded Base64URL RailID v5 identifier")
-    }
-
-    fn visit_str<E>(self, value: &str) -> Result<Self::Value, E>
-    where
-        E: de::Error,
-    {
-        Id192::decode(value)
-            .map(|id| id.encode_array())
-            .map_err(E::custom)
-    }
-}
-
-struct Id126V5Visitor;
-
-impl Visitor<'_> for Id126V5Visitor {
-    type Value = Id126V5;
-
-    fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str("a 21-character unpadded Base64URL RailID v5 identifier")
-    }
-
-    fn visit_str<E>(self, value: &str) -> Result<Self::Value, E>
-    where
-        E: de::Error,
-    {
-        Id126V5::decode(value).map_err(E::custom)
-    }
-}
-
-struct EncodedId126V5Visitor;
-
-impl Visitor<'_> for EncodedId126V5Visitor {
-    type Value = EncodedId126V5;
-
-    fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str("a 21-character unpadded Base64URL RailID v5 identifier")
-    }
-
-    fn visit_str<E>(self, value: &str) -> Result<Self::Value, E>
-    where
-        E: de::Error,
-    {
-        Id126V5::decode(value)
-            .map(|id| id.encode_array())
-            .map_err(E::custom)
-    }
-}
+v5_serde!(
+    Id192,
+    EncodedId192,
+    Id192Visitor,
+    EncodedId192Visitor,
+    "a 32-character unpadded Base64URL RailID v5 identifier"
+);
+v5_serde!(
+    Id126V5,
+    EncodedId126V5,
+    Id126V5Visitor,
+    EncodedId126V5Visitor,
+    "a 21-character unpadded Base64URL RailID v5 identifier"
+);

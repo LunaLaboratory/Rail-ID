@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- refactor: collapse duplicated v5 generation impls, serde visitors, and the C ABI `V5Generate` middle-man trait into macros/function pointers; document the intentional probe/kernel duplication.
 - docs: record the v5.1 SIMD platform scope in SPEC-v5 §9 and ADR-017 (x86_64 AVX2 only; scalar fallback elsewhere; NEON deferred).
 - test: freeze pseudo-random v5-192/v5-126 vectors in `tests/conformance.rs` and extend the manual Unix fork regression test with v5 singles and 1K batches (Linux target compile-checked).
 - fix(capi): add explicit v5 decode entry points (

@@ -158,11 +158,17 @@ fn fork_does_not_replay_buffered_randomness() {
             v4_count += 1;
         }
         for id in &ids[V5_192_START..V5_126_START] {
-            assert_eq!(V5Id192::decode(id).expect("well-formed v5-192 ID").encode(), *id);
+            assert_eq!(
+                V5Id192::decode(id).expect("well-formed v5-192 ID").encode(),
+                *id
+            );
             v5_192_count += 1;
         }
         for id in &ids[V5_126_START..TOTAL] {
-            assert_eq!(V5Id126::decode(id).expect("well-formed v5-126 ID").encode(), *id);
+            assert_eq!(
+                V5Id126::decode(id).expect("well-formed v5-126 ID").encode(),
+                *id
+            );
             v5_126_count += 1;
         }
     }

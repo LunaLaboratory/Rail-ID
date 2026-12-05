@@ -276,7 +276,7 @@ fn v5_error_code(error: railid::v5::Error) -> i32 {
 }
 
 macro_rules! v5_generate {
-    ($name:ident, $os_only:ident, $id:ty, $encoded_len:expr) => {
+    ($name:ident, $os_only:ident, $encoded_len:expr, $hybrid:expr, $degraded:expr) => {
         #[doc = concat!("Generate one timestamp-less v5 value (", stringify!($encoded_len), " bytes) with TPM hybrid.")]
         ///
         /// # Safety
@@ -284,7 +284,7 @@ macro_rules! v5_generate {
         /// `out` must point to at least `len` writable bytes.
         #[no_mangle]
         pub unsafe extern "C" fn $name(out: *mut u8, len: usize) -> i32 {
-            v5_generate_encoded::<$id>(Profile::TpmHybrid, out, len, $encoded_len)
+            v5_generate_encoded(Profile::TpmHybrid, out, len, $encoded_len, $hybrid, $degraded)
         }
 
         #[doc = concat!("Generate one timestamp-less v5 value (", stringify!($encoded_len), " bytes) with OS-only randomness.")]
@@ -294,7 +294,7 @@ macro_rules! v5_generate {
         /// `out` must point to at least `len` writable bytes.
         #[no_mangle]
         pub unsafe extern "C" fn $os_only(out: *mut u8, len: usize) -> i32 {
-            v5_generate_encoded::<$id>(Profile::OsOnlyDegraded, out, len, $encoded_len)
+            v5_generate_encoded(Profile::OsOnlyDegraded, out, len, $encoded_len, $hybrid, $degraded)
         }
     };
 }
@@ -302,25 +302,28 @@ macro_rules! v5_generate {
 v5_generate!(
     railid_v5_192_generate_encoded,
     railid_v5_192_generate_os_only_encoded,
-    railid::v5::Id192,
-    RAILID_V5_192_ENCODED_LEN
+    RAILID_V5_192_ENCODED_LEN,
+    || railid::v5::Id192::generate(Profile::TpmHybrid).map(|id| id.encode()),
+    || railid::v5::Id192::generate_os_only().map(|id| id.encode())
 );
 v5_generate!(
     railid_v5_126_generate_encoded,
     railid_v5_126_generate_os_only_encoded,
-    railid::v5::Id126,
-    RAILID_V5_126_ENCODED_LEN
+    RAILID_V5_126_ENCODED_LEN,
+    || railid::v5::Id126::generate(Profile::TpmHybrid).map(|id| id.encode()),
+    || railid::v5::Id126::generate_os_only().map(|id| id.encode())
 );
 
-unsafe fn v5_generate_encoded<Id>(
+type V5Generator = fn() -> Result<String, railid::v5::Error>;
+
+unsafe fn v5_generate_encoded(
     profile: Profile,
     out: *mut u8,
     len: usize,
     encoded_len: usize,
-) -> i32
-where
-    Id: V5Generate,
-{
+    hybrid: V5Generator,
+    degraded: V5Generator,
+) -> i32 {
     if out.is_null() {
         return RAILID_ERROR_NULL_POINTER;
     }
@@ -330,9 +333,10 @@ where
 
     let result = catch_unwind(AssertUnwindSafe(|| {
         let text = match profile {
-            Profile::TpmHybrid => Id::hybrid()?,
-            Profile::OsOnlyDegraded => Id::os_only()?,
+            Profile::TpmHybrid => hybrid()?,
+            Profile::OsOnlyDegraded => degraded()?,
         };
+        // SAFETY: the caller guarantees `len >= encoded_len` writable bytes.
         let output = slice::from_raw_parts_mut(out, encoded_len);
         output.copy_from_slice(text.as_bytes());
         Ok(())
@@ -342,33 +346,6 @@ where
         Ok(Ok(())) => RAILID_OK,
         Ok(Err(error)) => v5_error_code(error),
         Err(_) => RAILID_ERROR_PANIC,
-    }
-}
-
-trait V5Generate {
-    fn hybrid() -> Result<String, railid::v5::Error>;
-    fn os_only() -> Result<String, railid::v5::Error>;
-}
-
-impl V5Generate for railid::v5::Id192 {
-    fn hybrid() -> Result<String, railid::v5::Error> {
-        use railid::Profile;
-        Self::generate(Profile::TpmHybrid).map(|id| id.encode())
-    }
-
-    fn os_only() -> Result<String, railid::v5::Error> {
-        Self::generate_os_only().map(|id| id.encode())
-    }
-}
-
-impl V5Generate for railid::v5::Id126 {
-    fn hybrid() -> Result<String, railid::v5::Error> {
-        use railid::Profile;
-        Self::generate(Profile::TpmHybrid).map(|id| id.encode())
-    }
-
-    fn os_only() -> Result<String, railid::v5::Error> {
-        Self::generate_os_only().map(|id| id.encode())
     }
 }
 
