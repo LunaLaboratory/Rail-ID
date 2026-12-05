@@ -1,6 +1,6 @@
 [package]
 name = "railid"
-version = "5.1.0"
+version = "5.2.0"
 edition = "2021"
 rust-version = "1.85"
 authors = ["Nekomakura"]
@@ -42,7 +42,7 @@ simd-decode = []
 simd-126 = ["simd-decode"]
 # Reserved: no SIMD encoder ships (AVX2 measured slower than the pair table).
 simd-encode = []
-default = ["simd-decode"]
+default = ["simd-decode", "simd-126"]
 # TPM 2.0 hybrid profile. This enables the platform backend in `railid-tpm`.
 # Linux needs pkg-config and libtss2-dev; Windows uses TBS.
 tpm = ["dep:railid-tpm", "railid-tpm/linux", "railid-tpm/windows"]
@@ -52,7 +52,7 @@ serde = ["dep:serde"]
 [dependencies]
 # The core crate has getrandom by default; serde is opt-in.
 getrandom = "0.4"
-railid-tpm = { version = "5.1.0", path = "railid-tpm", optional = true }
+railid-tpm = { version = "5.2.0", path = "railid-tpm", optional = true }
 serde = { version = "1", optional = true }
 
 [dev-dependencies]
