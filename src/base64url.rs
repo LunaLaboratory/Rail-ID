@@ -668,6 +668,29 @@ mod tests {
         }
     }
 
+    #[cfg(target_arch = "x86_64")]
+    #[test]
+    fn avx2_126_last_char_matches_scalar() {
+        if !std::is_x86_feature_detected!("avx2") {
+            return;
+        }
+        for value in 0u8..64 {
+            let mut encoded = [b'A'; 21];
+            encoded[20] = super::ALPHABET[value as usize];
+            let mut simd = [0u8; 16];
+            let mut scalar = [0u8; 16];
+            decode_into(&encoded, 126, 16, &mut simd).expect("simd");
+            super::decode_into_scalar(&encoded, 126, 16, &mut scalar).expect("scalar");
+            if simd != scalar {
+                println!(
+                    "mismatch char={:?} sextet={} simd={} scalar={}",
+                    encoded[20] as char, value, simd[15], scalar[15]
+                );
+            }
+            assert_eq!(simd, scalar);
+        }
+    }
+
     #[cfg(all(target_arch = "aarch64", feature = "simd-126"))]
     #[test]
     fn neon_126_matches_scalar() {

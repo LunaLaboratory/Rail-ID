@@ -100,6 +100,31 @@ pub(super) unsafe fn decode_192(input: &[u8; 32], output: &mut [u8]) -> Result<(
     Ok(())
 }
 
+/// Write five packed three-byte groups (15 bytes) with two vector stores.
+#[cfg(feature = "simd-126")]
+#[target_feature(enable = "avx2")]
+unsafe fn store_5_groups(packed: __m256i, output: &mut [u8]) {
+    debug_assert!(output.len() >= 15);
+    // Compact bytes 0..2, 4..6, 8..10, 12..14 of each 128-bit lane into the
+    // low bytes of that lane; invalid lanes are marked with 0x80.
+    let compact = _mm256_shuffle_epi8(
+        packed,
+        _mm256_setr_epi8(
+            2, 1, 0, 6, 5, 4, 10, 9, 8, 14, 13, 12, -1, -1, -1, -1, 2, 1, 0, 6, 5, 4, 10, 9, 8, 14,
+            13, 12, -1, -1, -1, -1,
+        ),
+    );
+    let low = _mm256_castsi256_si128(compact);
+    let high = _mm256_extracti128_si256::<1>(compact);
+    // Move the fifth group (bytes 0..2 of `high`) into bytes 12..14 and keep
+    // bytes 0..11 from `low`.
+    let high_shifted = _mm_slli_si128::<12>(high);
+    let combined = _mm_blend_epi32::<0x8>(low, high_shifted);
+    let mut bytes = [0u8; 16];
+    _mm_storeu_si128(bytes.as_mut_ptr().cast::<__m128i>(), combined);
+    std::ptr::copy_nonoverlapping(bytes.as_ptr(), output.as_mut_ptr(), 15);
+}
+
 /// Decode the first 20 characters of a 126-bit value into 15 bytes.
 ///
 /// # Safety
@@ -108,10 +133,23 @@ pub(super) unsafe fn decode_192(input: &[u8; 32], output: &mut [u8]) -> Result<(
 #[cfg(feature = "simd-126")]
 #[target_feature(enable = "avx2")]
 pub(super) unsafe fn decode_20(input: &[u8; 20], output: &mut [u8]) -> Result<(), Error> {
-    let mut padded = [b'A'; 32];
-    padded[..20].copy_from_slice(input);
-    let source = _mm256_loadu_si256(padded.as_ptr().cast::<__m256i>());
+    // Two loads cover all 20 characters without building a padded stack
+    // buffer. Bytes past the 20th are zero and ignored by the 20-bit
+    // validation mask, so they cannot affect either validation or output.
+    let low = _mm_loadu_si128(input.as_ptr().cast::<__m128i>());
+    let tail = std::ptr::read_unaligned(input[16..].as_ptr().cast::<u32>());
+    let high = _mm_cvtsi32_si128(tail as i32);
+    let source = _mm256_inserti128_si256(_mm256_castsi128_si256(low), high, 1);
     let sextets = sextets_32(source, 20)?;
-    pack_groups(sextets, 5, output);
+
+    let weights8 = _mm256_setr_epi8(
+        64, 1, 64, 1, 64, 1, 64, 1, 64, 1, 64, 1, 64, 1, 64, 1, 64, 1, 64, 1, 64, 1, 64, 1, 64, 1,
+        64, 1, 64, 1, 64, 1,
+    );
+    let pairs = _mm256_maddubs_epi16(sextets, weights8);
+    let weights16 = _mm256_setr_epi16(
+        4096, 1, 4096, 1, 4096, 1, 4096, 1, 4096, 1, 4096, 1, 4096, 1, 4096, 1,
+    );
+    store_5_groups(_mm256_madd_epi16(pairs, weights16), output);
     Ok(())
 }
