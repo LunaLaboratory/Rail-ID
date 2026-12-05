@@ -63,11 +63,22 @@ unsafe fn sextets_32(source: __m256i, valid_bits: u32) -> Result<__m256i, Error>
     ))
 }
 
-/// Pack `groups` four-sextet groups into three bytes each.
+/// Compact each 128-bit lane's four u32 groups into 12 contiguous bytes.
 #[target_feature(enable = "avx2")]
-unsafe fn pack_groups(sextets: __m256i, groups: usize, output: &mut [u8]) {
-    debug_assert!(output.len() >= groups * 3);
+unsafe fn compact_groups(packed: __m256i) -> __m256i {
+    _mm256_shuffle_epi8(
+        packed,
+        _mm256_setr_epi8(
+            2, 1, 0, 6, 5, 4, 10, 9, 8, 14, 13, 12, -1, -1, -1, -1, 2, 1, 0, 6, 5, 4, 10, 9, 8, 14,
+            13, 12, -1, -1, -1, -1,
+        ),
+    )
+}
 
+/// Pack eight four-sextet groups into 24 bytes with two vector stores.
+#[target_feature(enable = "avx2")]
+unsafe fn pack_groups(sextets: __m256i, output: &mut [u8]) {
+    debug_assert!(output.len() >= 24);
     let weights8 = _mm256_setr_epi8(
         64, 1, 64, 1, 64, 1, 64, 1, 64, 1, 64, 1, 64, 1, 64, 1, 64, 1, 64, 1, 64, 1, 64, 1, 64, 1,
         64, 1, 64, 1, 64, 1,
@@ -76,15 +87,11 @@ unsafe fn pack_groups(sextets: __m256i, groups: usize, output: &mut [u8]) {
     let weights16 = _mm256_setr_epi16(
         4096, 1, 4096, 1, 4096, 1, 4096, 1, 4096, 1, 4096, 1, 4096, 1, 4096, 1,
     );
-    let packed = _mm256_madd_epi16(pairs, weights16);
-
-    let mut lanes = [0u32; 8];
-    _mm256_storeu_si256(lanes.as_mut_ptr().cast::<__m256i>(), packed);
-    for (index, value) in lanes[..groups].iter().enumerate() {
-        output[index * 3] = (*value >> 16) as u8;
-        output[index * 3 + 1] = (*value >> 8) as u8;
-        output[index * 3 + 2] = *value as u8;
-    }
+    let compact = compact_groups(_mm256_madd_epi16(pairs, weights16));
+    let mut scratch = [0u8; 32];
+    _mm256_storeu_si256(scratch.as_mut_ptr().cast::<__m256i>(), compact);
+    std::ptr::copy_nonoverlapping(scratch.as_ptr(), output.as_mut_ptr(), 12);
+    std::ptr::copy_nonoverlapping(scratch[16..].as_ptr(), output[12..].as_mut_ptr(), 12);
 }
 
 /// Decode 32 Base64URL characters into 24 bytes.
@@ -96,7 +103,7 @@ unsafe fn pack_groups(sextets: __m256i, groups: usize, output: &mut [u8]) {
 pub(super) unsafe fn decode_192(input: &[u8; 32], output: &mut [u8]) -> Result<(), Error> {
     let source = _mm256_loadu_si256(input.as_ptr().cast::<__m256i>());
     let sextets = sextets_32(source, 32)?;
-    pack_groups(sextets, 8, output);
+    pack_groups(sextets, output);
     Ok(())
 }
 
@@ -107,13 +114,7 @@ unsafe fn store_5_groups(packed: __m256i, output: &mut [u8]) {
     debug_assert!(output.len() >= 15);
     // Compact bytes 0..2, 4..6, 8..10, 12..14 of each 128-bit lane into the
     // low bytes of that lane; invalid lanes are marked with 0x80.
-    let compact = _mm256_shuffle_epi8(
-        packed,
-        _mm256_setr_epi8(
-            2, 1, 0, 6, 5, 4, 10, 9, 8, 14, 13, 12, -1, -1, -1, -1, 2, 1, 0, 6, 5, 4, 10, 9, 8, 14,
-            13, 12, -1, -1, -1, -1,
-        ),
-    );
+    let compact = compact_groups(packed);
     let low = _mm256_castsi256_si128(compact);
     let high = _mm256_extracti128_si256::<1>(compact);
     // Move the fifth group (bytes 0..2 of `high`) into bytes 12..14 and keep

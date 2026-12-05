@@ -156,6 +156,9 @@ fn run(config: Config) {
     let v2_encode = bench_v2_encode(config);
     let v2_decode = bench_v2_decode(config);
     let v2_random_bytes = bench_v2_random_bytes(config);
+    let v2_192_encoded = bench_v2_192_generate_encoded(config);
+    let v2_192_encode = bench_v2_192_encode(config);
+    let v2_192_decode = bench_v2_192_decode(config);
 
     println!("## Single-thread");
     println!();
@@ -186,6 +189,9 @@ fn run(config: Config) {
     print_row(&v2_encode);
     print_row(&v2_decode);
     print_row(&v2_random_bytes);
+    print_row(&v2_192_encoded);
+    print_row(&v2_192_encode);
+    print_row(&v2_192_decode);
     println!();
 
     if config.single_only {
@@ -910,6 +916,101 @@ fn bench_v2_decode(config: Config) -> Row {
     Row {
         name: "`v2 B126 decode`",
         output: "16-byte ID",
+        ns_per_id: median(&mut samples),
+    }
+}
+
+fn v2_192_format() -> Format {
+    Format::force(192, TimeSelection::None).expect("v2 custom 192")
+}
+
+fn bench_v2_192_generate_encoded(config: Config) -> Row {
+    let format = v2_192_format();
+    let mut output = [0u8; 32];
+    let mut sink = 0u8;
+    for _ in 0..config.warmups {
+        let id = railid::v2::generate_with_profile(&format, Profile::OsOnlyDegraded)
+            .expect("v2 generation");
+        output.copy_from_slice(id.encode_array().as_bytes());
+        sink = sink.wrapping_add(consume_encoded(&output));
+    }
+    let mut samples = Vec::with_capacity(config.samples);
+    for _ in 0..config.samples {
+        let started = Instant::now();
+        for _ in 0..config.single_iterations {
+            let id = railid::v2::generate_with_profile(&format, Profile::OsOnlyDegraded)
+                .expect("v2 generation");
+            output.copy_from_slice(id.encode_array().as_bytes());
+            sink = sink.wrapping_add(consume_encoded(&output));
+        }
+        samples.push(started.elapsed().as_nanos() as f64 / config.single_iterations as f64);
+    }
+    black_box(sink);
+    Row {
+        name: "`v2 192 generate` + encode",
+        output: "32-byte string",
+        ns_per_id: median(&mut samples),
+    }
+}
+
+fn bench_v2_192_encode(config: Config) -> Row {
+    let format = v2_192_format();
+    let inputs: Vec<V2Id> = (0..1024u32)
+        .map(|index| V2Id::from_parts(&format, None, &[index as u8; 24]).expect("v2 parts"))
+        .collect();
+    let mut output = [0u8; 32];
+    let mut sink = 0u8;
+    for _ in 0..config.warmups {
+        for id in &inputs {
+            output.copy_from_slice(id.encode_array().as_bytes());
+            sink = sink.wrapping_add(consume_encoded(&output));
+        }
+    }
+    let mut samples = Vec::with_capacity(config.samples);
+    for _ in 0..config.samples {
+        let started = Instant::now();
+        for index in 0..config.single_iterations {
+            let id = &inputs[index & 1023];
+            output.copy_from_slice(id.encode_array().as_bytes());
+            sink = sink.wrapping_add(consume_encoded(&output));
+        }
+        samples.push(started.elapsed().as_nanos() as f64 / config.single_iterations as f64);
+    }
+    black_box(sink);
+    Row {
+        name: "`v2 192 encode` (varied input)",
+        output: "32-byte string",
+        ns_per_id: median(&mut samples),
+    }
+}
+
+fn bench_v2_192_decode(config: Config) -> Row {
+    let format = v2_192_format();
+    let inputs: Vec<String> = (0..1024u32)
+        .map(|index| {
+            V2Id::from_parts(&format, None, &[index as u8; 24])
+                .expect("v2 parts")
+                .encode()
+        })
+        .collect();
+    let mut sink = 0u8;
+    for input in &inputs {
+        let id = railid::v2::decode(&format, input).expect("decode");
+        sink = sink.wrapping_add(id.as_bytes()[0]);
+    }
+    let mut samples = Vec::with_capacity(config.samples);
+    for _ in 0..config.samples {
+        let started = Instant::now();
+        for index in 0..config.single_iterations {
+            let id = railid::v2::decode(&format, &inputs[index & 1023]).expect("decode");
+            sink = sink.wrapping_add(id.as_bytes()[0]);
+        }
+        samples.push(started.elapsed().as_nanos() as f64 / config.single_iterations as f64);
+    }
+    black_box(sink);
+    Row {
+        name: "`v2 192 decode`",
+        output: "24-byte ID",
         ns_per_id: median(&mut samples),
     }
 }
