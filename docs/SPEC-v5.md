@@ -136,7 +136,7 @@ byte arrays and round trips, and freeze them in `tests/conformance.rs`.
 
 - The 32-character decode path uses AVX2 on x86_64 with runtime feature detection; non-AVX2 x86_64 CPUs and the 21-character v5-126 form uses a dedicated five-group SIMD kernel for
 its first 20 characters plus a scalar tail; other 21-character formats use the scalar
-pair-table codec. Wire output is identical; only throughput differs. aarch64 NEON decode/encode kernels exist but are runtime-unverified here (see ADR-017).
+pair-table codec. Wire output is identical; only throughput differs. aarch64 NEON decode/encode kernels are verified on a Raspberry Pi 4 with Rust 1.85 (see ADR-017).
 - v1/v2/v4 wire formats, conformance vectors, and behaviors are unchanged.
 - No cross-format decoding: an explicit API/flag selects the format.
 - Existing C ABI revision 4 continues to work; revision 5 is additive.

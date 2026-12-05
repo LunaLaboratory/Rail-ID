@@ -1,25 +1,37 @@
 //! NEON Base64URL kernels for the 192-bit (32-character) format.
 //!
 //! NEON is baseline on aarch64, so no runtime feature detection is needed.
-//! Every other format/target uses the scalar codec. Runtime verification on
-//! real aarch64 hardware is still pending; the kernels are compile-checked
-//! for `aarch64-unknown-linux-gnu` and differential-tested when run there.
+//! Every other format/target uses the scalar codec. The kernels are
+//! compile-checked for `aarch64-unknown-linux-gnu` and differential-tested on
+//! real aarch64 hardware (Raspberry Pi 4, Rust 1.85).
 
 #![allow(unsafe_code)]
 
 use std::arch::aarch64::*;
 
+#[cfg(feature = "simd-decode")]
 use super::Error;
 
 const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 
 #[inline]
 fn alphabet4() -> uint8x16x4_t {
-    let table = unsafe { vld1q_u8(ALPHABET.as_ptr()) };
-    uint8x16x4_t(table, table, table, table)
+    // `vqtbl4q_u8` selects one of the four 16-byte tables with the high nibble
+    // of the index and a byte within that table with the low nibble. The
+    // alphabet must therefore be split into four *different* chunks; repeating
+    // the first chunk makes every sextet >= 16 encode as A..P.
+    unsafe {
+        uint8x16x4_t(
+            vld1q_u8(ALPHABET[0..16].as_ptr()),
+            vld1q_u8(ALPHABET[16..32].as_ptr()),
+            vld1q_u8(ALPHABET[32..48].as_ptr()),
+            vld1q_u8(ALPHABET[48..64].as_ptr()),
+        )
+    }
 }
 
 /// Map eight Base64URL bytes to eight sextets, rejecting invalid bytes.
+#[cfg(feature = "simd-decode")]
 #[inline]
 fn sextets(input: uint8x8_t) -> Result<uint8x8_t, Error> {
     unsafe {
@@ -64,6 +76,7 @@ fn encode_sextets(sextets: uint8x8_t) -> uint8x8_t {
 /// # Safety
 ///
 /// `input` must point to 32 readable bytes and `output` to 24 writable bytes.
+#[cfg(feature = "simd-decode")]
 pub(super) unsafe fn decode_192(input: &[u8; 32], output: &mut [u8]) -> Result<(), Error> {
     debug_assert!(output.len() >= 24);
     let chars = vld4_u8(input.as_ptr());

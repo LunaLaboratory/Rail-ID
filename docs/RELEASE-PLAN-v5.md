@@ -53,7 +53,9 @@ ships: AVX2 measured slower than the pair table, aarch64 NEON encode remains
 unconditionally available). Defaults change per release: 5.0.0 `[]`, 5.1.0
 `["simd-decode"]`, 5.2.0 `["simd-decode", "simd-126"]`, 5.3.0
 `["simd-decode", "simd-126", "simd-encode"]`. 5.3.0 is a version-only release
-with no code change. CI explicitly tests both `--no-default-features` and all
+with no code change. aarch64 NEON was runtime-verified on a Raspberry Pi 4
+with Rust 1.85 before the first v5 publish; that verification found and fixed
+a `vqtbl4q_u8` table-splitting bug in the NEON encoder. CI explicitly tests both `--no-default-features` and all
 SIMD features so either configuration is verifiable at every version.
 
 ## Notes

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- fix(aarch64): split the NEON alphabet into four distinct 16-byte tables for `vqtbl4q_u8`; the previous code repeated the first chunk, so sextets >= 16 encoded as A..P. Found by runtime tests on a Raspberry Pi 4 with Rust 1.85; all aarch64 unit tests now pass.
 - feat(release): add opt-in Cargo features simd-decode, simd-126, simd-encode (reserved) so the scalar baseline and each SIMD stage can be published as separate 5.x versions; CI now exercises both --no-default-features and all SIMD features.
 - docs: fix the Phase 5 version split in `docs/RELEASE-PLAN-v5.md` (5.0 core, 5.1 decode SIMD, 5.2 126-bit acceleration, 5.3 optional encode SIMD) and record the publish order.
 - bench: evaluate folding the 126-bit scalar tail into the AVX2 kernel (`_mm256_extract_epi8`); measured slower (17.9 ns/ID vs 16.0 ns/ID) and reverted. Result recorded in `benches/results/20261204-v5-126-simd.md`.

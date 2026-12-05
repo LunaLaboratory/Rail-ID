@@ -29,5 +29,5 @@ The 21-character formats are unchanged because the kernel only handles the
 
 ## Not done
 
-- aarch64/NEON runtime verification on real hardware (kernels are implemented and compile-checked)
+- aarch64/NEON runtime verification on real hardware: completed on a Raspberry Pi 4 with Rust 1.85 (the encoder's `vqtbl4q_u8` table was initially repeated instead of split, and was fixed)
 - SIMD encode on x86_64 (evaluated and rejected; see 20261204-simd-encode-evaluation.md)

@@ -360,7 +360,7 @@ random vectors, all 256 byte values at all 32 positions, and oversized buffers.
 
 **Consequences:** x86_64 AVX2 hosts get ~6.4-6.7 ns/ID decoding instead of
 ~23-25 ns/ID; v5-126 (21 characters) now uses the same kernel for its first 20 characters plus a scalar final character; other 21-character formats and non-AVX2 hosts are unchanged. An
-aarch64 NEON decode/encode kernel is implemented and compile-checked but its
+aarch64 NEON decode/encode kernel is implemented and now verified on a Raspberry Pi 4 with Rust 1.85 (a table-lookup bug in the first version was found and fixed there); its
 runtime throughput is unverified without hardware. AVX2 encoding was evaluated
 and rejected (~1-3% slower than the scalar pair table). The unsafe surface is limited to one small module plus one dispatch
 wrapper, documented in ARCHITECTURE.md.
