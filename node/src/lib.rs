@@ -223,7 +223,6 @@ pub fn generate_v4_buffer_os_only(env: Env) -> Result<Buffer> {
     BufferSlice::copy_from(&env, id.encode_array().as_bytes())?.into_buffer(&env)
 }
 
-
 fn v5_error(error: railid::v5::Error) -> napi::Error {
     napi::Error::from_reason(error.to_string())
 }

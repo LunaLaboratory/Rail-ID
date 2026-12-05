@@ -13,9 +13,9 @@
 #![allow(unsafe_code)]
 
 use std::os::raw::c_char;
-use std::str;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::slice;
+use std::str;
 
 use railid::{
     generate, generate_many_encoded_into, generate_os_only, reset_after_fork, Profile, RailIdError,
@@ -203,8 +203,6 @@ unsafe fn v4_generate_encoded(profile: Profile, out: *mut u8, len: usize) -> i32
         Err(_) => RAILID_ERROR_PANIC,
     }
 }
-
-
 
 macro_rules! v5_decode {
     ($name:ident, $id:ty, $encoded_len:expr, $binary_len:expr) => {
@@ -482,7 +480,6 @@ mod tests {
         text.to_owned()
     }
 
-
     fn decode_v5_192(bytes: &[u8]) -> String {
         let text = std::str::from_utf8(bytes).expect("ASCII");
         railid::v5::Id192::decode(text).expect("valid RailID v5-192");
@@ -525,34 +522,57 @@ mod tests {
         );
     }
 
-
     #[test]
     fn v5_decode_round_trips_both_widths() {
         let mut encoded192 = [0u8; RAILID_V5_192_ENCODED_LEN];
         assert_eq!(
-            unsafe { railid_v5_192_generate_os_only_encoded(encoded192.as_mut_ptr(), encoded192.len()) },
+            unsafe {
+                railid_v5_192_generate_os_only_encoded(encoded192.as_mut_ptr(), encoded192.len())
+            },
             RAILID_OK
         );
         let mut raw192 = [0u8; RAILID_V5_192_BINARY_LEN];
         assert_eq!(
-            unsafe { railid_v5_192_decode(encoded192.as_ptr(), encoded192.len(), raw192.as_mut_ptr(), raw192.len()) },
+            unsafe {
+                railid_v5_192_decode(
+                    encoded192.as_ptr(),
+                    encoded192.len(),
+                    raw192.as_mut_ptr(),
+                    raw192.len(),
+                )
+            },
             RAILID_OK
         );
         let text = std::str::from_utf8(&encoded192).expect("ASCII");
-        assert_eq!(&raw192, &railid::v5::Id192::decode(text).expect("valid").to_bytes());
+        assert_eq!(
+            &raw192,
+            &railid::v5::Id192::decode(text).expect("valid").to_bytes()
+        );
 
         let mut encoded126 = [0u8; RAILID_V5_126_ENCODED_LEN];
         assert_eq!(
-            unsafe { railid_v5_126_generate_os_only_encoded(encoded126.as_mut_ptr(), encoded126.len()) },
+            unsafe {
+                railid_v5_126_generate_os_only_encoded(encoded126.as_mut_ptr(), encoded126.len())
+            },
             RAILID_OK
         );
         let mut raw126 = [0u8; RAILID_V5_126_BINARY_LEN];
         assert_eq!(
-            unsafe { railid_v5_126_decode(encoded126.as_ptr(), encoded126.len(), raw126.as_mut_ptr(), raw126.len()) },
+            unsafe {
+                railid_v5_126_decode(
+                    encoded126.as_ptr(),
+                    encoded126.len(),
+                    raw126.as_mut_ptr(),
+                    raw126.len(),
+                )
+            },
             RAILID_OK
         );
         let text = std::str::from_utf8(&encoded126).expect("ASCII");
-        assert_eq!(&raw126, &railid::v5::Id126::decode(text).expect("valid").to_bytes());
+        assert_eq!(
+            &raw126,
+            &railid::v5::Id126::decode(text).expect("valid").to_bytes()
+        );
     }
 
     #[test]
@@ -560,20 +580,28 @@ mod tests {
         let mut input = [b'A'; RAILID_V5_192_ENCODED_LEN];
         let mut out = [0u8; RAILID_V5_192_BINARY_LEN];
         assert_eq!(
-            unsafe { railid_v5_192_decode(std::ptr::null(), input.len(), out.as_mut_ptr(), out.len()) },
+            unsafe {
+                railid_v5_192_decode(std::ptr::null(), input.len(), out.as_mut_ptr(), out.len())
+            },
             RAILID_ERROR_NULL_POINTER
         );
         assert_eq!(
-            unsafe { railid_v5_192_decode(input.as_ptr(), input.len() - 1, out.as_mut_ptr(), out.len()) },
+            unsafe {
+                railid_v5_192_decode(input.as_ptr(), input.len() - 1, out.as_mut_ptr(), out.len())
+            },
             RAILID_ERROR_INVALID_INPUT
         );
         assert_eq!(
-            unsafe { railid_v5_192_decode(input.as_ptr(), input.len(), out.as_mut_ptr(), out.len() - 1) },
+            unsafe {
+                railid_v5_192_decode(input.as_ptr(), input.len(), out.as_mut_ptr(), out.len() - 1)
+            },
             RAILID_ERROR_BUFFER_TOO_SMALL
         );
         input[0] = b'=';
         assert_eq!(
-            unsafe { railid_v5_192_decode(input.as_ptr(), input.len(), out.as_mut_ptr(), out.len()) },
+            unsafe {
+                railid_v5_192_decode(input.as_ptr(), input.len(), out.as_mut_ptr(), out.len())
+            },
             RAILID_ERROR_INVALID_INPUT
         );
     }
