@@ -106,8 +106,8 @@ pub fn encode_into(bytes: &[u8], total_bits: usize, output: &mut [u8]) -> usize 
     let mut index = 0usize;
     for chunk in bytes[..triple_bytes].chunks_exact(3) {
         let (first, second, third) = (chunk[0], chunk[1], chunk[2]);
-        let first_pair = PAIR_ENCODE_TABLE[usize::from(first) << 4 | usize::from(second >> 4)];
-        let second_pair = PAIR_ENCODE_TABLE[usize::from(second & 0x0f) << 8 | usize::from(third)];
+        let first_pair = PAIR_ENCODE_TABLE[(usize::from(first) << 4) | usize::from(second >> 4)];
+        let second_pair = PAIR_ENCODE_TABLE[(usize::from(second & 0x0f) << 8) | usize::from(third)];
         output[index] = first_pair as u8;
         output[index + 1] = (first_pair >> 8) as u8;
         output[index + 2] = second_pair as u8;
