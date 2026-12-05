@@ -28,6 +28,7 @@ implementation.
 | [SPEC-v4.md](SPEC-v4.md) | Normative v4 126-bit format: layout, day timestamp, encoding, vectors, APIs |
 | [SPEC-v5.md](SPEC-v5.md) | **Draft** timestamp-less v5-192 / v5-126 formats (Rust core and CLI implemented in Phase 1) |
 | [PLAN-v5.md](PLAN-v5.md) | **Draft** v5 work breakdown, optimization backlog, decisions |
+| [RELEASE-PLAN-v5.md](RELEASE-PLAN-v5.md) | Phase 5 version split: 5.0 core / 5.1 decode / 5.2 126-bit / 5.3 optional |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Module map, single-ID/bulk pipelines, TPM backends, concurrency, safety |
 | [BUILD.md](BUILD.md) | Toolchain, platform prerequisites, feature matrix, scripts, troubleshooting |
 | [TESTING.md](TESTING.md) | Test layers, hardware TPM checks, conformance coverage, known gaps |

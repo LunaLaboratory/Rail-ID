@@ -1,0 +1,54 @@
+# RailID v5 release split (Phase 5)
+
+This document fixes the version boundaries for the v5 work. All code is
+currently merged on `main`; the split defines what each published version
+contains and in what order the artifacts are published.
+
+## Version map
+
+| Version | Theme | Contents | Codename in this repo |
+|---|---|---|---|
+| **5.0.0** | Main v5 implementation | `v5::Id192` / `v5::Id126`, generation (TPM hybrid + explicit OS-only), batch APIs, CLI `--v5-*`, C ABI revision 5 generators and decode entry points, Node/Python/Go bindings, frozen conformance vectors, fork regression test, shared scalar Base64URL codec | "v5 core" |
+| **5.1.0** | Decode acceleration | AVX2/NEON SIMD decode for the 192-bit (32-character) path, runtime dispatch with scalar fallback, differential tests. Scalar 126-bit path unchanged | "decode SIMD" |
+| **5.2.0** | 126-bit acceleration | Dedicated five-group AVX2 kernel for the 21-character form (20 chars SIMD + 1 scalar, two storage padding bits), NEON 126-bit path if measured, benchmark results | "126 SIMD" |
+| **5.3.0** (optional) | Encode acceleration / portability | SIMD encode only if it beats the scalar pair table (AVX2 encode was measured 1-3% slower and is excluded); aarch64 NEON runtime verification | "encode SIMD" |
+
+The pair-table codec (`src/base64url.rs`, 12-bit pairs) belongs to **5.0.0** as
+the scalar baseline; it is not a SIMD change. The rejected AVX2 encoder and the
+rejected 21-character single-vector kernel are not shipped in any version.
+
+## Publish order (each version)
+
+1. `cargo publish --manifest-path railid-tpm/Cargo.toml` (dependency first)
+2. `cargo publish` from the repository root (`railid`)
+3. Node: `@neko-makura/railid@<version>` plus all 10 platform packages, in lockstep
+4. Python: `railid-native` wheel + sdist to PyPI
+5. Go module tag (`go/vX.Y.Z` if API surface changed; otherwise no tag)
+6. GitHub release `<version>` with attested assets, SBOM and checksums
+
+`scripts/check-versions.sh --tag` must pass before any publish: Cargo manifests,
+Cargo locks, Node package/lock, Python `pyproject.toml` / `__init__.py` and the
+tag must all carry the same version.
+
+## How to realize the split from the merged tree
+
+Two mechanisms were considered:
+
+- **Feature gates (recommended)**: add Cargo features `simd-decode` (5.1+) and
+  `simd-126` (5.2+), default-off in 5.0.0 and default-on in later versions.
+  Publish each version from `main` with the appropriate defaults. Keeps one
+  source of truth and makes the scalar fallback explicitly testable.
+- **Release branches**: cut `release/5.0.0`, `5.1.0`, `5.2.0` at the historical
+  commits listed in the git log and cherry-pick the cross-cutting fixes. More
+  faithful to the original commit order but requires branch maintenance.
+
+No publish action has been taken yet. The mechanism must be chosen before
+bumping versions or creating tags.
+
+## Notes
+
+- Current manifests still say `4.4.0`; `railid` / `railid-tpm` 4.4.0 are already
+  on crates.io. The first v5 publish must bump to 5.0.0 everywhere.
+- C ABI revision 4 remains available; v5 is additive as revision 5.
+- The 4.x line is not being yanked; the old `nekomakura-nyan/rail-id` upstream
+  stays frozen at 4.3.2.
