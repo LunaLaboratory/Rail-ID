@@ -12,9 +12,6 @@ use core::str::FromStr;
 
 use crate::v5::error::Error;
 
-/// Significant bits of the 126-bit value, left-aligned as in v2 `B126`.
-const MASK126: u128 = u128::MAX << 2;
-
 /// A fixed-size 32-character encoding of an [`Id192`].
 #[repr(transparent)]
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
@@ -225,9 +222,12 @@ impl Id126 {
 
     /// Assemble a value from 16 bytes, masking the two trailing bits.
     #[must_use]
-    pub fn from_parts(random: [u8; Self::BINARY_LEN]) -> Self {
-        let value = u128::from_be_bytes(random) & MASK126;
-        Self(value.to_be_bytes())
+    #[inline]
+    pub fn from_parts(mut random: [u8; Self::BINARY_LEN]) -> Self {
+        // Only the two trailing storage bits need clearing; a u128 round-trip
+        // is unnecessary and measurably slower on the encode path.
+        random[Self::BINARY_LEN - 1] &= 0xfc;
+        Self(random)
     }
 
     /// Construct from 16 bytes, masking the trailing two bits.

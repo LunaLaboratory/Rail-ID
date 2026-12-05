@@ -1,5 +1,7 @@
 //! RailID v2 format model: lengths, time profiles, presets, and warnings.
 
+use std::sync::OnceLock;
+
 use crate::v2::error::Error;
 
 /// Smallest custom format length in bits.
@@ -332,6 +334,10 @@ pub enum WarningCode {
 }
 
 impl WarningCode {
+    const fn bit(self) -> u8 {
+        1 << self as u8
+    }
+
     /// Stable code name.
     #[must_use]
     pub const fn as_str(self) -> &'static str {
@@ -379,7 +385,10 @@ pub struct Format {
     total_bits: u16,
     timestamp_bits: u8,
     tick: Option<Tick>,
-    warnings: Vec<Warning>,
+    /// Warning codes as a bitmask. Computing warnings no longer allocates.
+    warning_mask: u8,
+    /// Materialized warnings, built only when a caller asks for them.
+    warning_cache: OnceLock<Vec<Warning>>,
 }
 
 impl Format {
@@ -391,7 +400,8 @@ impl Format {
             total_bits: preset.total_bits(),
             timestamp_bits: time.map_or(0, |spec| spec.bits),
             tick: time.map(|spec| spec.tick),
-            warnings: Vec::new(),
+            warning_mask: 0,
+            warning_cache: OnceLock::new(),
         }
     }
 
@@ -438,10 +448,11 @@ impl Format {
             total_bits,
             timestamp_bits,
             tick: time.map(|spec| spec.tick),
-            warnings: Vec::new(),
+            warning_mask: 0,
+            warning_cache: OnceLock::new(),
         };
         if compute_warnings {
-            format.warnings = format.compute_warnings();
+            format.warning_mask = format.compute_warning_mask();
         }
         Ok(format)
     }
@@ -549,7 +560,9 @@ impl Format {
     /// Warnings attached to this format.
     #[must_use]
     pub fn warnings(&self) -> &[Warning] {
-        &self.warnings
+        self.warning_cache
+            .get_or_init(|| self.materialize_warnings())
+            .as_slice()
     }
 
     fn is_preset_default(&self) -> bool {
@@ -562,35 +575,21 @@ impl Format {
         }
     }
 
-    fn compute_warnings(&self) -> Vec<Warning> {
-        let mut warnings = Vec::new();
+    fn compute_warning_mask(&self) -> u8 {
+        let mut mask = 0u8;
         let total = self.total_bits;
         let timestamp_bits = self.timestamp_bits;
         let random_bits = self.random_bits();
 
         if Preset::from_bits(total).is_none() {
-            warnings.push(Warning::new(
-                WarningCode::CustomLength,
-                format!("total_bits {total} is not a fixed preset (32, 64, 126, 192, 256, 512)"),
-            ));
+            mask |= WarningCode::CustomLength.bit();
         }
-
         if timestamp_bits > 0 && total <= 191 {
-            warnings.push(Warning::new(
-                WarningCode::TimeWithoutDefault,
-                format!(
-                    "timestamp is enabled for {total}-bit IDs, which have no default; the random field is {random_bits} bits"
-                ),
-            ));
+            mask |= WarningCode::TimeWithoutDefault.bit();
         }
-
         if timestamp_bits == 0 && total >= 192 {
-            warnings.push(Warning::new(
-                WarningCode::NoTimeOnLong,
-                format!("{total}-bit IDs default to a timestamp; none was specified"),
-            ));
+            mask |= WarningCode::NoTimeOnLong.bit();
         }
-
         if timestamp_bits > 0 {
             if let Some(default) = default_time_for(total) {
                 let specified = TimeSpec {
@@ -598,16 +597,7 @@ impl Format {
                     bits: timestamp_bits,
                 };
                 if specified != default {
-                    warnings.push(Warning::new(
-                        WarningCode::NonDefaultTime,
-                        format!(
-                            "{total}-bit IDs default to {}/{} bits; {}/{} was specified",
-                            default.tick.name(),
-                            default.bits,
-                            specified.tick.name(),
-                            specified.bits
-                        ),
-                    ));
+                    mask |= WarningCode::NonDefaultTime.bit();
                 }
             }
 
@@ -616,14 +606,7 @@ impl Format {
                 bits: timestamp_bits,
             };
             if !specified.is_conventional() {
-                warnings.push(Warning::new(
-                    WarningCode::DecoupledTime,
-                    format!(
-                        "{}/{} bits is not a conventional time profile",
-                        specified.tick.name(),
-                        specified.bits
-                    ),
-                ));
+                mask |= WarningCode::DecoupledTime.bit();
             }
 
             let max_ticks = if timestamp_bits == 64 {
@@ -634,29 +617,95 @@ impl Format {
             let max_us =
                 EPOCH_UNIX_US + u128::from(max_ticks) * u128::from(specified.tick.tick_us());
             if max_us < SHORT_RANGE_LIMIT_US {
+                mask |= WarningCode::ShortRange.bit();
+            }
+        }
+        if random_bits < MIN_RECOMMENDED_RANDOM_BITS {
+            mask |= WarningCode::ShortRandomField.bit();
+        }
+        if mask == 0 && self.is_preset_default() {
+            mask |= WarningCode::UnnecessaryForce.bit();
+        }
+        mask
+    }
+
+    fn materialize_warnings(&self) -> Vec<Warning> {
+        let mut warnings = Vec::new();
+        let total = self.total_bits;
+        let timestamp_bits = self.timestamp_bits;
+        let random_bits = self.random_bits();
+        let mask = self.warning_mask;
+
+        if mask & WarningCode::CustomLength.bit() != 0 {
+            warnings.push(Warning::new(
+                WarningCode::CustomLength,
+                format!("total_bits {total} is not a fixed preset (32, 64, 126, 192, 256, 512)"),
+            ));
+        }
+        if mask & WarningCode::TimeWithoutDefault.bit() != 0 {
+            warnings.push(Warning::new(
+                WarningCode::TimeWithoutDefault,
+                format!(
+                    "timestamp is enabled for {total}-bit IDs, which have no default; the random field is {random_bits} bits"
+                ),
+            ));
+        }
+        if mask & WarningCode::NoTimeOnLong.bit() != 0 {
+            warnings.push(Warning::new(
+                WarningCode::NoTimeOnLong,
+                format!("{total}-bit IDs default to a timestamp; none was specified"),
+            ));
+        }
+        if mask & WarningCode::NonDefaultTime.bit() != 0 {
+            if let Some(default) = default_time_for(total) {
+                let specified = TimeSpec {
+                    tick: self.tick.expect("timestamp implies a tick"),
+                    bits: timestamp_bits,
+                };
                 warnings.push(Warning::new(
-                    WarningCode::ShortRange,
-                    "timestamp range ends before 2200-01-01".to_owned(),
+                    WarningCode::NonDefaultTime,
+                    format!(
+                        "{total}-bit IDs default to {}/{} bits; {}/{} was specified",
+                        default.tick.name(),
+                        default.bits,
+                        specified.tick.name(),
+                        specified.bits
+                    ),
                 ));
             }
         }
-
-        if random_bits < MIN_RECOMMENDED_RANDOM_BITS {
+        if mask & WarningCode::DecoupledTime.bit() != 0 {
+            let specified = TimeSpec {
+                tick: self.tick.expect("timestamp implies a tick"),
+                bits: timestamp_bits,
+            };
+            warnings.push(Warning::new(
+                WarningCode::DecoupledTime,
+                format!(
+                    "{}/{} bits is not a conventional time profile",
+                    specified.tick.name(),
+                    specified.bits
+                ),
+            ));
+        }
+        if mask & WarningCode::ShortRandomField.bit() != 0 {
             warnings.push(Warning::new(
                 WarningCode::ShortRandomField,
                 format!("random field is {random_bits} bits, below the recommended 64"),
             ));
         }
-
-        if warnings.is_empty() && self.is_preset_default() {
+        if mask & WarningCode::ShortRange.bit() != 0 {
+            warnings.push(Warning::new(
+                WarningCode::ShortRange,
+                "timestamp range ends before 2200-01-01".to_owned(),
+            ));
+        }
+        if mask & WarningCode::UnnecessaryForce.bit() != 0 {
             warnings.push(Warning::new(
                 WarningCode::UnnecessaryForce,
                 "the custom format is identical to a preset default".to_owned(),
             ));
         }
-
-        warnings.sort_by_key(|warning| warning.code);
-        warnings.dedup_by_key(|warning| warning.code);
         warnings
     }
 }

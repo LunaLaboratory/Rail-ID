@@ -24,6 +24,22 @@ pub const DECODE_TABLE: [u8; 256] = build_decode_table();
 /// Four characters need two lookups and produce three bytes.
 const PAIR_DECODE_TABLE: [u16; 4096] = build_pair_decode_table();
 
+/// Two sextets (12 bits) to two ASCII characters, packed in a `u32`.
+/// Four Base64URL characters need only two lookups instead of four.
+const PAIR_ENCODE_TABLE: [u32; 4096] = build_pair_encode_table();
+
+const fn build_pair_encode_table() -> [u32; 4096] {
+    let mut table = [0u32; 4096];
+    let mut index = 0usize;
+    while index < 4096 {
+        let first = ALPHABET[index >> 6] as u32;
+        let second = ALPHABET[index & 0x3f] as u32;
+        table[index] = first | (second << 8);
+        index += 1;
+    }
+    table
+}
+
 const fn build_pair_decode_table() -> [u16; 4096] {
     let mut table = [0u16; 4096];
     let mut index = 0usize;
@@ -90,10 +106,12 @@ pub fn encode_into(bytes: &[u8], total_bits: usize, output: &mut [u8]) -> usize 
     let mut index = 0usize;
     for chunk in bytes[..triple_bytes].chunks_exact(3) {
         let (first, second, third) = (chunk[0], chunk[1], chunk[2]);
-        output[index] = ALPHABET[usize::from(first >> 2)];
-        output[index + 1] = ALPHABET[usize::from(((first & 0x03) << 4) | (second >> 4))];
-        output[index + 2] = ALPHABET[usize::from(((second & 0x0f) << 2) | (third >> 6))];
-        output[index + 3] = ALPHABET[usize::from(third & 0x3f)];
+        let first_pair = PAIR_ENCODE_TABLE[usize::from(first) << 4 | usize::from(second >> 4)];
+        let second_pair = PAIR_ENCODE_TABLE[usize::from(second & 0x0f) << 8 | usize::from(third)];
+        output[index] = first_pair as u8;
+        output[index + 1] = (first_pair >> 8) as u8;
+        output[index + 2] = second_pair as u8;
+        output[index + 3] = (second_pair >> 8) as u8;
         index += 4;
     }
 
