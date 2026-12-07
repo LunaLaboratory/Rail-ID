@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- bench(v5.5): evaluate a hand-written AVX2 192-bit decode kernel in a separate `.s` file loaded via `global_asm!`. The correct kernel passed all differential tests but measured 1.1-1.9x slower than the Rust intrinsic version, so it was not adopted; see `benches/results/20261207-handwritten-asm-evaluation.md`.
 
 ## 5.4.0 (2026-12-05)
 
