@@ -78,6 +78,7 @@ verified by GitHub Actions on a signed `v*` tag before publication.
 | 5.2.0 | published | published | published | published |
 | 5.3.0 | published | published | published | published |
 | 5.4.0 | published | published | published | published |
+| 5.5.0 | published | published | published | published |
 
 Notes:
 
@@ -97,3 +98,9 @@ Notes:
 192-bit decode, and the tight-slice v2 decode path. Its signed tag ran the
 full release gate and all npm publisher jobs successfully; npm registry
 propagation took a few minutes after the publish step.
+
+5.5.0 adds an opt-in `asm` feature for the 192-bit AVX2 decoder; the default
+build path is unchanged. The hand-written kernel is experimental and is at
+parity or slightly slower than the intrinsic version
+(`benches/results/20261207-handwritten-asm-evaluation.md`). 5.5.0 also updates
+`serde_json` to 1.0.157 for RUSTSEC-2026-0649.
