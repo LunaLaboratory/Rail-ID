@@ -1,6 +1,6 @@
 {
   "name": "@neko-makura/railid-linux-arm-gnu",
-  "version": "5.4.0",
+  "version": "5.5.0",
   "description": "Native RailID addon for linux-arm-gnu",
   "main": "index.js",
   "license": "MIT",
