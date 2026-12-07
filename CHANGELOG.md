@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- bench: count instructions in both decode kernels (asm 39 vs LLVM 49 on the success path) and explain why the shorter asm kernel is still slower: serial mask/sextet dependency chains and memory operands on the critical path. See `benches/results/20261208-instruction-count-comparison.md`.
 - bench: re-run five interleaved full benchmark pairs for asm mode vs the default LLVM kernel. The asm mode is 1.12-1.53x slower on 192-bit decode paths and unchanged on 126-bit paths; see `benches/results/20261208-asm-mode-benchmark.md`.
 
 ## 5.5.0 (2026-12-07)
