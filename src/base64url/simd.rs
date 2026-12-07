@@ -16,6 +16,14 @@ use std::arch::x86_64::*;
 extern "C" {
     fn railid_decode_192_asm(input: *const u8, output: *mut u8) -> i32;
 }
+#[cfg(all(target_arch = "x86_64", feature = "asm", target_os = "windows"))]
+extern "C" {
+    fn railid_decode_192_avx512(input: *const u8, output: *mut u8) -> i32;
+}
+#[cfg(all(target_arch = "x86_64", feature = "asm", not(target_os = "windows")))]
+extern "C" {
+    fn railid_decode_192_avx512(input: *const u8, output: *mut u8) -> i32;
+}
 #[cfg(all(target_arch = "x86_64", feature = "asm", not(target_os = "windows")))]
 extern "C" {
     fn railid_decode_192_asm(input: *const u8, output: *mut u8) -> i32;
@@ -25,6 +33,11 @@ extern "C" {
 std::arch::global_asm!(include_str!("decode_192_asm_win64.s"), options(att_syntax));
 #[cfg(all(target_arch = "x86_64", feature = "asm", not(target_os = "windows")))]
 std::arch::global_asm!(include_str!("decode_192_asm_sysv.s"), options(att_syntax));
+
+#[cfg(all(target_arch = "x86_64", feature = "asm", target_os = "windows"))]
+std::arch::global_asm!(include_str!("decode_192_avx512_win64.s"));
+#[cfg(all(target_arch = "x86_64", feature = "asm", not(target_os = "windows")))]
+std::arch::global_asm!(include_str!("decode_192_avx512_sysv.s"));
 
 /// Validate and map one 32-byte character vector to 32 sextets.
 ///
@@ -125,7 +138,15 @@ unsafe fn pack_groups(sextets: __m256i, output: &mut [u8]) {
 #[target_feature(enable = "avx2")]
 pub(super) unsafe fn decode_192(input: &[u8; 32], output: &mut [u8]) -> Result<(), Error> {
     debug_assert!(output.len() >= 24);
-    let status = railid_decode_192_asm(input.as_ptr(), output.as_mut_ptr());
+    let status = if std::is_x86_feature_detected!("avx512f")
+        && std::is_x86_feature_detected!("avx512bw")
+        && std::is_x86_feature_detected!("avx512dq")
+        && std::is_x86_feature_detected!("avx512vl")
+    {
+        railid_decode_192_avx512(input.as_ptr(), output.as_mut_ptr())
+    } else {
+        railid_decode_192_asm(input.as_ptr(), output.as_mut_ptr())
+    };
     if output.len() > 24 {
         output[24..].fill(0);
     }

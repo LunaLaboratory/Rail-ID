@@ -257,8 +257,13 @@ cargo test --features asm
 cargo bench --bench native --features asm
 ```
 
-This is an experiment, not a recommended default: the kernel is correct (it is
-covered by the same differential tests) but currently performs at roughly the
-same speed or slightly slower than the intrinsic version. See
-`benches/results/20261207-handwritten-asm-evaluation.md` for the measurement
-and the disassembly comparison.
+On CPUs with `avx512f`/`avx512bw`/`avx512dq`/`avx512vl` the feature selects a
+second kernel (`decode_192_avx512_{sysv,win64}.s`) that uses mask-register
+comparisons; older x86_64 CPUs use the AVX2 assembly kernel. Both are covered
+by the same differential tests.
+
+This is an experiment, not a recommended default: the kernels are correct but
+perform at roughly the same speed or slightly slower than the intrinsic
+version. See `benches/results/20261207-handwritten-asm-evaluation.md`,
+`20261208-instruction-count-comparison.md` and
+`20261208-avx512-asm-experiment.md` for measurements and disassembly analysis.

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- bench(v5.5): extend the opt-in asm mode with an AVX-512VL kernel using k-mask range checks, selected at runtime with an AVX2 asm fallback. The kernel is 36 instructions (vs 39 AVX2 asm, 49 LLVM) and differential tests pass, but benchmarks show no reliable gain; see `benches/results/20261208-avx512-asm-experiment.md`.
 - bench: count instructions in both decode kernels (asm 39 vs LLVM 49 on the success path) and explain why the shorter asm kernel is still slower: serial mask/sextet dependency chains and memory operands on the critical path. See `benches/results/20261208-instruction-count-comparison.md`.
 - bench: re-run five interleaved full benchmark pairs for asm mode vs the default LLVM kernel. The asm mode is 1.12-1.53x slower on 192-bit decode paths and unchanged on 126-bit paths; see `benches/results/20261208-asm-mode-benchmark.md`.
 
