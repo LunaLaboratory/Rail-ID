@@ -42,6 +42,8 @@ simd-decode = []
 simd-126 = ["simd-decode"]
 # Reserved: no SIMD encoder ships (AVX2 measured slower than the pair table).
 simd-encode = []
+# v5.5 opt-in: hand-written AVX2 decode kernel from an external .s file.
+asm = ["simd-decode"]
 default = ["simd-decode", "simd-126", "simd-encode"]
 # TPM 2.0 hybrid profile. This enables the platform backend in `railid-tpm`.
 # Linux needs pkg-config and libtss2-dev; Windows uses TBS.

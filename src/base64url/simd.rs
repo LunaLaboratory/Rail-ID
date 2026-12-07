@@ -9,6 +9,23 @@ use super::Error;
 
 use std::arch::x86_64::*;
 
+// v5.5 opt-in "asm mode". Without the feature, LLVM's intrinsic kernel is
+// used unchanged. Two files expose the same symbol because SysV and Win64
+// pass arguments in different registers. macOS is excluded (symbol prefix).
+#[cfg(all(target_arch = "x86_64", feature = "asm", target_os = "windows"))]
+extern "C" {
+    fn railid_decode_192_asm(input: *const u8, output: *mut u8) -> i32;
+}
+#[cfg(all(target_arch = "x86_64", feature = "asm", not(target_os = "windows")))]
+extern "C" {
+    fn railid_decode_192_asm(input: *const u8, output: *mut u8) -> i32;
+}
+
+#[cfg(all(target_arch = "x86_64", feature = "asm", target_os = "windows"))]
+std::arch::global_asm!(include_str!("decode_192_asm_win64.s"), options(att_syntax));
+#[cfg(all(target_arch = "x86_64", feature = "asm", not(target_os = "windows")))]
+std::arch::global_asm!(include_str!("decode_192_asm_sysv.s"), options(att_syntax));
+
 /// Validate and map one 32-byte character vector to 32 sextets.
 ///
 /// Only the low `valid_bits` bytes are validated; the remaining bytes are
@@ -76,6 +93,7 @@ unsafe fn compact_groups(packed: __m256i) -> __m256i {
 }
 
 /// Pack eight four-sextet groups into 24 bytes with two vector stores.
+#[cfg(not(feature = "asm"))]
 #[target_feature(enable = "avx2")]
 unsafe fn pack_groups(sextets: __m256i, output: &mut [u8]) {
     debug_assert!(output.len() >= 24);
@@ -99,6 +117,35 @@ unsafe fn pack_groups(sextets: __m256i, output: &mut [u8]) {
 /// # Safety
 ///
 /// The caller must ensure the CPU supports AVX2.
+#[cfg(all(
+    target_arch = "x86_64",
+    feature = "asm",
+    any(target_os = "linux", target_os = "windows")
+))]
+#[target_feature(enable = "avx2")]
+pub(super) unsafe fn decode_192(input: &[u8; 32], output: &mut [u8]) -> Result<(), Error> {
+    debug_assert!(output.len() >= 24);
+    let status = railid_decode_192_asm(input.as_ptr(), output.as_mut_ptr());
+    if output.len() > 24 {
+        output[24..].fill(0);
+    }
+    if status == 0 {
+        Ok(())
+    } else {
+        Err(Error::Alphabet)
+    }
+}
+
+/// Decode 32 Base64URL characters into 24 bytes.
+///
+/// # Safety
+///
+/// The caller must ensure the CPU supports AVX2.
+#[cfg(not(all(
+    target_arch = "x86_64",
+    feature = "asm",
+    any(target_os = "linux", target_os = "windows")
+)))]
 #[target_feature(enable = "avx2")]
 pub(super) unsafe fn decode_192(input: &[u8; 32], output: &mut [u8]) -> Result<(), Error> {
     let source = _mm256_loadu_si256(input.as_ptr().cast::<__m256i>());

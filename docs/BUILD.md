@@ -242,3 +242,23 @@ signed.
 
 Do not silently switch to OS-only on TPM failure. The standard profile is
 fail-closed by design.
+
+## Experimental asm mode (v5.5+)
+
+The crate has an opt-in `asm` Cargo feature. When enabled on x86_64 Linux or
+Windows, the 192-bit Base64URL decode kernel is loaded from
+`src/base64url/decode_192_asm_{sysv,win64}.s` with `global_asm!`; every other
+platform and every build without the feature uses the LLVM-generated intrinsic
+kernel. Two assembly files are needed because the SysV and Win64 ABIs pass the
+input/output pointers in different registers.
+
+```sh
+cargo test --features asm
+cargo bench --bench native --features asm
+```
+
+This is an experiment, not a recommended default: the kernel is correct (it is
+covered by the same differential tests) but currently performs at roughly the
+same speed or slightly slower than the intrinsic version. See
+`benches/results/20261207-handwritten-asm-evaluation.md` for the measurement
+and the disassembly comparison.
