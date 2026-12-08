@@ -111,3 +111,30 @@ scalar decoder and asserting that the error path zeroes all 24 output bytes.
 It caught a real bug: the AVX2 error path was missing the store at offset 4,
 which the previous tests missed because on an AVX-512 host the dispatcher never
 exercised the AVX2 kernel.
+
+### Re-measurement, 7 pairs (`--single`)
+
+The A/B was repeated seven times with only the single-ID section:
+
+| Workload | Ratios new/old (7 pairs) | Median |
+|---|---|---:|
+| `v5-192 decode` | 2.25, 0.85, 0.96, 1.11, 1.04, 1.08, 0.94 | 1.04x |
+| `decode` (v1) | 1.56, 0.94, 0.98, 1.41, 1.15, 1.09, 1.00 | 1.09x |
+| `v2 192 decode` | 2.60, 1.08, 0.85, 0.97, 0.88, 1.44, 1.31 | 1.08x |
+| `v5-126 decode` (unaffected) | 2.50, 0.98, 0.96, 1.53, 1.09, 1.10, 1.38 | 1.10x |
+
+The 126-bit row does not use the 192-bit kernel at all, yet it shows the same
+spread (median 1.10x), which fixes the noise floor of this host at roughly
++/-10% or more per pair. Using best-of-7 instead of the median:
+
+| Workload | old min | new min |
+|---|---:|---:|
+| `v5-192 decode` | 7.15 | 7.30 |
+| `decode` (v1) | 7.39 | 7.58 |
+| `v2 192 decode` | 7.94 | 8.23 |
+| `v5-126 decode` (unaffected) | 6.74 | 6.66 |
+
+The cleanest runs put the optimized kernel within about 1-4% of the previous
+one, i.e. parity, while the unaffected row differs by ~1%. The optimization
+cannot be shown to be faster on this host; it removes 4 instructions and two
+stores, and the measurement neither confirms nor refutes a benefit.
