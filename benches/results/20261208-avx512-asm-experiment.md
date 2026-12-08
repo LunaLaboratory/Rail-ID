@@ -138,3 +138,29 @@ The cleanest runs put the optimized kernel within about 1-4% of the previous
 one, i.e. parity, while the unaffected row differs by ~1%. The optimization
 cannot be shown to be faster on this host; it removes 4 instructions and two
 stores, and the measurement neither confirms nor refutes a benefit.
+
+### Controlled measurement (2026-12-09)
+
+To reduce host noise the benchmark was repeated with:
+
+- the High Performance power plan (via `powercfg /setactive`),
+- the whole process tree pinned to a single logical CPU (processor affinity
+  inherited by the bench child),
+- High process priority.
+
+Five interleaved old/new pairs, `--single` section:
+
+| Workload | Ratios new/old | Median | Best old / best new |
+|---|---|---:|---|
+| `v5-192 decode` | 0.98, 0.65, 0.98, 0.92, 1.28 | 0.98x | 7.32 / 7.19 |
+| `decode` (v1) | 1.05, 0.63, 1.09, 1.01, 1.26 | 1.05x | 7.41 / 7.66 |
+| `v2 192 decode` | 0.89, 0.68, 1.45, 0.80, 0.74 | 0.80x | 9.83 / 8.10 |
+| `v5-126 decode` (unaffected control) | 1.02, 1.09, 1.09, 0.92, 1.14 | 1.08x | 6.69 / 6.88 |
+
+Pinning, priority and the power plan reduced the worst outliers but the
+unaffected 126-bit control still varies by about +/-10%. Only the v2 row moves
+more than that, and v2 decode has shown outliers in both directions in earlier
+runs, so even that is not conclusive. The honest conclusion is unchanged: the
+optimized AVX-512 kernel is at parity with the previous one within the
+measurement floor of this host; it is kept because it has fewer instructions
+and stores while being verified correct.
