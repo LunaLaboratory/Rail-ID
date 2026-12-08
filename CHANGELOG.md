@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- feat(asm): add the aarch64 NEON kernel to asm mode (`decode_192_asm_neon.s`), with a direct-kernel differential test; verified on a Raspberry Pi 4 with Rust 1.85.
 - fix(asm): zero the missing offset-4 word in the AVX2 error path (the AVX-512 path was already complete) and add direct-kernel tests that bypass runtime dispatch and compare packing against the scalar decoder for both kernels, including 0xEE-prefilled error buffers.
 - perf(asm): shorten the AVX-512 kernel to 32 instructions with a `korq` tree plus `kortestd`, merge-masked delta adds for sextet mapping, and a two-store 24-byte output; all constants verified as full 32-byte vectors. See `benches/results/20261208-avx512-asm-experiment.md`.
 - bench: evaluate VPMULTISHIFTQB, VPTERNLOGD, VPERMB and VPCOMPRESSB for the 192-bit decode kernel. VPCOMPRESSB and VPERMB variants were implemented, failed correctness checks and were reverted; the remaining two do not fit the data layout. See `benches/results/20261208-avx512-instruction-experiments.md`.
