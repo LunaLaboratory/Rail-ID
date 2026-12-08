@@ -222,3 +222,67 @@ pub(super) unsafe fn decode_20(input: &[u8; 20], output: &mut [u8]) -> Result<()
     store_5_groups(_mm256_madd_epi16(pairs, weights16), output);
     Ok(())
 }
+
+/// Direct tests of the assembly kernels, bypassing the runtime dispatch so
+/// both the AVX2 and AVX-512 paths are checked on every capable host.
+#[cfg(all(test, target_arch = "x86_64", feature = "asm"))]
+mod asm_tests {
+    use super::*;
+    use crate::base64url::tests::pseudo_random;
+
+    fn avx512_available() -> bool {
+        std::is_x86_feature_detected!("avx512f")
+            && std::is_x86_feature_detected!("avx512bw")
+            && std::is_x86_feature_detected!("avx512dq")
+            && std::is_x86_feature_detected!("avx512vl")
+    }
+
+    #[test]
+    #[allow(unsafe_code)]
+    fn asm_kernels_match_scalar_and_zero_on_error() {
+        if !std::is_x86_feature_detected!("avx2") {
+            return;
+        }
+        let avx2 = |input: &[u8; 32], out: &mut [u8; 24]| unsafe {
+            railid_decode_192_asm(input.as_ptr(), out.as_mut_ptr())
+        };
+        let avx512 = |input: &[u8; 32], out: &mut [u8; 24]| unsafe {
+            railid_decode_192_avx512(input.as_ptr(), out.as_mut_ptr())
+        };
+
+        let mut seed = 77u64;
+        for round in 0..4096u32 {
+            let mut bytes = [0u8; 24];
+            for byte in &mut bytes {
+                *byte = pseudo_random(&mut seed);
+            }
+            let mut encoded = [0u8; 32];
+            crate::base64url::encode_into(&bytes, 192, &mut encoded);
+
+            let mut expected = [0u8; 24];
+            crate::base64url::decode_into_scalar(&encoded, 192, 24, &mut expected).unwrap();
+
+            let mut out = [0xEEu8; 24];
+            assert_eq!(avx2(&encoded, &mut out), 0);
+            assert_eq!(out, expected, "AVX2 packing, round {round}");
+
+            if avx512_available() {
+                let mut out = [0xEEu8; 24];
+                assert_eq!(avx512(&encoded, &mut out), 0);
+                assert_eq!(out, expected, "AVX-512 packing, round {round}");
+            }
+
+            // One invalid character: every kernel must zero all 24 bytes.
+            let mut bad = encoded;
+            bad[(round % 32) as usize] = b'=';
+            let mut out = [0xEEu8; 24];
+            assert_eq!(avx2(&bad, &mut out), 1);
+            assert_eq!(out, [0u8; 24], "AVX2 error path, round {round}");
+            if avx512_available() {
+                let mut out = [0xEEu8; 24];
+                assert_eq!(avx512(&bad, &mut out), 1);
+                assert_eq!(out, [0u8; 24], "AVX-512 error path, round {round}");
+            }
+        }
+    }
+}

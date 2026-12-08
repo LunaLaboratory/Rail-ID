@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- fix(asm): zero the missing offset-4 word in the AVX2 error path (the AVX-512 path was already complete) and add direct-kernel tests that bypass runtime dispatch and compare packing against the scalar decoder for both kernels, including 0xEE-prefilled error buffers.
+- perf(asm): shorten the AVX-512 kernel to 32 instructions with a `korq` tree plus `kortestd`, merge-masked delta adds for sextet mapping, and a two-store 24-byte output; all constants verified as full 32-byte vectors. See `benches/results/20261208-avx512-asm-experiment.md`.
 - bench: evaluate VPMULTISHIFTQB, VPTERNLOGD, VPERMB and VPCOMPRESSB for the 192-bit decode kernel. VPCOMPRESSB and VPERMB variants were implemented, failed correctness checks and were reverted; the remaining two do not fit the data layout. See `benches/results/20261208-avx512-instruction-experiments.md`.
 - bench(v5.5): extend the opt-in asm mode with an AVX-512VL kernel using k-mask range checks, selected at runtime with an AVX2 asm fallback. The kernel is 36 instructions (vs 39 AVX2 asm, 49 LLVM) and differential tests pass, but benchmarks show no reliable gain; see `benches/results/20261208-avx512-asm-experiment.md`.
 - bench: count instructions in both decode kernels (asm 39 vs LLVM 49 on the success path) and explain why the shorter asm kernel is still slower: serial mask/sextet dependency chains and memory operands on the critical path. See `benches/results/20261208-instruction-count-comparison.md`.

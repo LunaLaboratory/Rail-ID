@@ -14,32 +14,30 @@ railid_decode_192_avx512:
     vpcmpeqb k4, ymm0, ymmword ptr [rip+A512_VMINUS]
     vpcmpeqb k5, ymm0, ymmword ptr [rip+A512_VUNDER]
     korq k6, k1, k2
-    korq k6, k6, k3
-    korq k6, k6, k4
+    korq k7, k3, k4
+    korq k6, k6, k7
     korq k6, k6, k5
-    kmovq rax, k6
-    cmp eax, -1
-    jne .La512_error
+    // KORTESTD checks only the 32 bits a 256-bit compare produces.
+    kortestd k6, k6
+    jnc .La512_error
 
     vmovdqa ymm1, ymm2                          // sextets = upper
-    vpaddb ymm3, ymm3, ymmword ptr [rip+A512_V26]
-    vpblendmb ymm1 {{k2}}, ymm1, ymm3
-    vpaddb ymm4, ymm4, ymmword ptr [rip+A512_V52]
-    vpblendmb ymm1 {{k3}}, ymm1, ymm4
-    vmovdqu ymm3, ymmword ptr [rip+A512_V62]
-    vpblendmb ymm1 {{k4}}, ymm1, ymm3
-    vmovdqu ymm3, ymmword ptr [rip+A512_V63]
-    vpblendmb ymm1 {{k5}}, ymm1, ymm3
+    vpaddb ymm1 {{k2}}, ymm1, ymmword ptr [rip+A512_D_LOWER]
+    vpaddb ymm1 {{k3}}, ymm1, ymmword ptr [rip+A512_D_DIGIT]
+    vpaddb ymm1 {{k4}}, ymm1, ymmword ptr [rip+A512_D_MINUS]
+    vpaddb ymm1 {{k5}}, ymm1, ymmword ptr [rip+A512_D_UNDER]
 
     vpmaddubsw ymm2, ymm1, ymmword ptr [rip+A512_W8]
     vpmaddwd ymm1, ymm2, ymmword ptr [rip+A512_W16]
     vmovdqu ymm4, ymmword ptr [rip+A512_SHUF]
     vpshufb ymm1, ymm1, ymm4
-    vmovq qword ptr [rsi], xmm1
-    vpextrd dword ptr [rsi+8], xmm1, 2
-    vextracti128 xmm1, ymm1, 1
-    vmovq qword ptr [rsi+12], xmm1
-    vpextrd dword ptr [rsi+20], xmm1, 2
+    // 24 bytes in two stores: [a0..a11, b0..b3] then [b4..b11].
+    vextracti128 xmm2, ymm1, 1
+    vpslldq xmm3, xmm2, 12
+    vpblendd xmm1, xmm1, xmm3, 8
+    vmovdqu xmmword ptr [rsi], xmm1
+    vpsrldq xmm2, xmm2, 4
+    vmovq qword ptr [rsi+16], xmm2
     xor eax, eax
     ret
 
@@ -416,6 +414,134 @@ A512_VUNDER: .byte 95
         .byte 95
         .byte 95
         .byte 95
+A512_D_LOWER: .byte 250
+        .byte 250
+        .byte 250
+        .byte 250
+        .byte 250
+        .byte 250
+        .byte 250
+        .byte 250
+        .byte 250
+        .byte 250
+        .byte 250
+        .byte 250
+        .byte 250
+        .byte 250
+        .byte 250
+        .byte 250
+        .byte 250
+        .byte 250
+        .byte 250
+        .byte 250
+        .byte 250
+        .byte 250
+        .byte 250
+        .byte 250
+        .byte 250
+        .byte 250
+        .byte 250
+        .byte 250
+        .byte 250
+        .byte 250
+        .byte 250
+        .byte 250
+A512_D_DIGIT: .byte 69
+        .byte 69
+        .byte 69
+        .byte 69
+        .byte 69
+        .byte 69
+        .byte 69
+        .byte 69
+        .byte 69
+        .byte 69
+        .byte 69
+        .byte 69
+        .byte 69
+        .byte 69
+        .byte 69
+        .byte 69
+        .byte 69
+        .byte 69
+        .byte 69
+        .byte 69
+        .byte 69
+        .byte 69
+        .byte 69
+        .byte 69
+        .byte 69
+        .byte 69
+        .byte 69
+        .byte 69
+        .byte 69
+        .byte 69
+        .byte 69
+        .byte 69
+A512_D_MINUS: .byte 82
+        .byte 82
+        .byte 82
+        .byte 82
+        .byte 82
+        .byte 82
+        .byte 82
+        .byte 82
+        .byte 82
+        .byte 82
+        .byte 82
+        .byte 82
+        .byte 82
+        .byte 82
+        .byte 82
+        .byte 82
+        .byte 82
+        .byte 82
+        .byte 82
+        .byte 82
+        .byte 82
+        .byte 82
+        .byte 82
+        .byte 82
+        .byte 82
+        .byte 82
+        .byte 82
+        .byte 82
+        .byte 82
+        .byte 82
+        .byte 82
+        .byte 82
+A512_D_UNDER: .byte 33
+        .byte 33
+        .byte 33
+        .byte 33
+        .byte 33
+        .byte 33
+        .byte 33
+        .byte 33
+        .byte 33
+        .byte 33
+        .byte 33
+        .byte 33
+        .byte 33
+        .byte 33
+        .byte 33
+        .byte 33
+        .byte 33
+        .byte 33
+        .byte 33
+        .byte 33
+        .byte 33
+        .byte 33
+        .byte 33
+        .byte 33
+        .byte 33
+        .byte 33
+        .byte 33
+        .byte 33
+        .byte 33
+        .byte 33
+        .byte 33
+        .byte 33
 A512_W8:
     .byte 64,1,64,1,64,1,64,1,64,1,64,1,64,1,64,1
     .byte 64,1,64,1,64,1,64,1,64,1,64,1,64,1,64,1

@@ -55,3 +55,59 @@ AVX-512 reduces the kernel to 36 instructions but does not beat the LLVM
 intrinsic path in end-to-end benchmarks. The default remains the LLVM kernel;
 AVX-512 stays as an experimental path inside the opt-in `asm` feature. No v5.6
 release is planned from this experiment.
+
+## Dependency analysis and store optimization (2026-12-09)
+
+### Critical path of the previous AVX-512 kernel
+
+1. load -> `vpaddb` -> 5 range compares (parallel)
+2. `korq` chain, depth 4
+3. `kmovq` (2-3 cycles) -> `cmp` -> branch
+4. four serial `vpblendmb` (each preceded by an add or a load)
+5. `vpmaddubsw` (5 cycles) -> `vpmaddwd` (5 cycles) -> `vpshufb`
+6. four stores: `vmovq`, `vpextrd`, `vextracti128`, `vpshufb`, `vmovq`,
+   `vpextrd`
+
+The two 5-cycle multiplies dominate; around them the longest serial chains
+were the mask OR chain, the blend chain and the store tail.
+
+### Changes
+
+- **Mask reduction**: `korq` tree of depth 3 instead of a depth-4 chain, then
+  `kortestd k6, k6` + `jnc` instead of `kmovq` + `cmp`. `kortestd` checks only
+  the 32 bits a 256-bit compare produces and removes a 2-3 cycle
+  mask-to-GPR move from the branch path.
+- **Sextet mapping**: four merge-masked `vpaddb` with per-class deltas
+  (`-6`, `69`, `82`, `33`) replace four `vpblendmb` plus three adds and two
+  32-byte loads.
+- **Stores**: two stores instead of four. `vextracti128`, `vpslldq 12` and
+  `vpblendd 8` build `[a0..a11, b0..b3]`, stored as 16 bytes; `vpsrldq 4` then
+  `vmovq` writes `[b4..b11]` at offset 16. This removes both `vpextrd`
+  instructions and halves store-port pressure.
+
+Success-path instruction count: **32** (was 36; AVX2 asm 39, LLVM 49).
+
+### A/B benchmark (3 interleaved pairs, `cargo bench --bench native --features asm`)
+
+| Workload | Pair-ratio median (new/old) |
+|---|---:|
+| `v5-192 decode` | 1.23x |
+| `decode` (v1) | 1.11x |
+| `v2 192 decode` | 2.09x |
+
+The host was extremely noisy (individual pairs ranged from 0.91x to 3.76x, and
+`v2 192 decode` hit 40 ns in one new-version run). No reliable improvement can
+be claimed in either direction; the medians are dominated by noise. The
+structural changes (fewer instructions, fewer stores, shorter branch path) are
+kept because they are correct and do not add cost, but they do not change the
+conclusion: the opt-in asm path does not beat the LLVM kernel.
+
+### Correctness
+
+A new direct-kernel test (`asm_tests::asm_kernels_match_scalar_and_zero_on_error`)
+calls both the AVX2 and AVX-512 entry points directly (bypassing runtime
+dispatch) for 4096 rounds each, comparing packing byte-for-byte against the
+scalar decoder and asserting that the error path zeroes all 24 output bytes.
+It caught a real bug: the AVX2 error path was missing the store at offset 4,
+which the previous tests missed because on an AVX-512 host the dispatcher never
+exercised the AVX2 kernel.
