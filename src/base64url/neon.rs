@@ -174,7 +174,12 @@ pub(super) unsafe fn encode_192(input: &[u8; 24], output: &mut [u8]) {
     );
 }
 
-#[cfg(all(test, target_arch = "aarch64", feature = "asm"))]
+#[cfg(all(
+    test,
+    target_arch = "aarch64",
+    feature = "asm",
+    any(target_os = "linux", target_os = "windows")
+))]
 mod asm_tests {
     use super::*;
     use crate::base64url::tests::pseudo_random;

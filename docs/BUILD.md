@@ -257,7 +257,7 @@ cargo test --features asm
 cargo bench --bench native --features asm
 ```
 
-On CPUs with `avx512f`/`avx512bw`/`avx512dq`/`avx512vl` the feature selects a
+On CPUs with `avx512f`/`avx512bw`/`avx512vl` the feature selects a
 second kernel (`decode_192_avx512_{sysv,win64}.s`) that uses mask-register
 comparisons; older x86_64 CPUs use the AVX2 assembly kernel. Both are covered
 by the same differential tests.

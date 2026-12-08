@@ -7,6 +7,10 @@
 
 use super::Error;
 
+#[cfg(any(
+    not(all(feature = "asm", any(target_os = "linux", target_os = "windows"))),
+    feature = "simd-126"
+))]
 use std::arch::x86_64::*;
 
 // v5.5 opt-in "asm mode". Without the feature, LLVM's intrinsic kernel is
@@ -20,23 +24,23 @@ extern "C" {
 extern "C" {
     fn railid_decode_192_avx512(input: *const u8, output: *mut u8) -> i32;
 }
-#[cfg(all(target_arch = "x86_64", feature = "asm", not(target_os = "windows")))]
+#[cfg(all(target_arch = "x86_64", feature = "asm", target_os = "linux"))]
 extern "C" {
     fn railid_decode_192_avx512(input: *const u8, output: *mut u8) -> i32;
 }
-#[cfg(all(target_arch = "x86_64", feature = "asm", not(target_os = "windows")))]
+#[cfg(all(target_arch = "x86_64", feature = "asm", target_os = "linux"))]
 extern "C" {
     fn railid_decode_192_asm(input: *const u8, output: *mut u8) -> i32;
 }
 
 #[cfg(all(target_arch = "x86_64", feature = "asm", target_os = "windows"))]
 std::arch::global_asm!(include_str!("decode_192_asm_win64.s"), options(att_syntax));
-#[cfg(all(target_arch = "x86_64", feature = "asm", not(target_os = "windows")))]
+#[cfg(all(target_arch = "x86_64", feature = "asm", target_os = "linux"))]
 std::arch::global_asm!(include_str!("decode_192_asm_sysv.s"), options(att_syntax));
 
 #[cfg(all(target_arch = "x86_64", feature = "asm", target_os = "windows"))]
 std::arch::global_asm!(include_str!("decode_192_avx512_win64.s"));
-#[cfg(all(target_arch = "x86_64", feature = "asm", not(target_os = "windows")))]
+#[cfg(all(target_arch = "x86_64", feature = "asm", target_os = "linux"))]
 std::arch::global_asm!(include_str!("decode_192_avx512_sysv.s"));
 
 /// Validate and map one 32-byte character vector to 32 sextets.
@@ -44,6 +48,10 @@ std::arch::global_asm!(include_str!("decode_192_avx512_sysv.s"));
 /// Only the low `valid_bits` bytes are validated; the remaining bytes are
 /// padding 'A' bytes supplied by the caller.
 #[target_feature(enable = "avx2")]
+#[cfg(any(
+    not(all(feature = "asm", any(target_os = "linux", target_os = "windows"))),
+    feature = "simd-126"
+))]
 unsafe fn sextets_32(source: __m256i, valid_bits: u32) -> Result<__m256i, Error> {
     let twenty_six = _mm256_set1_epi8(26);
     let fifty_two = _mm256_set1_epi8(52);
@@ -95,6 +103,10 @@ unsafe fn sextets_32(source: __m256i, valid_bits: u32) -> Result<__m256i, Error>
 
 /// Compact each 128-bit lane's four u32 groups into 12 contiguous bytes.
 #[target_feature(enable = "avx2")]
+#[cfg(any(
+    not(all(feature = "asm", any(target_os = "linux", target_os = "windows"))),
+    feature = "simd-126"
+))]
 unsafe fn compact_groups(packed: __m256i) -> __m256i {
     _mm256_shuffle_epi8(
         packed,
@@ -106,7 +118,7 @@ unsafe fn compact_groups(packed: __m256i) -> __m256i {
 }
 
 /// Pack eight four-sextet groups into 24 bytes with two vector stores.
-#[cfg(not(feature = "asm"))]
+#[cfg(not(all(feature = "asm", any(target_os = "linux", target_os = "windows"))))]
 #[target_feature(enable = "avx2")]
 unsafe fn pack_groups(sextets: __m256i, output: &mut [u8]) {
     debug_assert!(output.len() >= 24);
@@ -140,7 +152,6 @@ pub(super) unsafe fn decode_192(input: &[u8; 32], output: &mut [u8]) -> Result<(
     debug_assert!(output.len() >= 24);
     let status = if std::is_x86_feature_detected!("avx512f")
         && std::is_x86_feature_detected!("avx512bw")
-        && std::is_x86_feature_detected!("avx512dq")
         && std::is_x86_feature_detected!("avx512vl")
     {
         railid_decode_192_avx512(input.as_ptr(), output.as_mut_ptr())
@@ -225,7 +236,12 @@ pub(super) unsafe fn decode_20(input: &[u8; 20], output: &mut [u8]) -> Result<()
 
 /// Direct tests of the assembly kernels, bypassing the runtime dispatch so
 /// both the AVX2 and AVX-512 paths are checked on every capable host.
-#[cfg(all(test, target_arch = "x86_64", feature = "asm"))]
+#[cfg(all(
+    test,
+    target_arch = "x86_64",
+    feature = "asm",
+    any(target_os = "linux", target_os = "windows")
+))]
 mod asm_tests {
     use super::*;
     use crate::base64url::tests::pseudo_random;
@@ -233,7 +249,6 @@ mod asm_tests {
     fn avx512_available() -> bool {
         std::is_x86_feature_detected!("avx512f")
             && std::is_x86_feature_detected!("avx512bw")
-            && std::is_x86_feature_detected!("avx512dq")
             && std::is_x86_feature_detected!("avx512vl")
     }
 

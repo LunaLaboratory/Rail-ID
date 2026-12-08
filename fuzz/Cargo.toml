@@ -15,6 +15,7 @@ railid = { path = ".." }
 simd-decode = ["railid/simd-decode"]
 simd-126 = ["railid/simd-126"]
 simd-encode = ["railid/simd-encode"]
+asm = ["railid/asm"]
 
 [[bin]]
 name = "decode_v1"

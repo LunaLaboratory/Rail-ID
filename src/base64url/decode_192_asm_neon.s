@@ -34,6 +34,11 @@
     .endm
 
 railid_decode_192_neon_asm:
+    // AAPCS64: v8-v15 (d8-d15) are callee-saved; the macro uses them as temps.
+    stp     d8, d9, [sp, #-64]!
+    stp     d10, d11, [sp, #16]
+    stp     d12, d13, [sp, #32]
+    stp     d14, d15, [sp, #48]
     ld4     {{v0.8b, v1.8b, v2.8b, v3.8b}}, [x0]
 
     movi    v16.8b, #65                     // 'A'
@@ -68,11 +73,19 @@ railid_decode_192_neon_asm:
     orr     v10.8b, v10.8b, v7.8b
     st3     {{v8.8b, v9.8b, v10.8b}}, [x1]
 
+    ldp     d10, d11, [sp, #16]
+    ldp     d12, d13, [sp, #32]
+    ldp     d14, d15, [sp, #48]
+    ldp     d8, d9, [sp], #64
     mov     w0, #0
     ret
 
 .Lneon_error:
     stp     xzr, xzr, [x1]
     str     xzr, [x1, #16]
+    ldp     d10, d11, [sp, #16]
+    ldp     d12, d13, [sp, #32]
+    ldp     d14, d15, [sp, #48]
+    ldp     d8, d9, [sp], #64
     mov     w0, #1
     ret

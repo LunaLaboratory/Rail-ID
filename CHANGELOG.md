@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- fix(asm): preserve `d8-d15` in the NEON kernel (AAPCS64 callee-saved), gate asm to Linux/Windows so macOS builds again, silence dead-code warnings for asm-only builds, add `vzeroupper`, move Win64 constants to `.rdata`, align the AVX2 constant block by deleting dead labels, compress error-path stores, fold the shuffle load, and drop the unneeded AVX512DQ check; forward `asm` to the C ABI/Node/fuzz crates and build it in CI. Summary: `benches/results/20261209-asm-audit-fixes.md`.
 - feat(asm): add the aarch64 NEON kernel to asm mode (`decode_192_asm_neon.s`), with a direct-kernel differential test; verified on a Raspberry Pi 4 with Rust 1.85.
 - fix(asm): zero the missing offset-4 word in the AVX2 error path (the AVX-512 path was already complete) and add direct-kernel tests that bypass runtime dispatch and compare packing against the scalar decoder for both kernels, including 0xEE-prefilled error buffers.
 - perf(asm): shorten the AVX-512 kernel to 32 instructions with a `korq` tree plus `kortestd`, merge-masked delta adds for sextet mapping, and a two-store 24-byte output; all constants verified as full 32-byte vectors. See `benches/results/20261208-avx512-asm-experiment.md`.

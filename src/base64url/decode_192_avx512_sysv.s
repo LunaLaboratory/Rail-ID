@@ -29,8 +29,7 @@ railid_decode_192_avx512:
 
     vpmaddubsw ymm2, ymm1, ymmword ptr [rip+A512_W8]
     vpmaddwd ymm1, ymm2, ymmword ptr [rip+A512_W16]
-    vmovdqu ymm4, ymmword ptr [rip+A512_SHUF]
-    vpshufb ymm1, ymm1, ymm4
+    vpshufb ymm1, ymm1, ymmword ptr [rip+A512_SHUF]
     // 24 bytes in two stores: [a0..a11, b0..b3] then [b4..b11].
     vextracti128 xmm2, ymm1, 1
     vpslldq xmm3, xmm2, 12
@@ -39,17 +38,16 @@ railid_decode_192_avx512:
     vpsrldq xmm2, xmm2, 4
     vmovq qword ptr [rsi+16], xmm2
     xor eax, eax
+    vzeroupper
     ret
 
 .La512_error:
     xor eax, eax
-    mov dword ptr [rsi], eax
-    mov dword ptr [rsi+4], eax
-    mov dword ptr [rsi+8], eax
-    mov dword ptr [rsi+12], eax
-    mov dword ptr [rsi+16], eax
-    mov dword ptr [rsi+20], eax
+    mov qword ptr [rsi], rax
+    mov qword ptr [rsi+8], rax
+    mov qword ptr [rsi+16], rax
     mov eax, 1
+    vzeroupper
     ret
 
     .section .rodata
@@ -218,137 +216,9 @@ A512_V9: .byte 9
         .byte 9
         .byte 9
         .byte 9
-A512_V26:.byte 26
-        .byte 26
-        .byte 26
-        .byte 26
-        .byte 26
-        .byte 26
-        .byte 26
-        .byte 26
-        .byte 26
-        .byte 26
-        .byte 26
-        .byte 26
-        .byte 26
-        .byte 26
-        .byte 26
-        .byte 26
-        .byte 26
-        .byte 26
-        .byte 26
-        .byte 26
-        .byte 26
-        .byte 26
-        .byte 26
-        .byte 26
-        .byte 26
-        .byte 26
-        .byte 26
-        .byte 26
-        .byte 26
-        .byte 26
-        .byte 26
-        .byte 26
 
-A512_V52:.byte 52
-        .byte 52
-        .byte 52
-        .byte 52
-        .byte 52
-        .byte 52
-        .byte 52
-        .byte 52
-        .byte 52
-        .byte 52
-        .byte 52
-        .byte 52
-        .byte 52
-        .byte 52
-        .byte 52
-        .byte 52
-        .byte 52
-        .byte 52
-        .byte 52
-        .byte 52
-        .byte 52
-        .byte 52
-        .byte 52
-        .byte 52
-        .byte 52
-        .byte 52
-        .byte 52
-        .byte 52
-        .byte 52
-        .byte 52
-        .byte 52
-        .byte 52
 
-A512_V62:.byte 62
-        .byte 62
-        .byte 62
-        .byte 62
-        .byte 62
-        .byte 62
-        .byte 62
-        .byte 62
-        .byte 62
-        .byte 62
-        .byte 62
-        .byte 62
-        .byte 62
-        .byte 62
-        .byte 62
-        .byte 62
-        .byte 62
-        .byte 62
-        .byte 62
-        .byte 62
-        .byte 62
-        .byte 62
-        .byte 62
-        .byte 62
-        .byte 62
-        .byte 62
-        .byte 62
-        .byte 62
-        .byte 62
-        .byte 62
-        .byte 62
-        .byte 62
 
-A512_V63:.byte 63
-        .byte 63
-        .byte 63
-        .byte 63
-        .byte 63
-        .byte 63
-        .byte 63
-        .byte 63
-        .byte 63
-        .byte 63
-        .byte 63
-        .byte 63
-        .byte 63
-        .byte 63
-        .byte 63
-        .byte 63
-        .byte 63
-        .byte 63
-        .byte 63
-        .byte 63
-        .byte 63
-        .byte 63
-        .byte 63
-        .byte 63
-        .byte 63
-        .byte 63
-        .byte 63
-        .byte 63
-        .byte 63
-        .byte 63
-        .byte 63
-        .byte 63
 
 A512_VMINUS: .byte 45
         .byte 45

@@ -101,28 +101,19 @@ railid_decode_192_asm:
     vpextrd $2, %xmm1, 20(%rsi)
 
     xorl %eax, %eax
+    vzeroupper
 
     ret
 
 
 
 .Lerror:
-
     xorl %eax, %eax
-
-    movl %eax, (%rsi)
-    movl %eax, 4(%rsi)
-
-    movl %eax, 8(%rsi)
-
-    movl %eax, 12(%rsi)
-
-    movl %eax, 16(%rsi)
-
-    movl %eax, 20(%rsi)
-
+    movq %rax, (%rsi)
+    movq %rax, 8(%rsi)
+    movq %rax, 16(%rsi)
     movl $1, %eax
-
+    vzeroupper
     ret
 
 
@@ -131,25 +122,15 @@ railid_decode_192_asm:
 
     .align 32
 
-C65:     .byte 0xbf
 
-C97:     .byte 0x9f
 
-C48:     .byte 0xd0
 
-C26:     .byte 26
 
-C10:     .byte 10
 
-C52:     .byte 52
 
-C62:     .byte 62
 
-C63:     .byte 63
 
-CMINUS:  .byte 45
 
-CUNDER:  .byte 95
 
 V65:     .byte 0xbf
 
