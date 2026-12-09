@@ -164,3 +164,23 @@ runs, so even that is not conclusive. The honest conclusion is unchanged: the
 optimized AVX-512 kernel is at parity with the previous one within the
 measurement floor of this host; it is kept because it has fewer instructions
 and stores while being verified correct.
+
+## Post-audit re-measurement (2026-12-10)
+
+Five pinned, high-priority, High-Performance-plan pairs (`--single`) after the
+audit fixes (`vzeroupper`, dead constants removed, folded shuffle load,
+compressed error stores, no DQ check):
+
+| Workload | LLVM median (min) | asm median (min) | Pair-ratio median |
+|---|---:|---:|---:|
+| `v5-192 decode` | 6.57 (6.33) | 7.35 (7.31) | **1.16x slower** |
+| `decode` (v1) | 6.89 (6.54) | 7.76 (7.29) | **1.18x slower** |
+| `v2 192 decode` | 9.83 (7.35) | 8.62 (8.02) | 1.09x (noisy) |
+| `v2 B126 decode` | 10.77 (8.24) | 8.66 (8.47) | 0.93x (noisy) |
+| `v4 decode` | 9.99 (8.30) | 9.02 (8.46) | 1.03x |
+| `v5-126 decode` (control) | 6.95 (6.66) | 6.85 (6.66) | 1.03x |
+
+The 192-bit asm path is consistently 15-20% slower for v5-192 and v1 (all
+pair ratios 1.11-1.44), while the unaffected control row differs by 3%. The
+conclusion stands: asm mode is correct and audited but not faster than the
+LLVM kernel.
