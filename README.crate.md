@@ -24,14 +24,14 @@ Core (OS CSPRNG only; `generate()` returns `TpmUnavailable`):
 
 ```toml
 [dependencies]
-railid = "4.2"
+railid = "5.5.1"
 ```
 
 Standard TPM 2.0 profile:
 
 ```toml
 [dependencies]
-railid = { version = "4.2", features = ["tpm"] }
+railid = { version = "5.5.1", features = ["tpm"] }
 ```
 
 The `tpm` feature on Linux requires `pkg-config` and `libtss2-dev`; Windows uses

@@ -1,6 +1,6 @@
 # RailID v3 N-10 最終ゲート 追加監査（ffc57dc）
 
-- 対象: `F:\rail-id` / HEAD `ffc57dc` / working tree clean
+- 対象: `.` / HEAD `ffc57dc` / working tree clean
 - 前回: `docs/SECURITY-REVIEW-v3-final.md`（N-10 TOCTOU）
 - 最終判定: **SHIP**
 - Critical / High: **残存なし**

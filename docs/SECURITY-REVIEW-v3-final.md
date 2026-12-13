@@ -1,6 +1,6 @@
 # RailID v3 最終セキュリティゲート（a6255a8）
 
-- 対象: `F:\rail-id` / HEAD `a6255a8` / working tree clean
+- 対象: `.` / HEAD `a6255a8` / working tree clean
 - 前回: `docs/SECURITY-REVIEW-v3-reaudit.md`（N-01..N-07）
 - 最終判定: **SHIP WITH FIXES**
 - Critical / High: **残存なし**

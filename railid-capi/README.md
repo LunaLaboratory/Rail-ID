@@ -62,7 +62,7 @@ int main(void) {
   into a larger buffer if you need a C string.
 - `railid_version` and `railid_error_message` return static strings; do not free
   them.
-- `railid_abi_version()` returns `RAILID_ABI_VERSION` (currently `4`). Check it
+- `railid_abi_version()` returns `RAILID_ABI_VERSION` (currently `5`). Check it
   at load time; the crate version is informational and may change without an
   ABI change.
 - Panics are converted to `RAILID_ERROR_PANIC` only for unwinding builds.
@@ -77,12 +77,12 @@ int main(void) {
 The Linux build sets `SONAME=librailid.so` and the macOS build sets
 `install_name=@rpath/librailid.dylib`, matching Cargo's unversioned output, so
 a normal `-lrailid` link loads without a manual symlink. `railid_abi_version()`
-(`RAILID_ABI_VERSION`, currently `4`) is the machine-readable ABI check. A
+(`RAILID_ABI_VERSION`, currently `5`) is the machine-readable ABI check. A
 distributor that wants a versioned filename can rename the library and adjust
 the platform install name with the usual packaging tools.
 
 ## Version
 
 The C ABI follows `RAILID_ABI_VERSION` (`5`). Status codes are stable within
-that revision. The crate/package version (`4.4.0`) is available through
+that revision. The crate/package version (`5.5.1`) is available through
 `railid_version()`.

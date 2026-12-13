@@ -149,7 +149,7 @@ cargo build --manifest-path railid-capi/Cargo.toml --release --features tpm
 The shared library is `railid-capi/target/release/railid.dll` on Windows,
 `librailid.so` on Linux, or `librailid.dylib` on macOS. Include
 [`railid-capi/railid.h`](../railid-capi/railid.h) and link with `-lrailid`.
-Check `railid_abi_version()` (`RAILID_ABI_VERSION`, currently `4`) at load time.
+Check `railid_abi_version()` (`RAILID_ABI_VERSION`, currently `5`) at load time.
 The Linux/macOS library names are unversioned and match the built SONAME/install
 name, so a normal `-lrailid` link loads without a manual symlink. The v1 and v4
 TPM profiles are fail-closed; use `railid_generate_os_only_encoded`,
@@ -207,13 +207,13 @@ branch cannot deploy to npm.
 
 Release tags must be annotated **and signed**. The repository uses SSH signing
 with the `id_ed25519_railid` key registered as a signing key on the
-`nekomakura-nyan` GitHub account. The private key is not in this repository;
+maintainer's GitHub account. The private key is not in this repository;
 back it up securely and prefer a passphrase-protected or hardware-backed key for
 long-term use.
 
 ```bash
 git config gpg.format ssh
-git config user.signingkey "C:/Users/neko-/.ssh/id_ed25519_railid.pub"
+git config user.signingkey "~/.ssh/id_ed25519_railid.pub"
 git config tag.gpgsign true
 
 git tag -s vX.Y.Z -m "RailID X.Y.Z"

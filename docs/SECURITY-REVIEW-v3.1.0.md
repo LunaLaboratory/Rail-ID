@@ -91,7 +91,7 @@ CI ゲート・seed の修正で解消できるため **BLOCK ではなく SHIP 
 | F-09 | Low | proptest | No | 高 | v2 プロパティが定数 strategy + OS RNG で、実質ループ・再現不能 |
 | F-10 | Low | serde / binary format | No | 中 | `deserialize_str` は binary format では length-prefixed。固定 32 バイト表現ではない |
 | F-11 | Low | benchmark docs | No | 高 | Windows post-hardening レポート内で A/B の数値と表の数値が矛盾、参照もない |
-| F-12 | Low | 情報公開 | No | 高 | 公開ベンチ文書に LAN IP `192.168.0.15` を記載 |
+| F-12 | Low | 情報公開 | No | 高 | 公開ベンチ文書に LAN IP アドレスを記載 |
 
 Critical は 0 件。High は F-01 のみで、コード脆弱性ではなくリリース操作の不整合である。
 
@@ -105,7 +105,7 @@ Critical は 0 件。High は F-01 のみで、コード脆弱性ではなくリ
 
 ```text
 $ cargo publish --dry-run --allow-dirty
-    Packaging railid v3.1.0 (F:\rail-id)
+    Packaging railid v3.1.0 (.)
 error: failed to prepare local package for uploading
 Caused by:
   failed to select a version for the requirement `railid-tpm = "^3.1.0"`
@@ -256,7 +256,7 @@ AAAAAA
 
 ### F-12 [Low] 公開ベンチ文書に LAN IP
 
-- 箇所: `benches/results/20261130-rpi4-arm64-v3.md:3`（`192.168.0.15`）
+- 箇所: `benches/results/20261130-rpi4-arm64-v3.md:3`（LAN IP アドレス）
 - 影響: 軽微な情報露出。公開リポジトリに内部アドレスを残す必要はない。
 - 修正: 削除または伏字化する。
 

@@ -1,6 +1,6 @@
 # RailID v3 セキュリティ再監査（fix commit 2574273）
 
-- 対象: `F:\rail-id` / HEAD `2574273` / working tree clean
+- 対象: `.` / HEAD `2574273` / working tree clean
 - 前回レビュー: `docs/SECURITY-REVIEW-v3.md`（F-01..F-17）
 - 再監査日: 2026-11-30
 - 判定: **SHIP WITH FIXES**

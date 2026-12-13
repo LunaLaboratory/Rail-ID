@@ -1,6 +1,6 @@
 # RailID v3 セキュリティレビュー（Red Team / 辛口）
 
-- 対象: `F:\rail-id` / HEAD `b413c18` / working tree clean
+- 対象: `.` / HEAD `b413c18` / working tree clean
 - レビュー日: 2026-11-30
 - レビュー種別: adversarial security review（新規 C ABI、Unix clock fast path、CLI batch streaming、v3 release/versioning）
 - 判定: **BLOCK**
