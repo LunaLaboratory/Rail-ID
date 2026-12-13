@@ -12,7 +12,7 @@ implementation.
 | Implement the format independently | [SPEC-v1.md](SPEC-v1.md) |
 | Use the v2 format | [SPEC-v2.md](SPEC-v2.md) → [../README.md](../README.md) |
 | Use the v4 126-bit format | [SPEC-v4.md](SPEC-v4.md) → [../README.md](../README.md) |
-| Plan the timestamp-less v5 formats | [PLAN-v5.md](PLAN-v5.md) → [SPEC-v5.md](SPEC-v5.md) |
+| Use the timestamp-less v5 formats | [SPEC-v5.md](SPEC-v5.md) → [PLAN-v5.md](PLAN-v5.md) |
 | Understand the code | [ARCHITECTURE.md](ARCHITECTURE.md) → [SPEC-v1.md](SPEC-v1.md) |
 | Operate or deploy it | [BUILD.md](BUILD.md) → [SECURITY.md](SECURITY.md) |
 | Review security assumptions | [SECURITY.md](SECURITY.md) → [DECISIONS.md](DECISIONS.md) |
@@ -26,8 +26,8 @@ implementation.
 | [SPEC-v1.md](SPEC-v1.md) | Normative 192-bit format, encoding, validation, implementation appendix |
 | [SPEC-v2.md](SPEC-v2.md) | Normative v2 format: variable length, optional timestamp, presets, custom formats, warnings |
 | [SPEC-v4.md](SPEC-v4.md) | Normative v4 126-bit format: layout, day timestamp, encoding, vectors, APIs |
-| [SPEC-v5.md](SPEC-v5.md) | **Draft** timestamp-less v5-192 / v5-126 formats (Rust core and CLI implemented in Phase 1) |
-| [PLAN-v5.md](PLAN-v5.md) | **Draft** v5 work breakdown, optimization backlog, decisions |
+| [SPEC-v5.md](SPEC-v5.md) | Timestamp-less v5-192 / v5-126 formats (released in 5.0.0) |
+| [PLAN-v5.md](PLAN-v5.md) | v5 work breakdown, optimization backlog, decisions (implemented) |
 | [RELEASE-PLAN-v5.md](RELEASE-PLAN-v5.md) | Phase 5 version split: 5.0 core / 5.1 decode / 5.2 126-bit / 5.3 optional |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Module map, single-ID/bulk pipelines, TPM backends, concurrency, safety |
 | [BUILD.md](BUILD.md) | Toolchain, platform prerequisites, feature matrix, scripts, troubleshooting |
@@ -63,6 +63,6 @@ implementation.
   [SPEC-v2.md](SPEC-v2.md) for v2; other documents explain implementation
   choices.
 - The crate version and the specification draft version are separate. The crate
-  is `2.0.0`; the specification header may still say `1.0.0-draft` for v1. The
+  is `5.5.1`; the specification header may still say `1.0.0-draft` for v1. The
   v2 specification is `docs/SPEC-v2.md`. `railid`, `railid-tpm` and the npm
   package share the project version.

@@ -1,4 +1,4 @@
-# @neko-makura/railid-linux-riscv64-gnu 4.4.0
+# @neko-makura/railid-linux-riscv64-gnu
 
 Prebuilt N-API addon for RailID on **linux-riscv64-gnu**.
 

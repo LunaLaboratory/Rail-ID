@@ -51,7 +51,7 @@
 
 cargo :     Finished `bench` profile [optimized] target(s) in 0.06s
 発生場所 行:1 文字:246
-+ ... -Width 180; cargo bench --bench native > C:\Users\neko-\AppData\Local ...
++ ... -Width 180; cargo bench --bench native > <local-path> ...
 +                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
     + CategoryInfo          : NotSpecified: (    Finished `b...get(s) in 0.06s:String) [], RemoteException
     + FullyQualifiedErrorId : NativeCommandError

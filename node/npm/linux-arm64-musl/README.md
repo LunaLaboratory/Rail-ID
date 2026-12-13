@@ -1,4 +1,4 @@
-# @neko-makura/railid-linux-arm64-musl 4.4.0
+# @neko-makura/railid-linux-arm64-musl
 
 Prebuilt N-API addon for RailID on **linux-arm64-musl**.
 

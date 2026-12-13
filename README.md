@@ -1,6 +1,6 @@
 # railid
 
-Rust implementation of RailID (crate `4.4.0`). This repository is MIT-licensed.
+Rust implementation of RailID (crate `5.5.1`). This repository is MIT-licensed.
 
 - **v1** ([`docs/SPEC-v1.md`](docs/SPEC-v1.md), specification `1.0.0-draft`): a
   192-bit, timestamp-first, URL-safe identifier with cryptographically secure
@@ -315,7 +315,7 @@ the v5 entry points below. See
 [`docs/SPEC-v4.md`](docs/SPEC-v4.md). v4-126 is not v2 `B126` (v2 B126 has no
 timestamp).
 
-## RailID v5 (draft)
+## RailID v5
 
 `railid::v5` provides timestamp-less identifiers in two widths. They are
 wire-identical to the equivalent v2 values (custom 192-bit with no timestamp,
@@ -570,7 +570,7 @@ The functions write into caller-owned buffers and return status codes:
 batch needs `count * 32` bytes (`count == 0` accepts `NULL`); requests above
 `isize::MAX` and short buffers are rejected before writing. The v4 TPM profile
 and the v1 TPM profile never fall back to OS-only randomness. Check
-`railid_abi_version()` (`RAILID_ABI_VERSION`, currently `4`) at load time.
+`railid_abi_version()` (`RAILID_ABI_VERSION`, currently `5`) at load time.
 Linux/macOS builds use unversioned library names that match their
 SONAME/install name, so a normal `-lrailid` link loads without a manual symlink.
 Generated buffers contain ASCII Base64URL without a terminator; on a non-OK

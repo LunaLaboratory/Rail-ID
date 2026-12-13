@@ -42,8 +42,7 @@ Two mechanisms were considered:
   commits listed in the git log and cherry-pick the cross-cutting fixes. More
   faithful to the original commit order but requires branch maintenance.
 
-No publish action has been taken yet. The mechanism must be chosen before
-bumping versions or creating tags.
+The mechanism below was chosen before bumping versions or creating tags.
 
 **Decision (2026-12-05, superseded 2026-12-05):** the split is implemented with
 Cargo feature gates, not release branches. `simd-decode` gates the 192-bit
@@ -60,8 +59,8 @@ SIMD features so either configuration is verifiable at every version.
 
 ## Notes
 
-- Current manifests still say `4.4.0`; `railid` / `railid-tpm` 4.4.0 are already
-  on crates.io. The first v5 publish must bump to 5.0.0 everywhere.
+- Manifests said `4.4.0` before the v5 bump; `railid` / `railid-tpm` 4.4.0 are
+  already on crates.io. The first v5 publish bumped to 5.0.0 everywhere.
 - C ABI revision 4 remains available; v5 is additive as revision 5.
 - The 4.x line is not being yanked; the old `nekomakura-nyan/rail-id` upstream
   stays frozen at 4.3.2.

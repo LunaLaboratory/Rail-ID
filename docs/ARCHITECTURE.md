@@ -135,8 +135,8 @@ not encoded in the value; decoding requires the expected `Format`. See
 | `generate_many_encoded_batch` | one contiguous `Vec<u8>` (`count * 32`) |
 
 Base64 arithmetic is cheap (`encode_array`); per-ID `String` allocation is the
-dominant string cost. Benchmark reports are maintained in the development
-workspace, not in this repository.
+dominant string cost. Benchmark reports are maintained under
+`benches/results/` in this repository.
 
 ## Concurrency and safety
 

@@ -1,7 +1,7 @@
-# RailID v5 implementation plan (draft)
+# RailID v5 implementation plan
 
-**Status:** planning only. Do not implement until the open questions in §8 are
-answered. Normative format draft: [SPEC-v5.md](SPEC-v5.md).
+**Status:** implemented and released in 5.0.0; this document records the
+original plan. Format: [SPEC-v5.md](SPEC-v5.md).
 
 ## 1. Goal
 
@@ -105,7 +105,7 @@ tests pass; throughput results recorded.
 
 Exit: all binding tests pass; version check script passes; docs updated.
 
-### Phase 5 — Release (pending)
+### Phase 5 — Release (implemented)
 
 - Bump all manifests/locks to 5.0.0; update CHANGELOG.
 - Publish crates.io (`railid-tpm` first), npm main + platform packages, PyPI,
@@ -219,5 +219,4 @@ Remaining:
 6. **MSRV:** keep 1.85 by default. Only revisit if measured SIMD gains justify a
    bump; portable SIMD is explicitly last in the optimization backlog.
 
-This document is still a plan. Implementation starts only after the user says
-so, one phase at a time.
+This document records the plan as implemented in Phases 1–5.

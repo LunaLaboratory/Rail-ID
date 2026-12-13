@@ -1,4 +1,4 @@
-# @neko-makura/railid-win32-arm64-msvc 4.4.0
+# @neko-makura/railid-win32-arm64-msvc
 
 Prebuilt N-API addon for RailID on **win32-arm64-msvc**.
 

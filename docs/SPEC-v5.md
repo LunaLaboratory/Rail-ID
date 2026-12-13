@@ -1,9 +1,8 @@
-# RailID v5 specification (draft)
+# RailID v5 specification
 
-**Status:** draft format. Rust core, CLI, batches, C ABI revision 5, Node,
-Python, Go, and fuzz targets are implemented. Release 5.0.0 is pending.
+**Status:** Rust core, CLI, batches, C ABI revision 5, Node,
+Python, Go, and fuzz targets are implemented. Released in 5.0.0.
 See [PLAN-v5.md](PLAN-v5.md) §8.
-**Target release:** 5.0.0 (major), with all bindings in the same release.
 
 ## 1. Scope
 
@@ -81,7 +80,7 @@ random order. Callers that need sortability must use v1 or v4. Document this in
 the README and in the API docs to prevent accidental misuse (e.g., databases
 that assume an ordered primary key).
 
-## 6. API sketch (Rust, not implemented)
+## 6. API sketch (Rust)
 
 ```rust
 pub mod v5;
@@ -100,7 +99,7 @@ Construction from arbitrary bytes must validate width and mask/ignore the two
 trailing bits for 126. All existing error variants are reused; no new failure
 modes are introduced beyond format selection.
 
-## 7. Cross-language sketch (implemented in Phase 4; native republish pending)
+## 7. Cross-language sketch (implemented in Phase 4)
 
 - CLI: `railid generate --v5-192` / `--v5-126`, `decode --v5-* <id>`,
   `inspect --v5-* <id>`.
@@ -120,7 +119,7 @@ Native addon changes require republishing all platform packages with a new
 native version; the per-platform packaging from 4.4.0 makes that safe to do
 without a macOS runner blocking the release.
 
-## 8. Known vectors (to be generated in Phase 1)
+## 8. Known vectors
 
 | Format | Input | Encoded |
 |---|---|---|
@@ -129,8 +128,8 @@ without a macOS runner blocking the release.
 | v5-126 | all zero | `AAAAAAAAAAAAAAAAAAAAA` |
 | v5-126 | all `0xFF` (masked) | `_____________________` |
 
-These are provisional. Phase 1 must add fixed pseudo-random vectors with known
-byte arrays and round trips, and freeze them in `tests/conformance.rs`.
+Fixed pseudo-random vectors with known byte arrays and round trips are frozen
+in `tests/conformance.rs`.
 
 ## 9. Compatibility
 
@@ -140,7 +139,7 @@ pair-table codec. Wire output is identical; only throughput differs. aarch64 NEO
 - v1/v2/v4 wire formats, conformance vectors, and behaviors are unchanged.
 - No cross-format decoding: an explicit API/flag selects the format.
 - Existing C ABI revision 4 continues to work; revision 5 is additive.
-- The crate version moves to 5.0.0; MSRV changes are a separate decision.
+- The crate version moved to 5.0.0 for v5; MSRV changes are a separate decision.
 
 ## 10. Decisions
 

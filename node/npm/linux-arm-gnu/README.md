@@ -1,4 +1,4 @@
-# @neko-makura/railid-linux-arm-gnu 4.4.0
+# @neko-makura/railid-linux-arm-gnu
 
 Prebuilt N-API addon for RailID on **linux-arm-gnu**.
 

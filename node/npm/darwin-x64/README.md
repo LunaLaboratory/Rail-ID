@@ -1,4 +1,4 @@
-# @neko-makura/railid-darwin-x64 4.4.0
+# @neko-makura/railid-darwin-x64
 
 Prebuilt N-API addon for RailID on **darwin-x64**.
 

@@ -3,3 +3,7 @@
 /.local-npm/
 /railid-capi/target
 /.local/
+
+# internal-only (not published)
+# Keep unpublished local/internal material under /.local/ (ignored above);
+# do not add it to the tracked docs that ship with the crate.

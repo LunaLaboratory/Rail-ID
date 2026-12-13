@@ -294,7 +294,7 @@ platform may see a version mismatch error instead of new APIs. `no-tpm`,
 
 ## ADR-015: Timestamp-less v5 formats as optimized v2 aliases
 
-**Status:** Accepted (2026-12-03); Phase 1 core and CLI implemented, bindings pending
+**Status:** Accepted (2026-12-03); Phase 1 core and CLI implemented, bindings implemented
 
 **Context:** The only timestamp-less random IDs today are v2's `B126` preset
 and a v2 custom format (`total_bits=192, timestamp_bits=0`). Both require the

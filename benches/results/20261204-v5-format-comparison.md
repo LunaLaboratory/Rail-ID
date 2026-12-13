@@ -60,11 +60,11 @@
 
 ## Raw output (run 4)
 
-cargo :    Compiling railid v4.4.0 (F:\rail-id)
+cargo :    Compiling railid v4.4.0 (.)
 発生場所 行:1 文字:85
-+ ... F:\rail-id; cargo bench --bench native > C:\Users\neko-\AppData\Local ...
++ ... .; cargo bench --bench native > <local-path> ...
 +                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-    + CategoryInfo          : NotSpecified: (   Compiling railid v4.4.0 (F:\rail-id):String) [], RemoteException
+    + CategoryInfo          : NotSpecified: (   Compiling railid v4.4.0 (.):String) [], RemoteException
     + FullyQualifiedErrorId : NativeCommandError
  
     Finished `bench` profile [optimized] target(s) in 12.17s
