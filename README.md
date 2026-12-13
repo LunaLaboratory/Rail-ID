@@ -1,4 +1,4 @@
-# railid
+# Rail-ID
 
 Rust implementation of RailID (crate `4.4.0`). This repository is MIT-licensed.
 
@@ -697,5 +697,5 @@ Versions are caret requirements; `Cargo.lock` records the tested versions.
 
 ## License
 
-This repository is MIT-licensed. Copyright (c) 2026 Nekomakura. See
+This repository is MIT-licensed. Copyright (c) 2026 LunaLabs&Nekomakura. See
 [`LICENSE`](LICENSE).
