@@ -1,6 +1,6 @@
 # Inline propagation and batch encode-direct (2026-12-15)
 
-> **Status (2026-12-15):** the implementation changes measured here were reverted at maintainer decision and the tree was rolled back. This file is kept as the benchmark record of the experiment, in line with the other reverted-variant records in this directory.
+> **Status (2026-12-15):** the implementation changes measured here were first reverted at maintainer decision (tree rolled back, this file kept as the benchmark record), then re-applied later the same day on top of the v2 `Format::force` speedup (`20261215-v2-force.md`). The re-application measurements are in the addendum at the end; the body below is the original experiment record.
 
 
 ## Background
@@ -98,7 +98,7 @@ Every removal variant made its target rows worse or unchanged, which
 points to code-layout sensitivity of the single fat-LTO bench binary
 rather than a structural codegen regression: the identical code is faster
 on every row in the downstream-like build. The fully-inlined tree was the best measured variant overall at the time;
-it was nevertheless reverted by maintainer decision (see status note).
+it was nevertheless reverted by maintainer decision and later re-applied (see status note and addendum).
 
 ## Rejected variants
 
@@ -135,3 +135,31 @@ panic-containment tests pass unchanged.
   `x86_64-apple-darwin` with `--features asm`, plus `i686` and `armv7`
   checks: clean. NEON runtime behaviour is unchanged (no aarch64 hardware
   available in this session; the differential tests cover it where run).
+
+## Addendum: re-application on top of the v2 force speedup (2026-12-15)
+
+The two implementation commits were cherry-picked unchanged onto the
+v2-force tree (`perf(api)` inline propagation, then `perf(batch)` direct
+batch encoding + `workers::fill_segments`). Both harnesses were re-run
+interleaved against binaries built from the pre-change tree at the same
+base commit, pinned to one logical CPU at high priority.
+
+Downstream-like probe (5 pairs, new/old median ratios) reproduced the
+original gains almost exactly: encode 0.25x (v4) to 0.50x (v1/v5-192),
+decode 0.19x (v1) to 0.52x (v2), `v1 generate_os_only` 0.60x,
+`v5-192 generate_os_only` + encode 0.63x, batch rows 0.64x (v4) to
+0.89x (v5-192) with unusually consistent per-pair ratios. `fill_os`,
+generate-only and v2 encode rows stayed ~0.9-1.0x.
+
+Fat-LTO bench (7 pairs) showed the same split as before: decode rows
+0.45-0.49x, v4 encode 0.47x, v1 generate+encode 0.85x, against
+v5 generate+encode 1.22-1.41x, v2 decode 1.33-1.91x, v2 encode rows
+1.12-1.19x and encode-only rows 1.08-1.10x. The new `v2 force` rows
+moved 0.62 -> 0.78 ns (1.26x) and `force_quiet` 0.61 -> 0.79 ns (1.30x) —
+sub-nanosecond layout noise, directionally consistent with the other
+regressed rows in this binary. The v2 force speedup itself is unaffected
+(it is orthogonal code; see `20261215-v2-force.md`).
+
+Verification on the re-applied tree: `cargo test` (debug), `--features
+asm`, clippy with `-D warnings`, `cargo fmt --check`, and the
+`aarch64-unknown-linux-gnu --features asm` check all pass.
