@@ -150,6 +150,75 @@ fn read_i64(path: &str) -> Option<i64> {
     std::fs::read_to_string(path).ok()?.trim().parse().ok()
 }
 
+/// Run `fill` over disjoint `chunk_len`-byte segments of `output` in scoped
+/// worker threads, joining every worker before returning.
+///
+/// The first worker error (in segment order) is returned. A worker panic —
+/// including `scope.spawn` failing when the OS refuses a thread — is
+/// contained and reported as `worker_failure`, unless a worker already
+/// returned an error. This is the shared supervision used by the v4 and v5
+/// parallel batch fills; the caller decides the worker count and chunk size
+/// and keeps the serial fallback for small batches.
+///
+/// # Panics
+///
+/// Panics if `chunk_len` is zero (via `chunks_mut`).
+pub(crate) fn fill_segments<E>(
+    output: &mut [u8],
+    chunk_len: usize,
+    worker_failure: E,
+    fill: impl Fn(usize, &mut [u8]) -> Result<(), E> + Sync,
+) -> Result<(), E>
+where
+    E: Clone + Send,
+{
+    use std::panic::{catch_unwind, AssertUnwindSafe};
+
+    debug_assert!(chunk_len > 0);
+    let outcome = catch_unwind(AssertUnwindSafe(|| {
+        std::thread::scope(|scope| {
+            let segments = output.len().div_ceil(chunk_len);
+            let mut handles = Vec::with_capacity(segments);
+            for (index, segment) in output.chunks_mut(chunk_len).enumerate() {
+                let fill = &fill;
+                handles.push(scope.spawn(move || fill(index, segment)));
+            }
+
+            // Join every worker so an error in one segment does not leave
+            // the others unjoined. Preserve the first error; a panic only
+            // becomes `worker_failure` when no worker returned an error.
+            let mut first_error = None;
+            let mut panicked = false;
+            for handle in handles {
+                match handle.join() {
+                    Ok(Ok(())) => {}
+                    Ok(Err(error)) => {
+                        if first_error.is_none() {
+                            first_error = Some(error);
+                        }
+                    }
+                    Err(_) => panicked = true,
+                }
+            }
+
+            if let Some(error) = first_error {
+                Err(error)
+            } else if panicked {
+                Err(worker_failure.clone())
+            } else {
+                Ok(())
+            }
+        })
+    }));
+
+    match outcome {
+        Ok(result) => result,
+        // `scope.spawn` panics when the OS refuses a thread (EAGAIN), and an
+        // unexpected panic can surface while the scope unwinds. Contain both.
+        Err(_) => Err(worker_failure),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

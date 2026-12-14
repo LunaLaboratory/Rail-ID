@@ -18,8 +18,6 @@
 //! never unwinds across the public batch API. Builds with `panic = "abort"`
 //! cannot catch a panic and terminate instead.
 
-use std::panic::{catch_unwind, AssertUnwindSafe};
-
 use crate::v4::error::Error;
 use crate::v4::generate::{current_days, source_error};
 use crate::v4::id::{Id126, ENCODED_LEN, RANDOM_BYTES};
@@ -172,46 +170,12 @@ fn fill_os_encoded_split<S: RandomSource + ?Sized>(
     let chunk_bytes = chunk_ids
         .checked_mul(ENCODED_LEN)
         .ok_or(Error::CapacityOverflow)?;
-    let outcome = catch_unwind(AssertUnwindSafe(|| {
-        std::thread::scope(|scope| {
-            let mut handles = Vec::with_capacity(workers);
-            for (index, segment) in output.chunks_mut(chunk_bytes).enumerate() {
-                handles.push(scope.spawn(move || fill_os_segment(index, days, segment)));
-            }
-
-            // Join every worker so an error in one segment does not leave the
-            // others unjoined. Preserve the first error; a panic only becomes
-            // `WorkerFailure` when no worker returned an error.
-            let mut first_error = None;
-            let mut panicked = false;
-            for handle in handles {
-                match handle.join() {
-                    Ok(Ok(())) => {}
-                    Ok(Err(error)) => {
-                        if first_error.is_none() {
-                            first_error = Some(error);
-                        }
-                    }
-                    Err(_) => panicked = true,
-                }
-            }
-
-            if let Some(error) = first_error {
-                Err(error)
-            } else if panicked {
-                Err(Error::WorkerFailure)
-            } else {
-                Ok(())
-            }
-        })
-    }));
-
-    match outcome {
-        Ok(result) => result,
-        // `scope.spawn` panics when the OS refuses a thread (EAGAIN), and an
-        // unexpected panic can surface while the scope unwinds. Contain both.
-        Err(_) => Err(Error::WorkerFailure),
-    }
+    crate::workers::fill_segments(
+        output,
+        chunk_bytes,
+        Error::WorkerFailure,
+        |index, segment| fill_os_segment(index, days, segment),
+    )
 }
 
 /// Fill one contiguous worker segment. Each worker owns its OS source and never
@@ -235,7 +199,7 @@ fn fill_os_segment_from<S: RandomSource + ?Sized>(
     for out in segment.chunks_exact_mut(ENCODED_LEN) {
         source.fill_os(&mut random).map_err(source_error)?;
         let id = Id126::from_parts(days, random)?;
-        out.copy_from_slice(id.encode_array().as_bytes());
+        id.encode_into(out);
     }
     Ok(())
 }
@@ -279,7 +243,7 @@ fn fill_tpm_encoded<S: RandomSource + ?Sized>(
             }
 
             let id = Id126::from_parts(days, random)?;
-            segment.copy_from_slice(id.encode_array().as_bytes());
+            id.encode_into(segment);
         }
     }
     Ok(())
@@ -300,7 +264,7 @@ fn fill_serial<S: RandomSource + ?Sized>(
 
     for segment in output.chunks_exact_mut(ENCODED_LEN) {
         let id = Id126::generate_with_source(profile, days, source)?;
-        segment.copy_from_slice(id.encode_array().as_bytes());
+        id.encode_into(segment);
     }
     Ok(())
 }
