@@ -150,6 +150,7 @@ pub fn generate_string() -> Result<String, RailIdError> {
 /// # Errors
 ///
 /// See [`generate`].
+#[inline]
 pub fn generate_with_profile(profile: Profile) -> Result<RailId, RailIdError> {
     let ticks = clock::current_ticks()?;
     let mut source = SystemRandomSource;
@@ -165,6 +166,7 @@ pub fn generate_with_profile(profile: Profile) -> Result<RailId, RailIdError> {
 /// # Errors
 ///
 /// See [`generate`].
+#[inline]
 pub fn generate_os_only() -> Result<RailId, RailIdError> {
     let ticks = clock::current_ticks()?;
     let mut source = SystemRandomSource;
@@ -200,6 +202,7 @@ pub fn generate_with_profile_and_time(
 ///
 /// Returns [`RailIdError::TimestampOutOfRange`] for timestamps wider than 42
 /// bits, or the error reported by the requested random source.
+#[inline]
 pub fn generate_with_source<S: RandomSource + ?Sized>(
     profile: Profile,
     timestamp_ticks: u64,

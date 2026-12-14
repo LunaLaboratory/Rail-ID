@@ -100,10 +100,12 @@ pub trait RandomSource {
 pub struct SystemRandomSource;
 
 impl RandomSource for SystemRandomSource {
+    #[inline]
     fn fill_tpm(&mut self, out: &mut [u8]) -> Result<(), RailIdError> {
         tpm::fill(out)
     }
 
+    #[inline]
     fn fill_os(&mut self, out: &mut [u8]) -> Result<(), RailIdError> {
         OS_BYTE_POOL.with(|pool| pool.borrow_mut().fill(out))
     }

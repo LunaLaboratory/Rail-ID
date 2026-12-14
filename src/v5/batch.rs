@@ -7,8 +7,6 @@
 //! thread. TPM reads are serialized and staged before OS bytes are consumed,
 //! so a TPM failure never falls back to OS-only randomness.
 
-use std::panic::{catch_unwind, AssertUnwindSafe};
-
 use crate::v5::error::Error;
 use crate::v5::generate::source_error;
 use crate::{Profile, RandomSource, SystemRandomSource};
@@ -55,38 +53,9 @@ where
     }
 
     let chunk_len = segment_len * (count / workers + usize::from(count % workers != 0));
-    let outcome = catch_unwind(AssertUnwindSafe(|| {
-        std::thread::scope(|scope| {
-            let mut handles = Vec::with_capacity(workers);
-            for segment in output.chunks_mut(chunk_len) {
-                handles.push(scope.spawn(|| fill(segment)));
-            }
-            let mut first_error = None;
-            let mut panicked = false;
-            for handle in handles {
-                match handle.join() {
-                    Ok(Ok(())) => {}
-                    Ok(Err(error)) => {
-                        if first_error.is_none() {
-                            first_error = Some(error);
-                        }
-                    }
-                    Err(_) => panicked = true,
-                }
-            }
-            if let Some(error) = first_error {
-                Err(error)
-            } else if panicked {
-                Err(Error::WorkerFailure)
-            } else {
-                Ok(())
-            }
-        })
-    }));
-    match outcome {
-        Ok(result) => result,
-        Err(_) => Err(Error::WorkerFailure),
-    }
+    crate::workers::fill_segments(output, chunk_len, Error::WorkerFailure, |_, segment| {
+        fill(segment)
+    })
 }
 
 macro_rules! batch_for_width {
@@ -178,7 +147,7 @@ macro_rules! batch_for_width {
             for out in segment.chunks_exact_mut($encoded_len) {
                 source.fill_os(&mut random).map_err(source_error)?;
                 let id = <$id>::from_parts(random);
-                out.copy_from_slice(id.encode_array().as_bytes());
+                id.encode_into(out);
             }
             Ok(())
         }
@@ -207,7 +176,7 @@ macro_rules! batch_for_width {
                         *value ^= mask;
                     }
                     let id = <$id>::from_parts(random);
-                    segment.copy_from_slice(id.encode_array().as_bytes());
+                    id.encode_into(segment);
                 }
             }
             Ok(())

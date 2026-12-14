@@ -13,7 +13,7 @@ use std::hint::black_box;
 use std::sync::Barrier;
 use std::time::Instant;
 
-use railid::v2::{Format, Id as V2Id, TimeSelection};
+use railid::v2::{Format, Id as V2Id, Tick, TimeSelection, TimeSpec};
 use railid::v4::Id126 as V4Id126;
 use railid::v5::{Id126 as V5Id126, Id192 as V5Id192};
 use railid::{
@@ -159,6 +159,9 @@ fn run(config: Config) {
     let v2_192_encoded = bench_v2_192_generate_encoded(config);
     let v2_192_encode = bench_v2_192_encode(config);
     let v2_192_decode = bench_v2_192_decode(config);
+    let v2_force = bench_v2_force(config);
+    let v2_force_quiet = bench_v2_force_quiet(config);
+    let v2_force_warnings = bench_v2_force_warnings(config);
 
     println!("## Single-thread");
     println!();
@@ -192,6 +195,9 @@ fn run(config: Config) {
     print_row(&v2_192_encoded);
     print_row(&v2_192_encode);
     print_row(&v2_192_decode);
+    print_row(&v2_force);
+    print_row(&v2_force_quiet);
+    print_row(&v2_force_warnings);
     println!();
 
     if config.single_only {
@@ -1011,6 +1017,67 @@ fn bench_v2_192_decode(config: Config) -> Row {
     Row {
         name: "`v2 192 decode`",
         output: "24-byte ID",
+        ns_per_id: median(&mut samples),
+    }
+}
+
+fn bench_v2_force(config: Config) -> Row {
+    for _ in 0..config.warmups {
+        black_box(Format::force(192, TimeSelection::Default).expect("v2 force"));
+    }
+    let mut samples = Vec::with_capacity(config.samples);
+    for _ in 0..config.samples {
+        let started = Instant::now();
+        for _ in 0..config.single_iterations {
+            black_box(Format::force(192, TimeSelection::Default).expect("v2 force"));
+        }
+        samples.push(started.elapsed().as_nanos() as f64 / config.single_iterations as f64);
+    }
+    Row {
+        name: "`v2 force` (192-bit default)",
+        output: "Format",
+        ns_per_id: median(&mut samples),
+    }
+}
+
+fn bench_v2_force_quiet(config: Config) -> Row {
+    for _ in 0..config.warmups {
+        black_box(Format::force_quiet(200, TimeSelection::Default).expect("v2 force_quiet"));
+    }
+    let mut samples = Vec::with_capacity(config.samples);
+    for _ in 0..config.samples {
+        let started = Instant::now();
+        for _ in 0..config.single_iterations {
+            black_box(Format::force_quiet(200, TimeSelection::Default).expect("v2 force_quiet"));
+        }
+        samples.push(started.elapsed().as_nanos() as f64 / config.single_iterations as f64);
+    }
+    Row {
+        name: "`v2 force_quiet` (200-bit default)",
+        output: "Format",
+        ns_per_id: median(&mut samples),
+    }
+}
+
+fn bench_v2_force_warnings(config: Config) -> Row {
+    let selection = TimeSelection::Specified(TimeSpec::new(Tick::Second, 12));
+    for _ in 0..config.warmups {
+        let format = Format::force(16, selection).expect("v2 force");
+        black_box(format.warnings().len());
+    }
+    let mut samples = Vec::with_capacity(config.samples);
+    for _ in 0..config.samples {
+        let started = Instant::now();
+        for _ in 0..config.single_iterations {
+            let format = Format::force(16, selection).expect("v2 force");
+            black_box(format.warnings().len());
+            black_box(&format);
+        }
+        samples.push(started.elapsed().as_nanos() as f64 / config.single_iterations as f64);
+    }
+    Row {
+        name: "`v2 force` + first `warnings()` (16-bit)",
+        output: "Format + 5 warnings",
         ns_per_id: median(&mut samples),
     }
 }
