@@ -63,6 +63,15 @@ impl Tick {
         }
     }
 
+    /// Largest tick count whose range still ends before the short-range
+    /// limit: `max_ticks * tick_us < SHORT_RANGE_LIMIT_US - EPOCH_UNIX_US`
+    /// rearranged to `max_ticks <= (limit - epoch - 1) / tick_us`, so the
+    /// warning check is a single `u64` comparison instead of a `u128`
+    /// multiply.
+    const fn short_range_max_ticks(self) -> u64 {
+        ((SHORT_RANGE_LIMIT_US - EPOCH_UNIX_US - 1) as u64) / self.tick_us()
+    }
+
     /// Conventional timestamp width for this tick.
     #[must_use]
     pub const fn conventional_bits(self) -> u8 {
@@ -385,10 +394,16 @@ pub struct Format {
     total_bits: u16,
     timestamp_bits: u8,
     tick: Option<Tick>,
-    /// Warning codes as a bitmask. Computing warnings no longer allocates.
+    /// Warning codes as a bitmask, computed lazily by [`Format::warnings`]
+    /// when `warnings_pending` is set (the `force` path). Zero otherwise.
     warning_mask: u8,
+    /// Whether `warning_mask` still has to be computed. `force` sets this
+    /// so building a format costs the same as `force_quiet`; the mask is
+    /// derived from the scalar fields on first use.
+    warnings_pending: bool,
     /// Materialized warnings, built only when a caller asks for them.
-    warning_cache: OnceLock<Vec<Warning>>,
+    /// Boxed slices keep `Format` at 32 bytes instead of 40.
+    warning_cache: OnceLock<Box<[Warning]>>,
 }
 
 impl Format {
@@ -401,6 +416,7 @@ impl Format {
             timestamp_bits: time.map_or(0, |spec| spec.bits),
             tick: time.map(|spec| spec.tick),
             warning_mask: 0,
+            warnings_pending: false,
             warning_cache: OnceLock::new(),
         }
     }
@@ -432,7 +448,7 @@ impl Format {
     fn force_impl(
         total_bits: u16,
         selection: TimeSelection,
-        compute_warnings: bool,
+        warnings_pending: bool,
     ) -> Result<Self, Error> {
         if !(MIN_TOTAL_BITS..=MAX_TOTAL_BITS).contains(&total_bits) {
             return Err(Error::InvalidFormat);
@@ -444,17 +460,16 @@ impl Format {
             return Err(Error::InvalidFormat);
         }
 
-        let mut format = Self {
+        // The warning mask is derived lazily by `warnings()` when pending,
+        // so `force` and `force_quiet` build at the same cost.
+        Ok(Self {
             total_bits,
             timestamp_bits,
             tick: time.map(|spec| spec.tick),
             warning_mask: 0,
+            warnings_pending,
             warning_cache: OnceLock::new(),
-        };
-        if compute_warnings {
-            format.warning_mask = format.compute_warning_mask();
-        }
-        Ok(format)
+        })
     }
 
     /// Build a format, optionally allowing the custom path.
@@ -560,9 +575,9 @@ impl Format {
     /// Warnings attached to this format.
     #[must_use]
     pub fn warnings(&self) -> &[Warning] {
-        self.warning_cache
-            .get_or_init(|| self.materialize_warnings())
-            .as_slice()
+        &self
+            .warning_cache
+            .get_or_init(|| self.materialize_warnings().into_boxed_slice())[..]
     }
 
     fn is_preset_default(&self) -> bool {
@@ -614,9 +629,7 @@ impl Format {
             } else {
                 (1u64 << timestamp_bits) - 1
             };
-            let max_us =
-                EPOCH_UNIX_US + u128::from(max_ticks) * u128::from(specified.tick.tick_us());
-            if max_us < SHORT_RANGE_LIMIT_US {
+            if max_ticks <= specified.tick.short_range_max_ticks() {
                 mask |= WarningCode::ShortRange.bit();
             }
         }
@@ -630,11 +643,15 @@ impl Format {
     }
 
     fn materialize_warnings(&self) -> Vec<Warning> {
-        let mut warnings = Vec::new();
         let total = self.total_bits;
         let timestamp_bits = self.timestamp_bits;
         let random_bits = self.random_bits();
-        let mask = self.warning_mask;
+        let mask = if self.warnings_pending {
+            self.compute_warning_mask()
+        } else {
+            self.warning_mask
+        };
+        let mut warnings = Vec::with_capacity(mask.count_ones() as usize);
 
         if mask & WarningCode::CustomLength.bit() != 0 {
             warnings.push(Warning::new(
@@ -842,5 +859,59 @@ mod tests {
             let format = Format::force(*total, *selection).unwrap();
             assert_eq!(&codes(&format), expected, "format {total}");
         }
+    }
+
+    #[test]
+    fn short_range_threshold_matches_the_u128_formula() {
+        fn via_u128(tick: Tick, max_ticks: u64) -> bool {
+            EPOCH_UNIX_US + u128::from(max_ticks) * u128::from(tick.tick_us())
+                < SHORT_RANGE_LIMIT_US
+        }
+
+        for tick in Tick::ALL {
+            let limit = tick.short_range_max_ticks();
+            // The threshold itself is short-ranged; one tick past it is not.
+            assert!(via_u128(tick, limit), "{tick:?} at limit");
+            assert!(!via_u128(tick, limit + 1), "{tick:?} past limit");
+            assert!(via_u128(tick, 0), "{tick:?} at zero");
+            assert!(!via_u128(tick, u64::MAX), "{tick:?} at max");
+            // Every representable field width agrees with the formula.
+            for bits in 1..64u8 {
+                let max_ticks = (1u64 << bits) - 1;
+                assert_eq!(
+                    max_ticks <= limit,
+                    via_u128(tick, max_ticks),
+                    "{tick:?} width {bits}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn lazy_mask_preserves_force_and_quiet_semantics() {
+        // `force` derives its mask lazily, so it stays equal to another
+        // `force` with the same parameters and differs from the matching
+        // preset (whose warnings are empty by construction).
+        assert_eq!(
+            Format::force(192, TimeSelection::Default),
+            Format::force(192, TimeSelection::Default)
+        );
+        assert_ne!(
+            Format::force(192, TimeSelection::Default).unwrap(),
+            Format::preset(Preset::B192)
+        );
+        assert_eq!(
+            Format::force_quiet(192, TimeSelection::Default).unwrap(),
+            Format::preset(Preset::B192)
+        );
+
+        // Materializing warnings on a clone reproduces the original codes.
+        let format = Format::force(
+            16,
+            TimeSelection::Specified(TimeSpec::new(Tick::Second, 12)),
+        )
+        .unwrap();
+        let expected = codes(&format);
+        assert_eq!(codes(&format.clone()), expected);
     }
 }
