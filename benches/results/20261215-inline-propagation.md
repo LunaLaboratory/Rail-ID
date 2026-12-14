@@ -210,3 +210,30 @@ The v2 force speedup itself is unaffected (orthogonal code; see
 Verification on the re-applied tree: `cargo test` (debug), `--features
 asm`, clippy with `-D warnings`, `cargo fmt --check`, and the
 `aarch64-unknown-linux-gnu --features asm` check all pass.
+
+### Cause investigation for the two regressed LTO rows (2026-12-15)
+
+Follow-up per-hint variants were built and measured against the same old
+binary (7 pinned pairs each; speedup = old ÷ new, medians):
+
+| Variant | `v2 192 decode` | `v2 B126 decode` | `v5-192 gen+encode` |
+|---|---:|---:|---:|
+| As re-applied | 0.43x | 0.75x | 0.71x |
+| Remove `fill_os`/`fill_tpm` hints | 0.55x | 0.69x | 0.69x |
+| `v2::Id::decode` = `#[inline(never)]` | 0.53x | 0.69x | — |
+| `decode_into` = `#[inline(never)]` | 0.48x | 0.48x | — |
+| Remove v1 `encode_array` hint (unrelated) | 0.52x | 0.68x | 0.75x |
+| Move bench fn definition (bench-only) | 0.52x | 0.69x | 0.74x |
+| `encode_into` = `#[inline(never)]` | — | — | 0.38x |
+| SIMD kernels = `#[inline(never)]` | 0.48x | 0.74x | — |
+
+No variant fixes either row; several make them worse (and removing
+`decode_into` inlining also deletes the v1/v5 decode gains: speedup
+0.85-0.89x). The identical source is *faster* on both rows in the
+downstream-like build (speedup 1.97x and 1.61x), and unrelated layout
+perturbations move the regressed rows by ±15% without flipping them.
+Conclusion: the regression is specific to this one fat-LTO bench
+binary's code placement (instruction-fetch/alignment of those loops),
+not to the generated code for the library functions themselves. It is
+not expected to reproduce deterministically in other LTO binaries,
+whose layouts differ per application.
