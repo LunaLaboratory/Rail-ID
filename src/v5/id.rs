@@ -113,9 +113,11 @@ impl Id192 {
     /// Encode as a stack-allocated 32-character unpadded Base64URL value.
     #[must_use]
     pub fn encode_array(&self) -> EncodedId192 {
-        let mut output = [0u8; Self::ENCODED_LEN];
-        crate::base64url::encode_into(&self.0, Self::BITS, &mut output);
-        EncodedId192(output)
+        EncodedId192(crate::base64url::encode_fixed::<
+            { Self::BITS },
+            { Self::BINARY_LEN },
+            { Self::ENCODED_LEN },
+        >(&self.0))
     }
 
     /// Encode into a destination of at least 32 bytes.
@@ -128,8 +130,7 @@ impl Id192 {
             output.len() >= Self::ENCODED_LEN,
             "output buffer must be at least 32 bytes"
         );
-        let encoded = self.encode_array();
-        output[..Self::ENCODED_LEN].copy_from_slice(encoded.as_bytes());
+        crate::base64url::encode_into(&self.0, Self::BITS, output);
     }
 
     /// Encode as 32-character unpadded Base64URL.
@@ -146,13 +147,14 @@ impl Id192 {
     /// and [`Error::InvalidEncoding`] for characters outside the Base64URL
     /// alphabet or a non-canonical spelling.
     pub fn decode(input: &str) -> Result<Self, Error> {
-        if input.len() != Self::ENCODED_LEN {
-            return Err(Error::InvalidLength);
-        }
-
-        let mut bytes = [0u8; Self::BINARY_LEN];
-        crate::base64url::decode_into(input.as_bytes(), Self::BITS, Self::BINARY_LEN, &mut bytes)
-            .map_err(|_| Error::InvalidEncoding)?;
+        let bytes = crate::base64url::decode_fixed::<{ Self::BITS }, { Self::BINARY_LEN }>(
+            input,
+            Self::ENCODED_LEN,
+        )
+        .map_err(|error| match error {
+            crate::base64url::Error::Length => Error::InvalidLength,
+            _ => Error::InvalidEncoding,
+        })?;
 
         Ok(Self(bytes))
     }
@@ -258,9 +260,11 @@ impl Id126 {
     /// Encode as a stack-allocated 21-character unpadded Base64URL value.
     #[must_use]
     pub fn encode_array(&self) -> EncodedId126 {
-        let mut output = [0u8; Self::ENCODED_LEN];
-        crate::base64url::encode_into(&self.0, Self::BITS, &mut output);
-        EncodedId126(output)
+        EncodedId126(crate::base64url::encode_fixed::<
+            { Self::BITS },
+            { Self::BINARY_LEN },
+            { Self::ENCODED_LEN },
+        >(&self.0))
     }
 
     /// Encode into a destination of at least 21 bytes.
@@ -273,8 +277,7 @@ impl Id126 {
             output.len() >= Self::ENCODED_LEN,
             "output buffer must be at least 21 bytes"
         );
-        let encoded = self.encode_array();
-        output[..Self::ENCODED_LEN].copy_from_slice(encoded.as_bytes());
+        crate::base64url::encode_into(&self.0, Self::BITS, output);
     }
 
     /// Encode as 21-character unpadded Base64URL.
@@ -291,13 +294,14 @@ impl Id126 {
     /// and [`Error::InvalidEncoding`] for characters outside the Base64URL
     /// alphabet or a non-canonical spelling.
     pub fn decode(input: &str) -> Result<Self, Error> {
-        if input.len() != Self::ENCODED_LEN {
-            return Err(Error::InvalidLength);
-        }
-
-        let mut bytes = [0u8; Self::BINARY_LEN];
-        crate::base64url::decode_into(input.as_bytes(), Self::BITS, Self::BINARY_LEN, &mut bytes)
-            .map_err(|_| Error::InvalidEncoding)?;
+        let bytes = crate::base64url::decode_fixed::<{ Self::BITS }, { Self::BINARY_LEN }>(
+            input,
+            Self::ENCODED_LEN,
+        )
+        .map_err(|error| match error {
+            crate::base64url::Error::Length => Error::InvalidLength,
+            _ => Error::InvalidEncoding,
+        })?;
 
         Ok(Self(bytes))
     }

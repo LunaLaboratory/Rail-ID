@@ -198,9 +198,11 @@ impl Id126 {
         // bit string from the start of the byte slice, so shift it left by the
         // two storage padding bits before encoding.
         let shifted = (self.value() << 2).to_be_bytes();
-        let mut output = [0u8; ENCODED_LEN];
-        crate::base64url::encode_into(&shifted, BITS, &mut output);
-        EncodedId126(output)
+        EncodedId126(crate::base64url::encode_fixed::<
+            BITS,
+            BINARY_LEN,
+            ENCODED_LEN,
+        >(&shifted))
     }
 
     /// Encode as 21-character unpadded Base64URL.
@@ -217,13 +219,11 @@ impl Id126 {
     /// and [`Error::InvalidEncoding`] for characters outside the Base64URL
     /// alphabet, padding, or a non-canonical spelling.
     pub fn decode(input: &str) -> Result<Self, Error> {
-        if input.len() != ENCODED_LEN {
-            return Err(Error::InvalidLength);
-        }
-
-        let mut shifted = [0u8; BINARY_LEN];
-        crate::base64url::decode_into(input.as_bytes(), BITS, BINARY_LEN, &mut shifted)
-            .map_err(|_| Error::InvalidEncoding)?;
+        let shifted = crate::base64url::decode_fixed::<BITS, BINARY_LEN>(input, ENCODED_LEN)
+            .map_err(|error| match error {
+                crate::base64url::Error::Length => Error::InvalidLength,
+                _ => Error::InvalidEncoding,
+            })?;
         let value = u128::from_be_bytes(shifted) >> 2;
         Ok(Self(value.to_be_bytes()))
     }
