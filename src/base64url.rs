@@ -284,6 +284,32 @@ pub fn decode_into(
 /// Returns [`Error::Length`] for a wrong input length,
 /// [`Error::Alphabet`] for a byte outside the alphabet, and
 /// [`Error::Padding`] when a padding bit is set. Padding checks make
+/// Encode a fixed-size value into a stack-allocated array.
+pub(crate) fn encode_fixed<const BITS: usize, const BYTES: usize, const CHARS: usize>(
+    bytes: &[u8; BYTES],
+) -> [u8; CHARS] {
+    debug_assert_eq!(BITS.div_ceil(6), CHARS);
+    let mut output = [0u8; CHARS];
+    encode_into(bytes, BITS, &mut output);
+    output
+}
+
+/// Decode a fixed-size value, checking the encoded length first.
+///
+/// Returns [`Error::Length`] when `input` is not `encoded_len` bytes long;
+/// callers map it to their own public error type.
+pub(crate) fn decode_fixed<const BITS: usize, const BYTES: usize>(
+    input: &str,
+    encoded_len: usize,
+) -> Result<[u8; BYTES], Error> {
+    if input.len() != encoded_len {
+        return Err(Error::Length);
+    }
+    let mut bytes = [0u8; BYTES];
+    decode_into(input.as_bytes(), BITS, BYTES, &mut bytes)?;
+    Ok(bytes)
+}
+
 /// every accepted spelling canonical, so no re-encode comparison is needed.
 fn decode_into_scalar(
     input: &[u8],

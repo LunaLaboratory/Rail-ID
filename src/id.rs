@@ -306,9 +306,11 @@ impl RailId {
     /// Encode as a stack-allocated 32-character unpadded Base64URL value.
     #[must_use]
     pub fn encode_array(&self) -> EncodedRailId {
-        let mut output = [0u8; ENCODED_LEN];
-        self.encode_into(&mut output);
-        EncodedRailId(output)
+        EncodedRailId(crate::base64url::encode_fixed::<
+            BITS,
+            BINARY_LEN,
+            ENCODED_LEN,
+        >(&self.0))
     }
 
     /// Encode into a destination of at least [`ENCODED_LEN`] bytes.
@@ -338,13 +340,11 @@ impl RailId {
     /// bytes, and [`RailIdError::InvalidEncoding`] for non-BaseURL input,
     /// padding, or non-canonical encodings.
     pub fn decode(input: &str) -> Result<Self, RailIdError> {
-        if input.len() != ENCODED_LEN {
-            return Err(RailIdError::InvalidLength);
-        }
-
-        let mut bytes = [0u8; BINARY_LEN];
-        crate::base64url::decode_into(input.as_bytes(), BITS, BINARY_LEN, &mut bytes)
-            .map_err(|_| RailIdError::InvalidEncoding)?;
+        let bytes = crate::base64url::decode_fixed::<BITS, BINARY_LEN>(input, ENCODED_LEN)
+            .map_err(|error| match error {
+                crate::base64url::Error::Length => RailIdError::InvalidLength,
+                _ => RailIdError::InvalidEncoding,
+            })?;
         Ok(Self(bytes))
     }
 }
