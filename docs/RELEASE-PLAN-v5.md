@@ -79,6 +79,7 @@ verified by GitHub Actions on a signed `v*` tag before publication.
 | 5.4.0 | published | published | published | published |
 | 5.5.0 | published | published | published | published |
 | 5.5.1 | published | published | published | published |
+| 5.6.0 | published | published | published | published |
 
 Notes:
 
@@ -110,3 +111,15 @@ parity or slightly slower than the intrinsic version
 Pi 4, the AVX2 error-path zeroing fix, the 32-instruction AVX-512 kernel, and
 the CRLF normalization of `ci.yml`/`BUILD.md` that required re-tagging before
 publication.
+
+5.6.0 is a performance release with no wire-format or API change: lazy v2
+`Format::force` warnings (the mask is derived on first `warnings()` use and
+`Format` shrinks to 32 bytes), `#[inline]` propagation to non-LTO downstream
+callers (encode 1.9-3.9x and decode 1.9-5.2x in downstream-like pairs; the
+fat-LTO bench shows layout-sensitive regressions on v2 decode and v5
+generate+encode that do not reproduce downstream), direct batch segment
+encoding, and a shared scoped-worker runner for v4/v5 batches. The tag CI
+(CI, Python, release artifacts) passed; `railid`/`railid-tpm` were published
+to crates.io in dependency order, npm main and all ten platform packages
+(including both darwin slices) and PyPI `railid-native` are live, and the
+GitHub release was published from the attested draft assets.
