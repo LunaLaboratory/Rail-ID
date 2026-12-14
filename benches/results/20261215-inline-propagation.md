@@ -35,31 +35,41 @@ A temporary probe example (removed before committing) exercised the public
 API from a separate crate linked against a plain `--release` build (no LTO),
 mirroring a typical downstream consumer. Old and new binaries were run in
 interleaved same-session pairs (5 pairs); single-ID rows were pinned to one
-logical CPU at high priority. Reported ratios are medians of the per-pair
-median ratios.
+logical CPU at high priority. Times are medians across the pairs;
+speedup （高速化率） = old ÷ new.
 
-## Results (new / old, downstream-like build)
+## Results (downstream-like build, ns/ID)
 
-| Workload | Ratio |
-|---|---:|
-| `v1 encode_into` | 0.51x |
-| `v5-192 encode_into` | 0.50x |
-| `v5-126 encode_into` | 0.34x |
-| `v4 encode_array` | 0.26x |
-| `v5-192 decode` | 0.36x |
-| `v5-126 decode` | 0.42x |
-| `v1 decode` | 0.19x |
-| `v4 decode` | 0.25x |
-| `v2 B126 decode` | 0.48x |
-| `v2 192 decode` | 0.52x |
-| `v1 generate_os_only` | 0.66x |
-| `v5-192 generate_os_only` + encode | 0.60x |
-| `v2 B126/192 encode_array` | ~1.00x (unchanged) |
-| `fill_os`, v5 generate-only | ~1.00x (unchanged) |
+| Workload | New time | Old time | Speedup |
+|---|---:|---:|---:|
+| `v1 encode_into` | 10.26 | 20.23 | 1.97x |
+| `v5-192 encode_into` | 9.97 | 20.23 | 2.03x |
+| `v5-126 encode_into` | 6.39 | 18.68 | 2.92x |
+| `v4 encode_array` | 10.43 | 40.01 | 3.84x |
+| `v5-192 decode` | 4.49 | 12.48 | 2.78x |
+| `v5-126 decode` | 5.52 | 13.21 | 2.39x |
+| `v1 decode` | 4.53 | 23.84 | 5.26x |
+| `v4 decode` | 5.98 | 23.62 | 3.95x |
+| `v2 B126 decode` | 11.59 | 23.91 | 2.06x |
+| `v2 192 decode` | 11.90 | 23.05 | 1.94x |
+| `v1 generate_os_only` | 19.78 | 29.91 | 1.51x |
+| `v5-192 generate_os_only` + encode | 22.05 | 36.73 | 1.67x |
+| `v2 B126 encode_array` | 21.90 | 22.10 | 1.01x |
+| `v2 192 encode_array` | 23.14 | 23.98 | 1.04x |
+| `fill_os` 24 bytes | 11.51 | 11.64 | 1.01x |
+| `v5-192 generate_os_only` | 12.00 | 11.60 | 0.97x |
+| `v5-126 generate_os_only` | 9.98 | 9.94 | 1.00x |
 
-Batch rows (16,384 IDs per call, median of 30 samples): `v5-192` 0.89x,
-`v5-126` 0.81x, `v4` 0.69x, `v1` 0.87x. Batch medians are noisy; all pairs
-landed below 1.0 for v4/v5.
+Batch rows (16,384 IDs per call, median of 30 samples, ns/ID):
+
+| Workload | New time | Old time | Speedup |
+|---|---:|---:|---:|
+| `v5-192 generate_many_encoded_into` | 26.86 | 30.86 | 1.15x |
+| `v5-126 generate_many_encoded_into` | 17.73 | 21.83 | 1.23x |
+| `v4 generate_many_encoded_into` | 19.39 | 28.01 | 1.44x |
+| `v1 generate_many_encoded_into` | 23.05 | 27.15 | 1.18x |
+
+Batch medians are noisy; every batch pair landed faster for v4/v5.
 
 ## Fat-LTO bench comparison
 
@@ -69,30 +79,32 @@ pre-change tree, 7 interleaved pairs pinned to one logical CPU at high
 priority; a reversed-order rerun confirmed the same pattern). Results are
 mixed under LTO, unlike the downstream-like build above:
 
-| Workload | Ratio (new/old) |
-|---|---:|
-| `v5-192 decode` | 0.53x |
-| `v5-126 decode` | 0.48x |
-| `decode` (v1) | 0.63x |
-| `v4 decode` | 0.47x |
-| `v4 encode_into` | 0.45x |
-| `v4 generate_os_only` + encode | 0.70x |
-| `generate_os_only` + `encode_into` (v1) | 0.92x |
-| `v5-192 generate_os_only` + encode | 1.44x |
-| `v5-126 generate_os_only` + encode | 1.24x |
-| `v2 B126 decode` | 1.41x |
-| `v2 192 decode` | 1.73x |
-| `encode_into` rows (v1/v5) | 1.07-1.11x |
-| fill/generate-only, v2 encode rows | ~1.00x |
+| Workload | New time | Old time | Speedup |
+|---|---:|---:|---:|
+| `v5-192 decode` | 3.56 | 7.10 | 1.99x |
+| `v5-126 decode` | 3.56 | 7.23 | 2.03x |
+| `decode` (v1) | 4.17 | 6.47 | 1.55x |
+| `v4 decode` | 4.43 | 9.46 | 2.14x |
+| `v4 encode_into` | 6.77 | 14.88 | 2.20x |
+| `v4 generate_os_only` + encode | 16.15 | 20.57 | 1.27x |
+| `generate_os_only` + `encode_into` (v1) | 14.11 | 15.74 | 1.12x |
+| `v5-192 generate_os_only` + encode | 12.14 | 8.53 | 0.70x |
+| `v5-126 generate_os_only` + encode | 7.71 | 6.64 | 0.86x |
+| `v2 B126 decode` | 12.48 | 8.54 | 0.68x |
+| `v2 192 decode` | 14.82 | 8.46 | 0.57x |
+| `encode_into` (v1) | 5.88 | 5.55 | 0.94x |
+| `v5-192 encode_into` | 5.76 | 5.33 | 0.93x |
+| `v5-126 encode_into` | 4.46 | 3.84 | 0.86x |
+| fill/generate-only, v2 encode rows | — | — | ~1.00x |
 
 Three follow-up variants were measured against the old binary to check
-whether the regressed rows were structural:
+whether the regressed rows were structural (speedups below):
 
-- Removing the v2 `decode` inline hint: v2 decode 1.30x/1.93x (no fix).
+- Removing the v2 `decode` inline hint: v2 decode speedup 0.77x/0.52x (no fix).
 - Removing the `decode_into` inline hint: the v5/v1 decode gains vanish
-  (1.05x/0.89x) and v2 decode gets worse (2.02x/2.16x).
+  (speedup 0.95x/1.12x) and v2 decode gets worse (0.50x/0.46x).
 - Removing the v5 `encode_array` inline hints: v5 generate+encode worsens
-  to 2.68x/3.40x, so the hint helps there too.
+  to speedup 0.37x/0.29x, so the hint helps there too.
 
 Every removal variant made its target rows worse or unchanged, which
 points to code-layout sensitivity of the single fat-LTO bench binary
@@ -103,14 +115,14 @@ it was nevertheless reverted by maintainer decision and later re-applied (see st
 ## Rejected variants
 
 - **Chunk-zip encode loop with one `u32` store per group** (replacing the
-  indexed loop): consistently 1.3-1.5x *slower* on every fixed encode row
-  in interleaved pairs. The iterator form blocks the unrolling the
+  indexed loop): speedup only 0.67-0.77x on every fixed encode row in
+  interleaved pairs. The iterator form blocks the unrolling the
   constant-propagated indexed loop gets. Reverted.
-- **`#[inline]` on v2 `encode_array`**: neutral for B126 but 1.11x slower
-  (6 of 7 pairs) for custom-192 in the probe loop, presumably from code
-  bloat at several call sites. `encode` keeps its inline hint and calls the
-  out-of-line `encode_array`; v2 decode keeps its inline hint (0.57-0.69x
-  in the same probe).
+- **`#[inline]` on v2 `encode_array`**: neutral for B126 but speedup 0.90x
+  (6 of 7 pairs slower) for custom-192 in the probe loop, presumably from
+  code bloat at several call sites. `encode` keeps its inline hint and
+  calls the out-of-line `encode_array`; v2 decode keeps its inline hint
+  (speedup 1.45-1.75x in the same probe).
 - **`#[inline]` on the v2 `Format` field getters**: no measurable benefit,
   slight negative drift across rows. Reverted.
 
@@ -144,21 +156,56 @@ batch encoding + `workers::fill_segments`). Both harnesses were re-run
 interleaved against binaries built from the pre-change tree at the same
 base commit, pinned to one logical CPU at high priority.
 
-Downstream-like probe (5 pairs, new/old median ratios) reproduced the
-original gains almost exactly: encode 0.25x (v4) to 0.50x (v1/v5-192),
-decode 0.19x (v1) to 0.52x (v2), `v1 generate_os_only` 0.60x,
-`v5-192 generate_os_only` + encode 0.63x, batch rows 0.64x (v4) to
-0.89x (v5-192) with unusually consistent per-pair ratios. `fill_os`,
-generate-only and v2 encode rows stayed ~0.9-1.0x.
+Downstream-like probe (5 pairs) reproduced the original gains almost
+exactly (ns/ID):
 
-Fat-LTO bench (7 pairs) showed the same split as before: decode rows
-0.45-0.49x, v4 encode 0.47x, v1 generate+encode 0.85x, against
-v5 generate+encode 1.22-1.41x, v2 decode 1.33-1.91x, v2 encode rows
-1.12-1.19x and encode-only rows 1.08-1.10x. The new `v2 force` rows
-moved 0.62 -> 0.78 ns (1.26x) and `force_quiet` 0.61 -> 0.79 ns (1.30x) —
-sub-nanosecond layout noise, directionally consistent with the other
-regressed rows in this binary. The v2 force speedup itself is unaffected
-(it is orthogonal code; see `20261215-v2-force.md`).
+| Workload | New time | Old time | Speedup |
+|---|---:|---:|---:|
+| `v1 encode_into` | 9.54 | 19.95 | 2.09x |
+| `v5-192 encode_into` | 10.08 | 19.39 | 1.92x |
+| `v5-126 encode_into` | 6.22 | 18.48 | 2.97x |
+| `v4 encode_array` | 10.10 | 38.93 | 3.85x |
+| `v5-192 decode` | 4.66 | 12.29 | 2.64x |
+| `v5-126 decode` | 5.61 | 13.29 | 2.37x |
+| `v1 decode` | 4.66 | 24.29 | 5.21x |
+| `v4 decode` | 6.12 | 23.46 | 3.83x |
+| `v2 B126 decode` | 11.82 | 23.13 | 1.96x |
+| `v2 192 decode` | 11.60 | 22.87 | 1.97x |
+| `v1 generate_os_only` | 17.41 | 29.17 | 1.68x |
+| `v5-192 generate_os_only` + encode | 23.19 | 37.34 | 1.61x |
+| `v5-192 generate_many_encoded_into` | 20.04 | 22.72 | 1.13x |
+| `v5-126 generate_many_encoded_into` | 15.07 | 17.78 | 1.18x |
+| `v4 generate_many_encoded_into` | 15.50 | 24.19 | 1.56x |
+| `v1 generate_many_encoded_into` | 18.23 | 21.50 | 1.18x |
+
+`fill_os`, generate-only and v2 encode rows stayed at speedup 0.98-1.14x.
+
+Fat-LTO bench (7 pairs) showed the same split as before (ns/ID, selected
+rows; everything else 0.93-1.04x):
+
+| Workload | New time | Old time | Speedup |
+|---|---:|---:|---:|
+| `v5-192 decode` | 4.26 | 8.90 | 2.09x |
+| `v5-126 decode` | 3.69 | 8.30 | 2.25x |
+| `decode` (v1) | 4.14 | 7.49 | 1.81x |
+| `v4 decode` | 5.28 | 10.79 | 2.04x |
+| `v4 encode_into` | 6.66 | 14.20 | 2.13x |
+| `v4 generate_os_only` + encode | 15.72 | 25.17 | 1.60x |
+| `generate_os_only` + `encode_into` (v1) | 16.16 | 16.55 | 1.02x |
+| `v5-192 generate_os_only` + encode | 13.26 | 9.42 | 0.71x |
+| `v5-126 generate_os_only` + encode | 7.92 | 6.66 | 0.84x |
+| `v2 B126 decode` | 12.88 | 9.66 | 0.75x |
+| `v2 192 decode` | 18.19 | 7.88 | 0.43x |
+| `v2 B126 encode` | 15.57 | 13.43 | 0.86x |
+| `v5-192 encode_into` | 6.26 | 5.58 | 0.89x |
+| `v2 force` (192-bit default) | 0.78 | 0.62 | 0.79x |
+| `v2 force_quiet` (200-bit default) | 0.79 | 0.61 | 0.77x |
+| `v2 force` + first `warnings()` | 296.59 | 281.42 | 0.95x |
+
+The `v2 force` rows moved by +0.17 ns — sub-nanosecond layout noise,
+directionally consistent with the other regressed rows in this binary.
+The v2 force speedup itself is unaffected (orthogonal code; see
+`20261215-v2-force.md`).
 
 Verification on the re-applied tree: `cargo test` (debug), `--features
 asm`, clippy with `-D warnings`, `cargo fmt --check`, and the
