@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- bench: evaluate `#[inline]` propagation to downstream (non-LTO) callers plus a direct 126-bit store and direct batch encoding. Downstream-like interleaved pairs improve 2-5x on encode/decode, but the fat-LTO bench regresses v2 decode and v5 generate+encode rows through code layout (removing individual hints made those rows worse), so the implementation was reverted by maintainer decision and kept only as a benchmark record. See `benches/results/20261215-inline-propagation.md`.
 - refactor(codec): share `encode_fixed`/`decode_fixed` helpers across v1, v4 and v5 fixed-size types, and encode v5 into the caller's buffer directly instead of copying through `encode_array`. Behaviour unchanged.
 - bench: try a two-store output tail for the AVX2 asm kernel; measured within noise (median ratios 1.00-1.16x) and reverted. See `benches/results/20261214-commonization-and-avx2-tail.md`.
 ## 5.5.1 (2026-12-14)
