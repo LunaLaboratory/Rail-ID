@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- refactor(codec): share `encode_fixed`/`decode_fixed` helpers across v1, v4 and v5 fixed-size types, and encode v5 into the caller's buffer directly instead of copying through `encode_array`. Behaviour unchanged.
+- bench: try a two-store output tail for the AVX2 asm kernel; measured within noise (median ratios 1.00-1.16x) and reverted. See `benches/results/20261214-commonization-and-avx2-tail.md`.
 ## 5.5.1 (2026-12-14)
 
 - bench: transcribe the LLVM-emitted decode kernel into asm and try three modifications (verbatim, two-store tail, hoisted blend-mask broadcast). All pass differential tests; none beats the compiler output reliably (hoisting is consistently slower), so they were reverted. See `benches/results/20261214-llvm-code-variants-benchmark.md`.
