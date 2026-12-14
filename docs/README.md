@@ -63,6 +63,6 @@ implementation.
   [SPEC-v2.md](SPEC-v2.md) for v2; other documents explain implementation
   choices.
 - The crate version and the specification draft version are separate. The crate
-  is `5.5.1`; the specification header may still say `1.0.0-draft` for v1. The
+  is `5.6.0`; the specification header may still say `1.0.0-draft` for v1. The
   v2 specification is `docs/SPEC-v2.md`. `railid`, `railid-tpm` and the npm
   package share the project version.

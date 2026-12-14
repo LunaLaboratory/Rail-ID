@@ -105,8 +105,8 @@ parity or slightly slower than the intrinsic version
 (`benches/results/20261207-handwritten-asm-evaluation.md`). 5.5.0 also updates
 `serde_json` to 1.0.157 for RUSTSEC-2026-0649.
 
-5.5.1 adds an opt-in \sm\ feature for the 192-bit AVX2 decoder; the default
-build path is unchanged. The hand-written kernel is experimental and is at
-parity or slightly slower than the intrinsic version
-(\enches/results/20261207-handwritten-asm-evaluation.md\). 5.5.1 also updates
-\serde_json\ to 1.0.157 for RUSTSEC-2026-0649.
+5.5.1 contains the asm audit fixes (NEON callee-saved registers, macOS gating,
+`vzeroupper`, read-only constants), the NEON asm kernel verified on a Raspberry
+Pi 4, the AVX2 error-path zeroing fix, the 32-instruction AVX-512 kernel, and
+the CRLF normalization of `ci.yml`/`BUILD.md` that required re-tagging before
+publication.

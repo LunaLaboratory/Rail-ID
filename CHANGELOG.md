@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 5.6.0 (2026-12-15)
 
 - perf(api): re-apply the `#[inline]` propagation for hot encode/decode wrappers and shared codec entry points on top of the v2 force speedup (see the bench entry below for the first evaluation). Re-measured at the new base (downstream-like interleaved pairs, new time / old time): encode speedup 1.9-3.9x, decode speedup 1.9-5.2x, batch generation speedup 1.1-1.6x; the fat-LTO bench shows the same layout split as before (most decode rows speedup 2.0-2.2x, v2 decode and v5 generate+encode rows regressed in that one binary). See the addendum in `benches/results/20261215-inline-propagation.md`.
 - perf(batch): encode v4/v5 batch segments directly into the output buffer and share the scoped-segment supervision between the v4 and v5 parallel fills via `workers::fill_segments` (re-applied with the inline propagation above). Behaviour unchanged.
@@ -36,9 +36,7 @@
 - feat(release): add opt-in Cargo features simd-decode, simd-126, simd-encode (reserved) so the scalar baseline and each SIMD stage can be published as separate 5.x versions; CI now exercises both --no-default-features and all SIMD features.
 - refactor: collapse duplicated v5 generation impls, serde visitors, and the C ABI `V5Generate` middle-man trait into macros/function pointers; document the intentional probe/kernel duplication.
 - test: freeze pseudo-random v5-192/v5-126 vectors in `tests/conformance.rs` and extend the manual Unix fork regression test with v5 singles and 1K batches (Linux target compile-checked).
-- fix(capi): add explicit v5 decode entry points (
-ailid_v5_192_decode, 
-ailid_v5_126_decode) and binary-length constants. Round-trip and malformed-input tests added; header consistency test updated.
+- fix(capi): add explicit v5 decode entry points (`railid_v5_192_decode`, `railid_v5_126_decode`) and binary-length constants. Round-trip and malformed-input tests added; header consistency test updated.
 - housekeeping: ignore /.local/ and stop tracking an accidentally committed temp diff.
 - perf(v5): inline the single-ID generation wrappers and construct `Id192` directly from the random buffer instead of moving it through `from_parts`. v5-192 generation drops from ~12 ns/ID to ~8 ns/ID (full runs); the 24-byte OS fill itself was not the bottleneck.
 - fix(v2): replace the bit-by-bit `random_bytes` / `random_field` extraction with a single `u128` load for widths up to 128 bits (wider formats keep the loop). Correct the benchmark row that attributed accessor cost to decoding: v2 B126 decode is ~19-27 ns/ID, comparable to v4/v5.
@@ -48,9 +46,8 @@ ailid_v5_126_decode) and binary-length constants. Round-trip and malformed-input
 - feat(v5): add batch APIs (generate_many_192_*, generate_many_126_*, 
 or_each_many_*) with contiguous encoded buffers and the shared affinity/cgroup/RAILID_MAX_WORKERS cap. TPM batches stay serialized and fail-closed (Phase 3).
 - perf(codec): replace the v1/v2/v4/v5 Base64URL implementations with one shared src/base64url.rs using a decode lookup table, word-oriented encoding, and no re-encode String allocation in decode. The old codecs remain as test-only differential oracles; randomized byte comparisons and all conformance vectors pass.
-- bench: add v5-192/v5-126 encode and decode rows to enches/native.rs and record a quick post-change run in enches/results/20261204-v5-codec-quick.md.
-- release: publish 
-ailid-native 4.4.0 to PyPI (wheel and sdist), and register a GitHub Actions trusted publisher for future releases from python.yml.
+- bench: add v5-192/v5-126 encode and decode rows to `benches/native.rs` and record a quick post-change run in `benches/results/20261204-v5-codec-quick.md`.
+- release: publish `railid-native` 4.4.0 to PyPI (wheel and sdist), and register a GitHub Actions trusted publisher for future releases from `python.yml`.
 - docs: update the Node and Python READMEs for the per-platform npm packages and the PyPI release.
 - release: npm @neko-makura/railid@4.4.0 is published as a JS-only package with ten optional per-platform addon packages. The Linux and Windows slices ship at 4.4.0. The two darwin slices ship at 4.3.3, taken from the official 4.3.3 npm tarball, until a macOS runner becomes available; a minor-version mismatch produces a load-time warning.
 - feat(node): move the native addons into per-platform npm packages
@@ -68,9 +65,7 @@ ailid-native 4.4.0 to PyPI (wheel and sdist), and register a GitHub Actions trus
 ## 5.2.0 (2026-12-05)
 
 - fix(build): gate the 126-bit AVX2 decode_20 kernel behind simd-126 so the 5.1.0 default (simd-decode only) passes -D warnings.
-- feat(v5): add 
-5::Id192 and 
-5::Id126, timestamp-less 192-bit and 126-bit formats that are wire-identical to the equivalent v2 values. Includes stack encodings, canonical decoding, fail-closed hybrid/OS-only generation, serde support, and generate/decode/inspect --v5-192|--v5-126 CLI flags. Phase 1 only; C ABI and language bindings follow in later phases.
+- feat(v5): add `v5::Id192` and `v5::Id126`, timestamp-less 192-bit and 126-bit formats that are wire-identical to the equivalent v2 values. Includes stack encodings, canonical decoding, fail-closed hybrid/OS-only generation, serde support, and generate/decode/inspect --v5-192|--v5-126 CLI flags. Phase 1 only; C ABI and language bindings follow in later phases.
 - docs: add the draft v5 specification and implementation plan. v5 proposes timestamp-less 192-bit and 126-bit formats plus a faster Base64URL codec; planning only, no code or wire commitment yet.
 
 ## 5.1.0 (2026-12-05)

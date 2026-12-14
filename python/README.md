@@ -9,7 +9,7 @@ The distribution is named `railid-native`; the import package is `railid`.
 ```python
 import railid
 
-print(railid.version(), railid.abi_version())   # e.g. 5.5.1 5
+print(railid.version(), railid.abi_version())   # e.g. 5.6.0 5
 print(railid.generate("os-only"))               # 32-char RailID v1
 print(railid.generate_v4("os-only"))            # 21-char RailID v4
 ```
@@ -36,7 +36,7 @@ need `pkg-config` and `libtss2-dev`; Windows TPM builds use TBS.
 From PyPI:
 
 ```bash
-python -m pip install railid-native==5.5.1
+python -m pip install railid-native==5.6.0
 ```
 
 From a checkout:
@@ -95,7 +95,7 @@ $env:RAILID_LIBRARY = "$PWD\railid-capi\target\release\railid.dll"
 | Function | Result |
 | --- | --- |
 | `abi_version() -> int` | C ABI revision (5). |
-| `version() -> str` | Native crate version, e.g. `"5.5.1"`. |
+| `version() -> str` | Native crate version, e.g. `"5.6.0"`. |
 | `generate(profile="tpm") -> str` | One 32-character v1 ID. |
 | `generate_v4(profile="tpm") -> str` | One 21-character v4 ID (126 bits). |
 | `generate_many_encoded(profile="tpm", count=0) -> bytes` | `count * 32` v1 IDs, contiguous, no separators. |
