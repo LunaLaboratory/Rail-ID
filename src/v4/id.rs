@@ -56,6 +56,7 @@ const _: () = assert!(core::mem::align_of::<EncodedId126>() == 1);
 impl EncodedId126 {
     /// Borrow the encoded value as a string slice.
     #[must_use]
+    #[inline]
     pub fn as_str(&self) -> &str {
         // Every byte comes from BASE64URL_ALPHABET, which is ASCII.
         core::str::from_utf8(&self.0).expect("RailID v4 encoding is ASCII")
@@ -63,6 +64,7 @@ impl EncodedId126 {
 
     /// Borrow the raw encoded bytes.
     #[must_use]
+    #[inline]
     pub const fn as_bytes(&self) -> &[u8; ENCODED_LEN] {
         &self.0
     }
@@ -128,6 +130,7 @@ impl Id126 {
     ///
     /// Returns [`Error::TimestampOutOfRange`] when `days` exceeds
     /// [`TIMESTAMP_MAX`].
+    #[inline]
     pub fn from_parts(days: u32, random: [u8; RANDOM_BYTES]) -> Result<Self, Error> {
         if days > TIMESTAMP_MAX {
             return Err(Error::TimestampOutOfRange);
@@ -143,18 +146,21 @@ impl Id126 {
 
     /// Return the 16-byte binary representation.
     #[must_use]
+    #[inline]
     pub const fn to_bytes(self) -> [u8; BINARY_LEN] {
         self.0
     }
 
     /// Borrow the 16-byte binary representation.
     #[must_use]
+    #[inline]
     pub const fn as_bytes(&self) -> &[u8; BINARY_LEN] {
         &self.0
     }
 
     /// Return the number of whole UTC days since 2020-01-01T00:00:00Z.
     #[must_use]
+    #[inline]
     pub fn timestamp_days(&self) -> u32 {
         // The value is right-aligned to 126 bits, so the day count fits.
         (self.value() >> RANDOM_BITS) as u32
@@ -165,6 +171,7 @@ impl Id126 {
     /// The v4 timestamp has one-day resolution; this is the day boundary, not
     /// the exact instant at which the ID was generated.
     #[must_use]
+    #[inline]
     pub fn timestamp_unix_seconds(&self) -> u64 {
         EPOCH_UNIX_SECONDS + u64::from(self.timestamp_days()) * 86_400
     }
@@ -175,6 +182,7 @@ impl Id126 {
     /// The v4 timestamp has one-day resolution; this is the day boundary, not
     /// the exact instant at which the ID was generated.
     #[must_use]
+    #[inline]
     pub fn timestamp_unix_millis(&self) -> u64 {
         EPOCH_UNIX_MILLIS + u64::from(self.timestamp_days()) * 86_400_000
     }
@@ -184,6 +192,7 @@ impl Id126 {
     /// The value is right-aligned: the two most significant bits of byte 0
     /// are always zero because only 102 of the 104 bits in 13 bytes are valid.
     #[must_use]
+    #[inline]
     pub fn random(&self) -> [u8; RANDOM_BYTES] {
         let random = (self.value() & RANDOM_MASK).to_be_bytes();
         let mut output = [0u8; RANDOM_BYTES];
@@ -193,20 +202,34 @@ impl Id126 {
 
     /// Encode as a stack-allocated 21-character unpadded Base64URL value.
     #[must_use]
+    #[inline]
     pub fn encode_array(&self) -> EncodedId126 {
+        let mut encoded = EncodedId126([0u8; ENCODED_LEN]);
+        self.encode_into(&mut encoded.0);
+        encoded
+    }
+
+    /// Encode into a destination of at least [`ENCODED_LEN`] bytes.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `output` is shorter than 21 bytes.
+    #[inline]
+    pub(crate) fn encode_into(&self, output: &mut [u8]) {
+        assert!(
+            output.len() >= ENCODED_LEN,
+            "output buffer must be at least 21 bytes"
+        );
         // v4 right-aligns its 126 bits in 16 bytes; the shared codec reads the
         // bit string from the start of the byte slice, so shift it left by the
         // two storage padding bits before encoding.
         let shifted = (self.value() << 2).to_be_bytes();
-        EncodedId126(crate::base64url::encode_fixed::<
-            BITS,
-            BINARY_LEN,
-            ENCODED_LEN,
-        >(&shifted))
+        crate::base64url::encode_into(&shifted, BITS, output);
     }
 
     /// Encode as 21-character unpadded Base64URL.
     #[must_use]
+    #[inline]
     pub fn encode(&self) -> String {
         self.encode_array().as_str().to_owned()
     }
@@ -218,6 +241,7 @@ impl Id126 {
     /// Returns [`Error::InvalidLength`] unless the input is exactly 21 bytes,
     /// and [`Error::InvalidEncoding`] for characters outside the Base64URL
     /// alphabet, padding, or a non-canonical spelling.
+    #[inline]
     pub fn decode(input: &str) -> Result<Self, Error> {
         let shifted = crate::base64url::decode_fixed::<BITS, BINARY_LEN>(input, ENCODED_LEN)
             .map_err(|error| match error {

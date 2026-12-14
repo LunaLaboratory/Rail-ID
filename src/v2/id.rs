@@ -86,6 +86,7 @@ impl Id {
     /// Returns [`Error::TimestampOutOfRange`] when `ticks` does not fit the
     /// timestamp field, and [`Error::InvalidFormat`] for a wrong buffer length
     /// or a timestamp supplied to a format without one.
+    #[inline]
     pub fn from_parts(format: &Format, ticks: Option<u64>, random: &[u8]) -> Result<Self, Error> {
         let total_bits = usize::from(format.total_bits());
         let timestamp_bits = usize::from(format.timestamp_bits());
@@ -273,6 +274,7 @@ impl Id {
 
     /// Encode as a canonical string.
     #[must_use]
+    #[inline]
     pub fn encode(&self) -> String {
         self.encode_array().as_str().to_owned()
     }
@@ -284,6 +286,7 @@ impl Id {
     /// Returns the error described in the v2 specification: [`Error::InvalidLength`],
     /// [`Error::InvalidAlphabet`], [`Error::InvalidPadding`], or
     /// [`Error::NonCanonical`].
+    #[inline]
     pub fn decode(format: &Format, input: &str) -> Result<Self, Error> {
         let total_bits = usize::from(format.total_bits());
         let expected_len = format.encoded_len();

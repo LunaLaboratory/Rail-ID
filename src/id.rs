@@ -45,6 +45,7 @@ const _: () = assert!(core::mem::align_of::<EncodedRailId>() == 1);
 impl EncodedRailId {
     /// Borrow the encoded value as a string slice.
     #[must_use]
+    #[inline]
     pub fn as_str(&self) -> &str {
         // Every byte comes from BASE64URL_ALPHABET, which is ASCII.
         core::str::from_utf8(&self.0).expect("RailID encoding is ASCII")
@@ -52,6 +53,7 @@ impl EncodedRailId {
 
     /// Borrow the raw encoded bytes.
     #[must_use]
+    #[inline]
     pub const fn as_bytes(&self) -> &[u8; ENCODED_LEN] {
         &self.0
     }
@@ -172,6 +174,7 @@ impl RailId {
     ///
     /// Returns [`RailIdError::TimestampOutOfRange`] when `timestamp_ticks`
     /// exceeds 42 bits.
+    #[inline]
     pub fn from_parts(
         timestamp_ticks: u64,
         random: [u8; RANDOM_ACQUIRE_BYTES],
@@ -256,24 +259,28 @@ impl RailId {
     ///
     /// The caller is responsible for supplying bytes in the RailID v1 layout.
     #[must_use]
+    #[inline]
     pub const fn from_bytes(bytes: [u8; BINARY_LEN]) -> Self {
         Self(bytes)
     }
 
     /// Return the 24-byte binary representation.
     #[must_use]
+    #[inline]
     pub const fn to_bytes(self) -> [u8; BINARY_LEN] {
         self.0
     }
 
     /// Borrow the 24-byte binary representation.
     #[must_use]
+    #[inline]
     pub const fn as_bytes(&self) -> &[u8; BINARY_LEN] {
         &self.0
     }
 
     /// Return the timestamp as 100 ms ticks since the Unix Epoch.
     #[must_use]
+    #[inline]
     pub fn timestamp(&self) -> u64 {
         ((self.0[0] as u64) << 34)
             | ((self.0[1] as u64) << 26)
@@ -287,6 +294,7 @@ impl RailId {
     ///
     /// This is `timestamp() * 100`. No timezone conversion is involved.
     #[must_use]
+    #[inline]
     pub fn timestamp_millis(&self) -> u64 {
         self.timestamp() * 100
     }
@@ -296,6 +304,7 @@ impl RailId {
     /// The value is right-aligned: the two most significant bits of byte 0 are
     /// always zero because only 150 of the 152 bits in 19 bytes are valid.
     #[must_use]
+    #[inline]
     pub fn random(&self) -> [u8; RANDOM_ACQUIRE_BYTES] {
         let mut random = [0u8; RANDOM_ACQUIRE_BYTES];
         random[0] = self.0[5] & 0x3f;
@@ -305,6 +314,7 @@ impl RailId {
 
     /// Encode as a stack-allocated 32-character unpadded Base64URL value.
     #[must_use]
+    #[inline]
     pub fn encode_array(&self) -> EncodedRailId {
         EncodedRailId(crate::base64url::encode_fixed::<
             BITS,
@@ -318,6 +328,7 @@ impl RailId {
     /// # Panics
     ///
     /// Panics if `output` is shorter than 32 bytes.
+    #[inline]
     pub fn encode_into(&self, output: &mut [u8]) {
         assert!(
             output.len() >= ENCODED_LEN,
@@ -328,6 +339,7 @@ impl RailId {
 
     /// Encode as 32-character unpadded Base64URL.
     #[must_use]
+    #[inline]
     pub fn encode(&self) -> String {
         self.encode_array().as_str().to_owned()
     }
@@ -339,6 +351,7 @@ impl RailId {
     /// Returns [`RailIdError::InvalidLength`] unless the input is exactly 32
     /// bytes, and [`RailIdError::InvalidEncoding`] for non-BaseURL input,
     /// padding, or non-canonical encodings.
+    #[inline]
     pub fn decode(input: &str) -> Result<Self, RailIdError> {
         let bytes = crate::base64url::decode_fixed::<BITS, BINARY_LEN>(input, ENCODED_LEN)
             .map_err(|error| match error {

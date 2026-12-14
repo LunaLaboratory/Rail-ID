@@ -20,6 +20,7 @@ pub struct EncodedId192([u8; 32]);
 impl EncodedId192 {
     /// Borrow the encoded value as a string slice.
     #[must_use]
+    #[inline]
     pub fn as_str(&self) -> &str {
         // The codec emits only ASCII Base64URL bytes.
         core::str::from_utf8(&self.0).expect("RailID v5 encoding is ASCII")
@@ -27,6 +28,7 @@ impl EncodedId192 {
 
     /// Borrow the raw encoded bytes.
     #[must_use]
+    #[inline]
     pub const fn as_bytes(&self) -> &[u8; 32] {
         &self.0
     }
@@ -73,6 +75,7 @@ impl Id192 {
 
     /// Assemble a value from 24 random bytes.
     #[must_use]
+    #[inline]
     pub const fn from_parts(random: [u8; Self::BINARY_LEN]) -> Self {
         Self(random)
     }
@@ -88,30 +91,35 @@ impl Id192 {
 
     /// Construct from 24 bytes (same as [`Self::from_parts`]).
     #[must_use]
+    #[inline]
     pub const fn from_bytes(bytes: [u8; Self::BINARY_LEN]) -> Self {
         Self(bytes)
     }
 
     /// Return the 24-byte binary representation.
     #[must_use]
+    #[inline]
     pub const fn to_bytes(self) -> [u8; Self::BINARY_LEN] {
         self.0
     }
 
     /// Borrow the 24-byte binary representation.
     #[must_use]
+    #[inline]
     pub const fn as_bytes(&self) -> &[u8; Self::BINARY_LEN] {
         &self.0
     }
 
     /// Return the 192 random bits as 24 big-endian bytes.
     #[must_use]
+    #[inline]
     pub const fn random(&self) -> [u8; Self::BINARY_LEN] {
         self.0
     }
 
     /// Encode as a stack-allocated 32-character unpadded Base64URL value.
     #[must_use]
+    #[inline]
     pub fn encode_array(&self) -> EncodedId192 {
         EncodedId192(crate::base64url::encode_fixed::<
             { Self::BITS },
@@ -125,6 +133,7 @@ impl Id192 {
     /// # Panics
     ///
     /// Panics if `output` is shorter than 32 bytes.
+    #[inline]
     pub fn encode_into(&self, output: &mut [u8]) {
         assert!(
             output.len() >= Self::ENCODED_LEN,
@@ -135,6 +144,7 @@ impl Id192 {
 
     /// Encode as 32-character unpadded Base64URL.
     #[must_use]
+    #[inline]
     pub fn encode(&self) -> String {
         self.encode_array().as_str().to_owned()
     }
@@ -146,6 +156,7 @@ impl Id192 {
     /// Returns [`Error::InvalidLength`] unless the input is exactly 32 bytes,
     /// and [`Error::InvalidEncoding`] for characters outside the Base64URL
     /// alphabet or a non-canonical spelling.
+    #[inline]
     pub fn decode(input: &str) -> Result<Self, Error> {
         let bytes = crate::base64url::decode_fixed::<{ Self::BITS }, { Self::BINARY_LEN }>(
             input,
@@ -168,12 +179,14 @@ pub struct EncodedId126([u8; 21]);
 impl EncodedId126 {
     /// Borrow the encoded value as a string slice.
     #[must_use]
+    #[inline]
     pub fn as_str(&self) -> &str {
         core::str::from_utf8(&self.0).expect("RailID v5 encoding is ASCII")
     }
 
     /// Borrow the raw encoded bytes.
     #[must_use]
+    #[inline]
     pub const fn as_bytes(&self) -> &[u8; 21] {
         &self.0
     }
@@ -234,18 +247,21 @@ impl Id126 {
 
     /// Construct from 16 bytes, masking the trailing two bits.
     #[must_use]
+    #[inline]
     pub fn from_bytes(bytes: [u8; Self::BINARY_LEN]) -> Self {
         Self::from_parts(bytes)
     }
 
     /// Return the 16-byte binary representation.
     #[must_use]
+    #[inline]
     pub const fn to_bytes(self) -> [u8; Self::BINARY_LEN] {
         self.0
     }
 
     /// Borrow the 16-byte binary representation.
     #[must_use]
+    #[inline]
     pub const fn as_bytes(&self) -> &[u8; Self::BINARY_LEN] {
         &self.0
     }
@@ -253,12 +269,14 @@ impl Id126 {
     /// Return the 126 random bits as 16 big-endian bytes with the two trailing
     /// bits cleared.
     #[must_use]
+    #[inline]
     pub fn random(&self) -> [u8; Self::BINARY_LEN] {
         self.0
     }
 
     /// Encode as a stack-allocated 21-character unpadded Base64URL value.
     #[must_use]
+    #[inline]
     pub fn encode_array(&self) -> EncodedId126 {
         EncodedId126(crate::base64url::encode_fixed::<
             { Self::BITS },
@@ -272,6 +290,7 @@ impl Id126 {
     /// # Panics
     ///
     /// Panics if `output` is shorter than 21 bytes.
+    #[inline]
     pub fn encode_into(&self, output: &mut [u8]) {
         assert!(
             output.len() >= Self::ENCODED_LEN,
@@ -282,6 +301,7 @@ impl Id126 {
 
     /// Encode as 21-character unpadded Base64URL.
     #[must_use]
+    #[inline]
     pub fn encode(&self) -> String {
         self.encode_array().as_str().to_owned()
     }
@@ -293,6 +313,7 @@ impl Id126 {
     /// Returns [`Error::InvalidLength`] unless the input is exactly 21 bytes,
     /// and [`Error::InvalidEncoding`] for characters outside the Base64URL
     /// alphabet or a non-canonical spelling.
+    #[inline]
     pub fn decode(input: &str) -> Result<Self, Error> {
         let bytes = crate::base64url::decode_fixed::<{ Self::BITS }, { Self::BINARY_LEN }>(
             input,

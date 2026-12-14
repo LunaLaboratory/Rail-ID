@@ -84,6 +84,7 @@ pub enum Error {
 /// Panics if `bytes` is too short for `total_bits` or `output` is too short for
 /// the encoded length.
 #[allow(unsafe_code)]
+#[inline]
 pub fn encode_into(bytes: &[u8], total_bits: usize, output: &mut [u8]) -> usize {
     #[cfg(target_arch = "aarch64")]
     if total_bits == 192 && bytes.len() >= 24 && output.len() >= 32 {
@@ -166,7 +167,10 @@ fn decode_126_simd(input: &[u8; 21], output: &mut [u8]) -> Result<(), Error> {
     {
         let first: &[u8; 20] = input[..20].try_into().expect("length checked");
         // SAFETY: AVX2 was checked by the dispatcher.
-        let result = unsafe { simd::decode_20(first, &mut output[..15]) };
+        // `decode_20` stores a full 16-byte vector whose last byte is zero;
+        // the scalar tail below overwrites it. `output` has at least 16
+        // bytes (asserted above).
+        let result = unsafe { simd::decode_20(first, output) };
         if result.is_err() {
             output.fill(0);
             return result;
@@ -215,6 +219,7 @@ fn decode_126_simd(input: &[u8; 21], output: &mut [u8]) -> Result<(), Error> {
 ///
 /// See `decode_into_scalar`.
 #[allow(unsafe_code)]
+#[inline]
 pub fn decode_into(
     input: &[u8],
     total_bits: usize,
@@ -285,6 +290,7 @@ pub fn decode_into(
 /// [`Error::Alphabet`] for a byte outside the alphabet, and
 /// [`Error::Padding`] when a padding bit is set. Padding checks make
 /// Encode a fixed-size value into a stack-allocated array.
+#[inline]
 pub(crate) fn encode_fixed<const BITS: usize, const BYTES: usize, const CHARS: usize>(
     bytes: &[u8; BYTES],
 ) -> [u8; CHARS] {
@@ -298,6 +304,7 @@ pub(crate) fn encode_fixed<const BITS: usize, const BYTES: usize, const CHARS: u
 ///
 /// Returns [`Error::Length`] when `input` is not `encoded_len` bytes long;
 /// callers map it to their own public error type.
+#[inline]
 pub(crate) fn decode_fixed<const BITS: usize, const BYTES: usize>(
     input: &str,
     encoded_len: usize,

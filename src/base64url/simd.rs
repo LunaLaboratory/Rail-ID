@@ -186,11 +186,15 @@ pub(super) unsafe fn decode_192(input: &[u8; 32], output: &mut [u8]) -> Result<(
     Ok(())
 }
 
-/// Write five packed three-byte groups (15 bytes) with two vector stores.
+/// Write five packed three-byte groups (15 bytes) with one vector store.
+///
+/// The 16th stored byte is zero (the shuffle zero-fills unused lanes) and
+/// the caller overwrites it with the scalar tail byte, so the caller must
+/// provide at least 16 writable bytes even though only 15 are meaningful.
 #[cfg(feature = "simd-126")]
 #[target_feature(enable = "avx2")]
 unsafe fn store_5_groups(packed: __m256i, output: &mut [u8]) {
-    debug_assert!(output.len() >= 15);
+    debug_assert!(output.len() >= 16);
     // Compact bytes 0..2, 4..6, 8..10, 12..14 of each 128-bit lane into the
     // low bytes of that lane; invalid lanes are marked with 0x80.
     let compact = compact_groups(packed);
@@ -200,16 +204,16 @@ unsafe fn store_5_groups(packed: __m256i, output: &mut [u8]) {
     // bytes 0..11 from `low`.
     let high_shifted = _mm_slli_si128::<12>(high);
     let combined = _mm_blend_epi32::<0x8>(low, high_shifted);
-    let mut bytes = [0u8; 16];
-    _mm_storeu_si128(bytes.as_mut_ptr().cast::<__m128i>(), combined);
-    std::ptr::copy_nonoverlapping(bytes.as_ptr(), output.as_mut_ptr(), 15);
+    _mm_storeu_si128(output.as_mut_ptr().cast::<__m128i>(), combined);
 }
 
 /// Decode the first 20 characters of a 126-bit value into 15 bytes.
 ///
 /// # Safety
 ///
-/// The caller must ensure the CPU supports AVX2.
+/// The caller must ensure the CPU supports AVX2 and that `output` has at
+/// least 16 writable bytes (the vector store also writes a zero byte at
+/// offset 15, which the caller overwrites).
 #[cfg(feature = "simd-126")]
 #[target_feature(enable = "avx2")]
 pub(super) unsafe fn decode_20(input: &[u8; 20], output: &mut [u8]) -> Result<(), Error> {
