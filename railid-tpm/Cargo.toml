@@ -26,7 +26,7 @@ windows = ["dep:windows-sys"]
 tss-esapi = { version = "7.7", optional = true }
 
 [target.'cfg(target_os = "windows")'.dependencies]
-windows-sys = { version = "0.61", optional = true, features = ["Win32_System_TpmBaseServices"] }
+windows-sys = { version = "0.101", optional = true, features = ["Win32_System_TpmBaseServices"] }
 
 [package.metadata.docs.rs]
 no-default-features = true
